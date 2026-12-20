@@ -599,6 +599,23 @@ async function main() {
       /\.dropdown-menu \{[^}]*max-height: calc\(100dvh - 96px\); overflow-y: auto;/.test(css) &&
       /\.update-banner \{/.test(css));
 
+    // Copy site link in both ⋮ menus (Afjal: people copy it and
+    // comment it on Facebook): clipboard API + textarea fallback +
+    // manual prompt, bilingual toast confirmation.
+    check('copy site link in home+chat menus with toast (bilingual)',
+      /id="homeMenu"[\s\S]*id="homeCopyLinkBtn"[^>]*aria-label="Copy site link \/ সাইটের লিংক কপি করুন"[^>]*>🔗 <span data-i18n="copySiteLink">Copy site link<\/span>/.test(homeHtml) &&
+      /id="chatMenu"[\s\S]*id="chatCopyLinkBtn"[^>]*>🔗 <span data-i18n="copySiteLink">Copy site link<\/span>/.test(homeHtml) &&
+      /id="toast" class="toast" role="status" aria-live="polite" hidden/.test(homeHtml) &&
+      /copySiteLink: 'Copy site link', linkCopied: 'Link copied'/.test(appJs) &&
+      /copySiteLink: 'সাইটের লিংক কপি করুন', linkCopied: 'লিংক কপি হয়েছে'/.test(appJs) &&
+      /const SITE_LINK = 'https:\/\/humanchat\.pages\.dev\/'/.test(appJs) &&
+      /navigator\.clipboard\.writeText\(SITE_LINK\)/.test(appJs) &&
+      /document\.execCommand\('copy'\)/.test(appJs) &&
+      /window\.prompt\(t\(\)\.copySiteLink, SITE_LINK\)/.test(appJs) &&
+      /showToast\('🔗 ' \+ t\(\)\.linkCopied\)/.test(appJs) &&
+      /\['homeCopyLinkBtn', 'chatCopyLinkBtn'\]/.test(appJs) &&
+      /\.toast \{[^}]*position: fixed/.test(css) &&
+      /\.toast\[hidden\] \{ display: none !important; \}/.test(css));
     // Quick Next / পরের জন: SMALL button left of the message input
     // in the composer (Afjal: big header button not needed), bilingual,
     // one tap with no confirmation.
