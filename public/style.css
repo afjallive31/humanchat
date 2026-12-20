@@ -634,6 +634,62 @@ main { max-width: 920px; padding: 20px 16px 8px; }
   .reply-btn { transition: none; }
 }
 
+/* Reactions: tap / long-press a partner message (or its ☺ button)
+   for ❤️ 😂 😮 😢 👍. The badge overlaps the bubble's bottom corner;
+   extra bottom margin keeps it clear of the next message. */
+.msg.has-reaction, .lobby-bubble.has-reaction { margin-bottom: 14px; }
+.reaction-badge {
+  position: absolute; bottom: -11px; z-index: 2;
+  display: inline-flex; align-items: center; gap: 2px;
+  padding: 1px 7px; border-radius: 999px; font-size: 13px; line-height: 1.5;
+  background: var(--card); color: var(--text);
+  border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,.25);
+  font-family: inherit;
+}
+button.reaction-badge { cursor: pointer; }
+.msg.theirs .reaction-badge, .lobby-msg:not(.mine) .reaction-badge { right: 8px; }
+.msg.mine .reaction-badge, .lobby-msg.mine .reaction-badge { left: 8px; }
+.reaction-badge.mine { border-color: var(--accent); }
+.react-btn {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
+  border: 1px solid var(--border); background: var(--card); color: var(--text);
+  font-size: 16px; line-height: 1; display: flex; align-items: center;
+  justify-content: center; opacity: 0; transition: opacity .15s;
+}
+.msg.theirs .react-btn, .lobby-msg:not(.mine) .react-btn { right: -74px; }
+.msg:hover .react-btn, .msg:focus-within .react-btn,
+.lobby-bubble:hover .react-btn, .lobby-bubble:focus-within .react-btn,
+.react-btn:focus-visible { opacity: 1; }
+@media (hover: none) { .react-btn { opacity: .55; } }
+.reaction-picker {
+  position: fixed; z-index: 80; display: flex; align-items: center; gap: 2px;
+  padding: 6px 8px; border-radius: 999px;
+  background: var(--card); border: 1px solid var(--border);
+  box-shadow: 0 10px 30px rgba(0,0,0,.35);
+  animation: reactionPop .16s ease both;
+}
+.reaction-option {
+  width: 42px; height: 42px; border-radius: 50%; cursor: pointer;
+  border: none; background: transparent; font-size: 24px; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+  transition: transform .12s, background .12s;
+}
+.reaction-option:hover, .reaction-option:focus-visible {
+  transform: scale(1.25); background: rgba(148,163,184,.18); outline: none;
+}
+.reaction-option.selected { background: rgba(34,197,94,.25); }
+.reaction-remove, .reaction-reply { font-size: 17px; color: var(--text); }
+@keyframes reactionPop {
+  from { opacity: 0; transform: translateY(6px) scale(.92); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reaction-picker { animation: none; }
+  .reaction-option, .react-btn { transition: none; }
+  .reaction-option:hover, .reaction-option:focus-visible { transform: none; }
+}
+
 /* People online: tap a person for a direct private chat (no matching). */
 #peopleCard { margin-top: 16px; animation: rise .55s cubic-bezier(.22,.8,.32,1) both; }
 #peopleCard h2 { margin: 0 0 4px; }

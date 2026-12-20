@@ -53,6 +53,9 @@ const I18N = {
     send: 'Send', typeMessage: 'Type a message…',
     sentLabel: 'Sent', seenLabel: 'Seen',
     reply: 'Reply', cancelReply: 'Cancel reply',
+    react: 'React', reactWith: (e) => 'React with ' + e,
+    removeReaction: 'Remove my reaction',
+    reactionsLabel: (list) => 'Reactions: ' + list,
     replyingToYou: 'Replying to yourself', replyingToPartner: 'Replying to your partner',
     replyingToLobby: 'Replying in the lobby',
     quotedYou: 'You', quotedPartner: 'Your partner',
@@ -150,6 +153,9 @@ const I18N = {
     send: 'পাঠান', typeMessage: 'ম্যাসেজ লিখুন…',
     sentLabel: 'পাঠানো হয়েছে', seenLabel: 'দেখেছেন',
     reply: 'রিপ্লাই', cancelReply: 'রিপ্লাই বাতিল',
+    react: 'রিএকশন', reactWith: (e) => e + ' রিএকশন দিন',
+    removeReaction: 'আমার রিএকশন সরান',
+    reactionsLabel: (list) => 'রিএকশন: ' + list,
     replyingToYou: 'নিজের ম্যাসেজের রিপ্লাই', replyingToPartner: 'সঙ্গীর ম্যাসেজের রিপ্লাই',
     replyingToLobby: 'লবিতে রিপ্লাই',
     quotedYou: 'আপনি', quotedPartner: 'আপনার সঙ্গী',
@@ -554,7 +560,8 @@ function renderSignature(state) {
     !!state.autoWaiting,
     (state.people || []).map((p) => [p.key, p.gender, p.countryCode, p.busy, p.unread]),
     state.me ? state.me.countryCode : null,
-    (state.lobby || []).map((m) => [m.id, m.mine, m.gender, m.countryCode, m.replyTo && m.replyTo.id]),
+    (state.lobby || []).map((m) => [m.id, m.mine, m.gender, m.countryCode, m.replyTo && m.replyTo.id,
+      (m.reactions || []).map((r) => r.emoji + r.count + (r.mine ? '*' : ''))]),
     state.savedFriendsCount || 0,
     (state.friends || []).map((f) => [f.id, f.status, f.messageCount,
       f.lastActivity, f.unread, f.partnerOnline, f.partnerCountryCode, f.canOpen,
@@ -564,7 +571,9 @@ function renderSignature(state) {
       conv.partnerReadAt || 0,
       conv.save ? [conv.save.status, conv.save.savedUntil || 0,
         conv.save.requestExpiresAt || 0] : null, msgs.length,
-      last ? last.id : null, last ? !!last.pending : false] : null,
+      last ? last.id : null, last ? !!last.pending : false,
+      Object.entries(conv.reactions || {}).map(([id, rs]) =>
+        id + ':' + rs.map((r) => r.emoji + r.count + (r.mine ? '*' : '')).join(','))] : null,
   ]);
 }
 
@@ -731,6 +740,13 @@ function render(state) {
       }
     }
     incoming.messages.sort((a, b) => a.ts - b.ts);
+  }
+  if (incoming && incoming.reactions) {
+    // Incremental polls carry only newer messages; the reaction map
+    // covers the whole chat, so merge it into the loaded history.
+    for (const m of incoming.messages) {
+      m.reactions = incoming.reactions[m.id] || m.reactions || [];
+    }
   }
   if (incoming) delete incoming.messagesPartial;
   // Chat polls don't carry the home lists; keep the last ones we got so
@@ -980,6 +996,142 @@ function markChatRead(conv) {
 }
 
 
+// -------------------------------------------------------- reactions ---
+// Tap / long-press a partner's message (or its ☺ button) to react
+// with ❤️ 😂 😮 😢 👍, Messenger style. The badge sits on the bubble
+// corner; both sides see it instantly via SSE. Picking another emoji
+// changes my reaction, picking the same one again (or ✕) removes it.
+// Swipe-right and the ↩ button still quote-reply; the picker also
+// carries a ↩ reply option so nothing is lost.
+const REACTION_EMOJIS = ['❤️', '😂', '😮', '😢', '👍'];
+let reactionPicker = null;
+function closeReactionPicker() {
+  if (reactionPicker) { reactionPicker.remove(); reactionPicker = null; }
+}
+document.addEventListener('pointerdown', (e) => {
+  if (reactionPicker && !reactionPicker.contains(e.target)) closeReactionPicker();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeReactionPicker();
+});
+function myReaction(m) {
+  const mine = (m.reactions || []).find((r) => r.mine);
+  return mine ? mine.emoji : null;
+}
+function reactionBadge(m, onReact) {
+  const reactions = m.reactions || [];
+  if (!reactions.length) return null;
+  const badge = document.createElement(onReact ? 'button' : 'span');
+  if (onReact) badge.type = 'button';
+  badge.className = 'reaction-badge' + (myReaction(m) ? ' mine' : '');
+  badge.textContent = reactions.map((r) =>
+    r.emoji + (r.count > 1 ? ' ' + r.count : '')).join(' ');
+  const label = t().reactionsLabel(reactions.map((r) =>
+    r.emoji + (r.count > 1 ? ' ×' + r.count : '')).join(', '));
+  badge.setAttribute('aria-label', label);
+  badge.title = label;
+  if (onReact) {
+    badge.onclick = (e) => { e.stopPropagation(); onReact(badge); };
+  }
+  return badge;
+}
+// Keep badges on already-rendered bubbles current (append-only chat
+// rendering never rebuilds old bubbles when a reaction lands).
+function syncReactionBadges(box, messages, onReactFor) {
+  for (const m of messages) {
+    if (m.pending) continue;
+    const bubble = box.querySelector('[data-msg-id="' + CSS.escape(m.id) + '"]');
+    if (!bubble) continue;
+    const old = bubble.querySelector(':scope > .reaction-badge');
+    const onReact = onReactFor ? onReactFor(m) : null;
+    const badge = reactionBadge(m, onReact);
+    if (old && badge) old.replaceWith(badge);
+    else if (old) old.remove();
+    else if (badge) bubble.appendChild(badge);
+    bubble.classList.toggle('has-reaction', !!badge);
+  }
+}
+function makeReactButton(onReact) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'react-btn';
+  btn.textContent = '☺';
+  btn.title = t().react;
+  btn.setAttribute('aria-label', t().react);
+  btn.onclick = (e) => { e.stopPropagation(); onReact(btn); };
+  return btn;
+}
+// anchor: element the picker floats above. send(emoji|null) posts it.
+function openReactionPicker(anchor, m, send, onReply) {
+  closeReactionPicker();
+  const picker = document.createElement('div');
+  picker.className = 'reaction-picker';
+  picker.setAttribute('role', 'menu');
+  picker.setAttribute('aria-label', t().react);
+  const current = myReaction(m);
+  for (const emoji of REACTION_EMOJIS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'reaction-option' + (emoji === current ? ' selected' : '');
+    btn.textContent = emoji;
+    btn.title = emoji === current ? t().removeReaction : t().reactWith(emoji);
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-pressed', emoji === current ? 'true' : 'false');
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      closeReactionPicker();
+      send(emoji === current ? null : emoji);
+    };
+    picker.appendChild(btn);
+  }
+  if (current) {
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'reaction-option reaction-remove';
+    remove.textContent = '✕';
+    remove.title = t().removeReaction;
+    remove.setAttribute('aria-label', t().removeReaction);
+    remove.onclick = (e) => {
+      e.stopPropagation();
+      closeReactionPicker();
+      send(null);
+    };
+    picker.appendChild(remove);
+  }
+  if (onReply) {
+    const reply = document.createElement('button');
+    reply.type = 'button';
+    reply.className = 'reaction-option reaction-reply';
+    reply.textContent = '↩';
+    reply.title = t().reply;
+    reply.setAttribute('aria-label', t().reply);
+    reply.onclick = (e) => {
+      e.stopPropagation();
+      closeReactionPicker();
+      onReply();
+    };
+    picker.appendChild(reply);
+  }
+  document.body.appendChild(picker);
+  reactionPicker = picker;
+  const rect = anchor.getBoundingClientRect();
+  const pw = picker.offsetWidth;
+  const ph = picker.offsetHeight;
+  let left = rect.left + rect.width / 2 - pw / 2;
+  left = Math.max(8, Math.min(left, window.innerWidth - pw - 8));
+  let top = rect.top - ph - 8;
+  if (top < 8) top = Math.min(rect.bottom + 8, window.innerHeight - ph - 8);
+  picker.style.left = left + 'px';
+  picker.style.top = top + 'px';
+  const first = picker.querySelector('.reaction-option');
+  if (first) first.focus({ preventScroll: true });
+}
+async function sendReaction(pathname, messageId, emoji) {
+  try {
+    render(await api(pathname, { body: { messageId, emoji, ...msgCursor() } }));
+  } catch (e) { /* next SSE/poll refresh shows the true state */ }
+}
+
 // ------------------------------------------------------- quote-reply ---
 // Tap, long-press, swipe right, or the ↩ button on a specific message
 // to reply to it (Messenger style). The composer shows the quoted
@@ -1028,7 +1180,11 @@ function makeReplyButton(onReply) {
 // Tap / long-press / swipe-right on a bubble sets it as the reply
 // target. Links (reel cards), the quote block and the ↩ button keep
 // their own behaviour.
-function attachReplyGestures(el, onReply) {
+function attachReplyGestures(el, onReply, onReact) {
+  // Partner messages: tap / long-press opens the reaction picker
+  // (which also offers ↩ reply); swipe-right still quote-replies.
+  // My own messages keep tap / long-press = quote-reply.
+  const onTap = onReact ? () => onReact(el) : onReply;
   let pressTimer = null;
   let startX = null;
   let swiped = false;
@@ -1036,7 +1192,7 @@ function attachReplyGestures(el, onReply) {
   el.addEventListener('pointerdown', (e) => {
     startX = e.clientX; swiped = false;
     cancelPress();
-    pressTimer = setTimeout(() => { pressTimer = null; onReply(); }, 450);
+    pressTimer = setTimeout(() => { pressTimer = null; onTap(); }, 450);
   });
   el.addEventListener('pointermove', (e) => {
     if (startX !== null && e.clientX - startX > 55 && !swiped) {
@@ -1051,7 +1207,7 @@ function attachReplyGestures(el, onReply) {
     // Don't hijack a text selection the user just made.
     const sel = window.getSelection && window.getSelection();
     if (sel && String(sel).trim()) return;
-    onReply();
+    onTap();
   });
 }
 function renderReplyPreview() {
@@ -1116,8 +1272,15 @@ function renderLobby(state) {
     bubble.dataset.msgId = m.id;
     if (m.replyTo) bubble.appendChild(makeQuoteBlock(m.replyTo, box));
     appendMessageText(bubble, m.text);
+    const lobbyReact = m.mine ? null : (anchor) => openReactionPicker(
+      anchor, m,
+      (emoji) => sendReaction('/api/lobby/react', m.id, emoji),
+      () => setLobbyReplyingTo(m));
+    const lobbyBadge = reactionBadge(m, lobbyReact);
+    if (lobbyBadge) { bubble.appendChild(lobbyBadge); bubble.classList.add('has-reaction'); }
     bubble.appendChild(makeReplyButton(() => setLobbyReplyingTo(m)));
-    attachReplyGestures(bubble, () => setLobbyReplyingTo(m));
+    if (lobbyReact) bubble.appendChild(makeReactButton(lobbyReact));
+    attachReplyGestures(bubble, () => setLobbyReplyingTo(m), lobbyReact);
     row.append(meta, bubble);
     box.appendChild(row);
   });
@@ -1204,8 +1367,16 @@ function renderChat(conv) {
     if (m.replyTo) div.appendChild(makeQuoteBlock(m.replyTo, box));
     appendMessageText(div, m.text);
     if (!m.pending) {
+      const chatReact = m.mine ? null : (anchor) => openReactionPicker(
+        anchor, m,
+        (emoji) => sendReaction(
+          '/api/conversations/' + conv.id + '/react', m.id, emoji),
+        () => setReplyingTo(m, conv.id));
+      const badge = reactionBadge(m, chatReact);
+      if (badge) { div.appendChild(badge); div.classList.add('has-reaction'); }
       div.appendChild(makeReplyButton(() => setReplyingTo(m, conv.id)));
-      attachReplyGestures(div, () => setReplyingTo(m, conv.id));
+      if (chatReact) div.appendChild(makeReactButton(chatReact));
+      attachReplyGestures(div, () => setReplyingTo(m, conv.id), chatReact);
     }
     const time = document.createElement('span');
     time.className = 'time';
@@ -1259,6 +1430,12 @@ function renderChat(conv) {
   } else {
     seenReceiptState = { id: null, seen: false };
   }
+  // Reactions on older bubbles (append-only list): refresh badges.
+  syncReactionBadges(box, conv.messages, (m) => (m.mine || m.pending ? null
+    : (anchor) => openReactionPicker(anchor, m,
+      (emoji) => sendReaction(
+        '/api/conversations/' + conv.id + '/react', m.id, emoji),
+      () => setReplyingTo(m, conv.id))));
   markChatRead(conv);
   renderedConvId = conv.id;
   renderedLang = lang;
