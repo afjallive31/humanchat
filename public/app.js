@@ -1,0 +1,446 @@
+'use strict';
+const I18N = {
+  en: {
+    tagline: 'Talk to a real human, anywhere in the world.',
+    sub: 'No login. No ads. Just choose your gender, prove you are human, and start chatting.',
+    yourGender: 'Your gender', female: 'Woman', male: 'Man', nonbinary: 'Non-binary', other: 'Other',
+    genderHint: 'Shown to your chat partner as the gender you chose. Without login it cannot be verified — please be honest.',
+    chatWith: 'I want to chat with', anyone: 'Anyone',
+    adult: 'I am 18 years or older and I will treat people with respect.',
+    humanLabel: 'Prove you are human',
+    start: 'Start chatting',
+    safetyHint: 'Never share your address, phone number, passwords or money with a stranger. You can block and report anyone at any time.',
+    savedChats: 'Your saved chats',
+    resumeTitle: 'Resume a saved chat',
+    resumeHint: 'Enter the secret code you received when you and your partner saved the chat. It works on any device.',
+    resumeBtn: 'Resume chat',
+    resumeNote: 'The human check and 18+ confirmation above also apply when resuming.',
+    waitingTitle: 'Looking for someone to chat with…', cancel: 'Cancel',
+    save: 'Save chat', next: 'Next', report: 'Report', block: 'Block',
+    newCode: 'New resume code', deleteChat: 'Delete saved chat', leave: 'Leave chat',
+    codeIntro: 'Your secret resume code — keep it safe. Anyone with this code can reopen this chat as you.',
+    copy: 'Copy', copied: 'Copied!', savedIt: 'I saved it',
+    send: 'Send', typeMessage: 'Type a message…',
+    reportTitle: 'Report this person',
+    reportHint: 'Your report and the last few messages will be stored for safety review.',
+    rHarass: 'Harassment or abuse', rSexual: 'Sexual content', rSpam: 'Spam or scam', rMinor: 'Seems under 18',
+    reportBlockLabel: 'Also block this person and end the chat', reportSend: 'Send report',
+    footer: 'HumanChat · No login · No ads · 18+ only · Be kind',
+    online: 'online now', waiting: 'waiting',
+    partnerIs: (g) => 'Chatting with a ' + g,
+    chosenGender: 'Gender chosen by them (not verified)',
+    partnerOnline: 'Online', partnerOffline: 'Away right now',
+    typing: 'typing…',
+    sayHi: 'You are connected. Say hello! 👋',
+    partnerLeft: 'Your partner left this chat.',
+    youLeft: 'You left this chat.',
+    saveAsk: 'Save this chat together? If you both agree, each of you gets a secret code to resume later.',
+    saveWaitingPartner: 'You asked to save. Waiting for your partner to agree…',
+    partnerWantsSave: 'Your partner wants to save this chat. Tap “Save chat” if you agree.',
+    chatSaved: '✅ Chat saved. You can leave and resume later with your code.',
+    confirmBlock: 'Block this person? You will never be matched with them again.',
+    confirmDelete: 'Delete this saved chat for both of you? This cannot be undone.',
+    confirmNext: 'Leave this person and find someone new?',
+    personalWarn: 'This looks like personal information (phone/email). Sharing it with a stranger is risky. Send anyway?',
+    pickGender: 'Please choose your gender first.',
+    needAdult: 'Please confirm you are 18 or older.',
+    needHuman: 'Please answer the human check.',
+    reportThanks: 'Thank you. Your report was saved.',
+    unread: 'new',
+    lastSeenSaved: 'Saved chat',
+  },
+  bn: {
+    tagline: 'পৃথিবীর যেকোনো জায়গার একজন আসল মানুষের সঙ্গে কথা বলুন।',
+    sub: 'লগিন নেই। বিজ্ঞাপন নেই। শুধু নিজের জেন্ডার বেছে নিন, মানুষ কিনা প্রমাণ করুন, আর চ্যাট শুরু করুন।',
+    yourGender: 'আপনার জেন্ডার', female: 'নারী', male: 'পুরুষ', nonbinary: 'নন-বাইনারি', other: 'অন্যান্য',
+    genderHint: 'আপনি যেটা বেছে নেবেন সেটাই সঙ্গীকে দেখানো হবে। লগিন ছাড়া যাচাই করা যায় না — অনুগ্রহ করে সত্যিটা বেছে নিন।',
+    chatWith: 'আমি কথা বলতে চাই', anyone: 'যেকোনো কারো সঙ্গে',
+    adult: 'আমার বয়স ১৮ বছর বা তার বেশি এবং আমি সবার সঙ্গে ভদ্র আচরণ করবো।',
+    humanLabel: 'প্রমাণ করুন আপনি মানুষ',
+    start: 'চ্যাট শুরু করুন',
+    safetyHint: 'অপরিচিত কাউকে ঠিকানা, ফোন নম্বর, পাসওয়ার্ড বা টাকা দেবেন না। যেকোনো সময় ব্লক ও রিপোর্ট করতে পারবেন।',
+    savedChats: 'আপনার সেভ করা চ্যাট',
+    resumeTitle: 'সেভ করা চ্যাটে ফিরে যান',
+    resumeHint: 'চ্যাট সেভ করার সময় পাওয়া গোপন কোডটা বসান। যেকোনো ডিভাইস থেকে কাজ করবে।',
+    resumeBtn: 'চ্যাটে ফিরুন',
+    resumeNote: 'ফিরে আসার সময়ও উপরের মানুষ-যাচাই ও ১৮+ নিশ্চিতকরণ লাগবে।',
+    waitingTitle: 'কথা বলার মতো কাউকে খুঁজছি…', cancel: 'বাতিল',
+    save: 'চ্যাট সেভ', next: 'পরের জন', report: 'রিপোর্ট', block: 'ব্লক',
+    newCode: 'নতুন কোড', deleteChat: 'সেভ করা চ্যাট মুছুন', leave: 'চ্যাট ছাড়ুন',
+    codeIntro: 'আপনার গোপন কোড — যত্নে রাখুন। এই কোড যার কাছে থাকবে সে আপনার হয়ে এই চ্যাট খুলতে পারবে।',
+    copy: 'কপি', copied: 'কপি হয়েছে!', savedIt: 'সেভ করেছি',
+    send: 'পাঠান', typeMessage: 'ম্যাসেজ লিখুন…',
+    reportTitle: 'এই ব্যক্তিকে রিপোর্ট করুন',
+    reportHint: 'আপনার রিপোর্ট ও শেষ কয়েকটি ম্যাসেজ নিরাপত্তা পর্যালোচনার জন্য রাখা হবে।',
+    rHarass: 'হয়রানি বা গালাগালি', rSexual: 'যৌন বিষয়বস্তু', rSpam: 'স্প্যাম বা প্রতারণা', rMinor: 'বয়স ১৮-এর কম মনে হচ্ছে',
+    reportBlockLabel: 'এই ব্যক্তিকে ব্লক করে চ্যাট শেষও করুন', reportSend: 'রিপোর্ট পাঠান',
+    footer: 'HumanChat · লগিন নেই · বিজ্ঞাপন নেই · শুধু ১৮+ · ভদ্র থাকুন',
+    online: 'জন অনলাইনে', waiting: 'জন অপেক্ষায়',
+    partnerIs: (g) => 'কথা হচ্ছে একজন ' + g + '-এর সঙ্গে',
+    chosenGender: 'তাদের বেছে নেওয়া জেন্ডার (যাচাই করা নয়)',
+    partnerOnline: 'অনলাইনে আছেন', partnerOffline: 'এখন দূরে আছেন',
+    typing: 'লিখছেন…',
+    sayHi: 'যুক্ত হয়েছেন। হ্যালো বলুন! 👋',
+    partnerLeft: 'আপনার সঙ্গী চ্যাট ছেড়ে গেছেন।',
+    youLeft: 'আপনি চ্যাট ছেড়েছেন।',
+    saveAsk: 'দুজনে মিলে চ্যাটটা সেভ করবেন? দুজনে রাজি হলে প্রত্যেকে পরে ফিরে আসার গোপন কোড পাবেন।',
+    saveWaitingPartner: 'আপনি সেভ করতে চেয়েছেন। সঙ্গীর সম্মতির অপেক্ষা…',
+    partnerWantsSave: 'আপনার সঙ্গী চ্যাটটা সেভ করতে চান। রাজি হলে “চ্যাট সেভ” চাপুন।',
+    chatSaved: '✅ চ্যাট সেভ হয়েছে। কোড দিয়ে পরে আবার ফিরে আসতে পারবেন।',
+    confirmBlock: 'এই ব্যক্তিকে ব্লক করবেন? এরপর আর কখনো তার সঙ্গে ম্যাচ হবে না।',
+    confirmDelete: 'দুজনের জন্যই সেভ করা চ্যাটটা মুছে ফেলবেন? এটা ফেরানো যাবে না।',
+    confirmNext: 'এই ব্যক্তিকে ছেড়ে নতুন কাউকে খুঁজবেন?',
+    personalWarn: 'এটা ব্যক্তিগত তথ্য (ফোন/ইমেইল) মনে হচ্ছে। অপরিচিতকে দেওয়া ঝুঁকিপূর্ণ। তবু পাঠাবেন?',
+    pickGender: 'আগে আপনার জেন্ডার বেছে নিন।',
+    needAdult: 'অনুগ্রহ করে নিশ্চিত করুন আপনার বয়স ১৮ বা তার বেশি।',
+    needHuman: 'অনুগ্রহ করে মানুষ-যাচাইয়ের উত্তর দিন।',
+    reportThanks: 'ধন্যবাদ। আপনার রিপোর্ট সেভ হয়েছে।',
+    unread: 'নতুন',
+    lastSeenSaved: 'সেভ করা চ্যাট',
+  },
+};
+
+let lang = localStorage.getItem('hc_lang') || 'en';
+let token = localStorage.getItem('hc_token') || null;
+let selectedGender = localStorage.getItem('hc_gender') || null;
+let selectedWant = 'anyone';
+let challenge = null;
+let turnstileSiteKey = null;
+let turnstileToken = null;
+let currentState = null;
+let pollTimer = null;
+let lastMessageCount = -1;
+let reportReason = 'Harassment or abuse';
+
+const $ = (id) => document.getElementById(id);
+const t = () => I18N[lang];
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (typeof t()[key] === 'string') el.textContent = t()[key];
+  });
+  $('langToggle').textContent = lang === 'en' ? 'বাংলা' : 'English';
+  $('messageInput').placeholder = t().typeMessage;
+  if (currentState) render(currentState);
+}
+
+async function api(pathname, options = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const res = await fetch(pathname, {
+    method: options.method || (options.body ? 'POST' : 'GET'),
+    headers,
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+  return data;
+}
+
+async function loadChallenge() {
+  if (turnstileSiteKey) return;
+  try {
+    challenge = await api('/api/challenge', { body: {} });
+    $('captchaQuestion').textContent = challenge.question;
+    $('captchaAnswer').value = '';
+  } catch (e) { /* stats poll will retry */ }
+}
+
+function humanBody() {
+  return {
+    challengeId: challenge ? challenge.challengeId : null,
+    answer: $('captchaAnswer').value,
+    honeypot: $('honeypot').value,
+    turnstileToken,
+  };
+}
+
+function showError(id, msg) {
+  const el = $(id);
+  el.textContent = msg || '';
+  el.hidden = !msg;
+}
+
+function genderLabel(g) {
+  return { female: t().female, male: t().male, nonbinary: t().nonbinary, other: t().other }[g] || g;
+}
+function genderIcon(g) {
+  return { female: '♀', male: '♂', nonbinary: '⚧', other: '●' }[g] || '●';
+}
+
+function render(state) {
+  currentState = state;
+  $('stats').textContent = state.online + ' ' + t().online + ' · ' + state.waiting + ' ' + t().waiting;
+  $('view-home').hidden = state.status !== 'idle';
+  $('view-waiting').hidden = state.status !== 'waiting';
+  $('view-chat').hidden = state.status !== 'chatting';
+  if (state.status === 'waiting') {
+    $('waitingInfo').textContent = state.waiting + ' ' + t().waiting + ' · ' + state.online + ' ' + t().online;
+  }
+  // saved chats on home
+  const saved = state.savedChats || [];
+  $('savedCard').hidden = saved.length === 0;
+  const list = $('savedList');
+  list.textContent = '';
+  saved.forEach((chat) => {
+    const btn = document.createElement('button');
+    btn.className = 'saved-item';
+    const left = document.createElement('span');
+    left.textContent = genderIcon(chat.partnerGender) + ' ' + genderLabel(chat.partnerGender) +
+      (chat.lastMessage ? ' — ' + chat.lastMessage : '');
+    const right = document.createElement('span');
+    if (chat.unread > 0) {
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = chat.unread + ' ' + t().unread;
+      right.appendChild(badge);
+    }
+    btn.append(left, right);
+    btn.onclick = async () => {
+      try { render(await api('/api/conversations/' + chat.id + '/open', { body: {} })); }
+      catch (e) { showError('joinError', e.message); }
+    };
+    list.appendChild(btn);
+  });
+
+  if (state.status === 'chatting' && state.conversation) renderChat(state.conversation);
+}
+
+function renderChat(conv) {
+  $('partnerTitle').textContent = genderIcon(conv.partner.gender) + ' ' + t().partnerIs(genderLabel(conv.partner.gender));
+  $('partnerSub').textContent = t().chosenGender + ' · ' +
+    (conv.partner.online ? '🟢 ' + t().partnerOnline : '⚪ ' + t().partnerOffline) +
+    (conv.saved ? ' · 💾 ' + t().lastSeenSaved : '');
+  $('saveBtn').hidden = conv.saved;
+  $('regenCodeBtn').hidden = !conv.saved;
+  $('deleteChatBtn').hidden = !conv.saved;
+
+  const banner = $('saveBanner');
+  if (conv.saved) { banner.textContent = t().chatSaved; banner.hidden = false; }
+  else if (conv.iRequestedSave) { banner.textContent = t().saveWaitingPartner; banner.hidden = false; }
+  else if (conv.partnerRequestedSave) { banner.textContent = t().partnerWantsSave; banner.hidden = false; }
+  else banner.hidden = true;
+
+  const codeBanner = $('codeBanner');
+  if (conv.myResumeCode) {
+    $('myCode').textContent = conv.myResumeCode;
+    codeBanner.hidden = false;
+  } else codeBanner.hidden = true;
+
+  const box = $('messages');
+  const count = conv.messages.length;
+  box.textContent = '';
+  if (count === 0) {
+    const sys = document.createElement('div');
+    sys.className = 'system-msg';
+    sys.textContent = t().sayHi;
+    box.appendChild(sys);
+  }
+  conv.messages.forEach((m) => {
+    const div = document.createElement('div');
+    div.className = 'msg ' + (m.mine ? 'mine' : 'theirs');
+    div.appendChild(document.createTextNode(m.text));
+    const time = document.createElement('span');
+    time.className = 'time';
+    time.textContent = new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    div.appendChild(time);
+    box.appendChild(div);
+  });
+  if (conv.status === 'ended') {
+    const sys = document.createElement('div');
+    sys.className = 'system-msg';
+    sys.textContent = conv.partnerLeft ? t().partnerLeft : t().youLeft;
+    box.appendChild(sys);
+  }
+  $('typingRow').hidden = !conv.partner.typing;
+  $('typingRow').textContent = conv.partner.typing ? t().typing : '';
+  if (count !== lastMessageCount) {
+    lastMessageCount = count;
+    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  }
+}
+
+async function poll() {
+  try {
+    if (token) render(await api('/api/state'));
+    else {
+      const stats = await api('/api/stats');
+      $('stats').textContent = stats.online + ' ' + t().online + ' · ' + stats.waiting + ' ' + t().waiting;
+    }
+  } catch (e) {
+    if (/Session expired/.test(e.message)) {
+      token = null; localStorage.removeItem('hc_token');
+      render({ status: 'idle', savedChats: [], online: 0, waiting: 0 });
+    }
+  }
+}
+
+function startPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(poll, 1500);
+}
+
+// ------------------------------------------------------------- events ------
+document.querySelectorAll('#genderRow .choice').forEach((btn) => {
+  if (btn.dataset.gender === selectedGender) btn.classList.add('selected');
+  btn.onclick = () => {
+    selectedGender = btn.dataset.gender;
+    localStorage.setItem('hc_gender', selectedGender);
+    document.querySelectorAll('#genderRow .choice').forEach((b) => b.classList.toggle('selected', b === btn));
+  };
+});
+document.querySelectorAll('#wantRow .choice').forEach((btn) => {
+  btn.onclick = () => {
+    selectedWant = btn.dataset.want;
+    document.querySelectorAll('#wantRow .choice').forEach((b) => b.classList.toggle('selected', b === btn));
+  };
+});
+$('captchaRefresh').onclick = loadChallenge;
+$('langToggle').onclick = () => {
+  lang = lang === 'en' ? 'bn' : 'en';
+  localStorage.setItem('hc_lang', lang);
+  applyLang();
+};
+
+function validateJoin() {
+  if (!selectedGender) throw new Error(t().pickGender);
+  if (!$('adultCheck').checked) throw new Error(t().needAdult);
+  if (!turnstileSiteKey && !$('captchaAnswer').value.trim()) throw new Error(t().needHuman);
+}
+
+$('startBtn').onclick = async () => {
+  showError('joinError', '');
+  try {
+    validateJoin();
+    $('startBtn').disabled = true;
+    const joined = await api('/api/join', {
+      body: { gender: selectedGender, wantGender: selectedWant, adult: true, ...humanBody() },
+    });
+    if (joined.token) { token = joined.token; localStorage.setItem('hc_token', token); }
+    render(await api('/api/queue', { body: {} }));
+    loadChallenge();
+  } catch (e) {
+    showError('joinError', e.message);
+    loadChallenge();
+  } finally { $('startBtn').disabled = false; }
+};
+
+$('resumeBtn').onclick = async () => {
+  showError('resumeError', '');
+  try {
+    if (!$('adultCheck').checked) throw new Error(t().needAdult);
+    if (!turnstileSiteKey && !$('captchaAnswer').value.trim()) throw new Error(t().needHuman);
+    const resumed = await api('/api/resume', {
+      body: { code: $('resumeCode').value, adult: true, ...humanBody() },
+    });
+    token = resumed.token;
+    localStorage.setItem('hc_token', token);
+    render(resumed.state);
+    loadChallenge();
+  } catch (e) {
+    showError('resumeError', e.message);
+    loadChallenge();
+  }
+};
+
+$('cancelWaitBtn').onclick = async () => {
+  try { render(await api('/api/queue/leave', { body: {} })); } catch (e) { /* poll fixes */ }
+};
+
+function convId() { return currentState && currentState.conversation && currentState.conversation.id; }
+async function convAction(action, body = {}) {
+  const id = convId();
+  if (!id) return;
+  try {
+    showError('chatError', '');
+    render(await api('/api/conversations/' + id + '/' + action, { body }));
+  } catch (e) { showError('chatError', e.message); }
+}
+
+$('saveBtn').onclick = () => convAction('save');
+$('ackCodeBtn').onclick = () => convAction('save/ack');
+$('copyCodeBtn').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('myCode').textContent);
+    $('copyCodeBtn').textContent = t().copied;
+    setTimeout(() => { $('copyCodeBtn').textContent = t().copy; }, 1500);
+  } catch (e) { /* user can copy manually */ }
+};
+$('menuBtn').onclick = () => { $('chatMenu').hidden = !$('chatMenu').hidden; };
+document.addEventListener('click', (e) => {
+  if (!$('chatMenu').contains(e.target) && e.target !== $('menuBtn')) $('chatMenu').hidden = true;
+});
+$('nextBtn').onclick = () => { if (confirm(t().confirmNext)) convAction('leave', { next: true }); };
+$('leaveBtn').onclick = () => { $('chatMenu').hidden = true; convAction('leave', {}); };
+$('blockBtn').onclick = () => {
+  $('chatMenu').hidden = true;
+  if (confirm(t().confirmBlock)) convAction('block');
+};
+$('regenCodeBtn').onclick = () => { $('chatMenu').hidden = true; convAction('code/regenerate'); };
+$('deleteChatBtn').onclick = () => {
+  $('chatMenu').hidden = true;
+  if (confirm(t().confirmDelete)) convAction('delete');
+};
+
+$('reportBtn').onclick = () => { $('chatMenu').hidden = true; $('reportModal').hidden = false; };
+$('reportCancel').onclick = () => { $('reportModal').hidden = true; };
+document.querySelectorAll('#reportReasons .choice').forEach((btn) => {
+  btn.onclick = () => {
+    reportReason = btn.dataset.reason;
+    document.querySelectorAll('#reportReasons .choice').forEach((b) => b.classList.toggle('selected', b === btn));
+  };
+});
+$('reportSend').onclick = async () => {
+  $('reportModal').hidden = true;
+  await convAction('report', { reason: reportReason, block: $('reportBlock').checked });
+  showError('chatError', '');
+  alert(t().reportThanks);
+};
+
+let typingSentAt = 0;
+$('messageInput').addEventListener('input', () => {
+  const id = convId();
+  if (id && Date.now() - typingSentAt > 2500) {
+    typingSentAt = Date.now();
+    api('/api/conversations/' + id + '/typing', { body: {} }).catch(() => {});
+  }
+});
+
+$('sendForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const input = $('messageInput');
+  const text = input.value.trim();
+  if (!text) return;
+  const looksPersonal = /[\w.+-]+@[\w-]+\.[\w.]+/.test(text) || /(\+?\d[\s-]?){9,}/.test(text);
+  if (looksPersonal && !confirm(t().personalWarn)) return;
+  input.value = '';
+  await convAction('messages', { text });
+  input.focus();
+};
+
+// --------------------------------------------------------------- init ------
+(async function init() {
+  applyLang();
+  try {
+    const config = await api('/api/config');
+    turnstileSiteKey = config.turnstileSiteKey;
+  } catch (e) { /* math captcha fallback */ }
+  if (turnstileSiteKey) {
+    document.querySelector('.captcha-row').hidden = true;
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+    script.onload = () => {
+      window.turnstile.render('#turnstileBox', {
+        sitekey: turnstileSiteKey,
+        callback: (tok) => { turnstileToken = tok; },
+      });
+    };
+    document.head.appendChild(script);
+  } else {
+    loadChallenge();
+  }
+  await poll();
+  startPolling();
+})();
