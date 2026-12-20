@@ -633,6 +633,38 @@ async function main() {
       /\['homeCopyLinkBtn', 'chatCopyLinkBtn'\]/.test(appJs) &&
       /\.toast \{[^}]*position: fixed/.test(css) &&
       /\.toast\[hidden\] \{ display: none !important; \}/.test(css));
+    // Bottom nav (screenshot): Chat / Friends / Settings, active
+    // green pill, bilingual. Friends = saved-friends view (count,
+    // Online/Offline rows, Chat button reopen, local rename);
+    // Settings = panel with the ⋮ options. Composer above the bar
+    // in chat; no online count in the bar.
+    check('bottom nav Chat/Friends/Settings + friends view + settings panel',
+      /id="bottomNav" class="bottom-nav" aria-label="Main \/ প্রধান"/.test(homeHtml) &&
+      /id="navChatBtn" class="bottom-nav-btn is-active"[^>]*aria-current="page"[\s\S]*data-i18n="navChat">Chat<\/span>/.test(homeHtml) &&
+      /id="navFriendsBtn" class="bottom-nav-btn"[\s\S]*data-i18n="navFriends">Friends<\/span>[\s\S]*id="navFriendsBadge"/.test(homeHtml) &&
+      /id="navSettingsBtn" class="bottom-nav-btn"[^>]*aria-haspopup="dialog"[^>]*aria-expanded="false"[^>]*aria-controls="settingsSheet"[\s\S]*data-i18n="navSettings">Settings<\/span>/.test(homeHtml) &&
+      /navChat: 'Chat', navFriends: 'Friends', navSettings: 'Settings'/.test(appJs) &&
+      /navChat: 'চ্যাট', navFriends: 'বন্ধু', navSettings: 'সেটিংস'/.test(appJs) &&
+      /\.bottom-nav \{[^}]*position: fixed;[^}]*bottom: 0/.test(css) &&
+      /\.bottom-nav-btn\.is-active \{[^}]*linear-gradient/.test(css) &&
+      /body\.chatting main \{[^}]*padding-bottom: calc\(var\(--bottom-nav-h\)/.test(css) &&
+      !/bottomNav[\s\S]{0,600}online/.test(homeHtml) &&
+      /id="view-friends" class="view" hidden[\s\S]*id="friendsViewTitle"[\s\S]*id="friendsViewCount"[\s\S]*id="friendsViewList"/.test(homeHtml) &&
+      /yourFriends: 'Your friends'/.test(appJs) &&
+      /yourFriends: 'তোমার বন্ধু'/.test(appJs) &&
+      /friendsCount: \(n\) => n \+ \(n === 1 \? ' friend' : ' friends'\)/.test(appJs) &&
+      /friendOnline: 'Online', friendOffline: 'Offline', chatBtn: 'Chat'/.test(appJs) &&
+      /friendOnline: 'অনলাইন', friendOffline: 'অফলাইন', chatBtn: 'চ্যাট'/.test(appJs) &&
+      /function renderFriendsView\(savedFriends, activeFriends, savedCount\)/.test(appJs) &&
+      /hc_friend_names/.test(appJs) && /window\.prompt\(t\(\)\.renamePrompt/.test(appJs) &&
+      /friendDefaultName: \(n\) => 'Friend ' \+ n/.test(appJs) &&
+      /activeTab = 'chat'; \/\/ a new chat always lands on the Chat tab/.test(appJs) &&
+      /id="settingsSheet" class="settings-sheet" role="dialog"[\s\S]*id="settingsThemeBtn"[\s\S]*id="settingsSoundBtn"[\s\S]*id="settingsLangBtn"[\s\S]*id="settingsInstallBtn"[^>]*hidden[\s\S]*id="settingsCopyLinkBtn"[\s\S]*href="\/privacy"[\s\S]*href="\/terms"/.test(homeHtml) &&
+      /function openSettings\(\)/.test(appJs) && /function closeSettings\(\)/.test(appJs) &&
+      /settingsThemeBtnEl\.onclick = \(\) => toggleTheme\(\)/.test(appJs) &&
+      /settingsSoundBtnEl\.onclick = \(\) => toggleSound\(\)/.test(appJs) &&
+      /settingsLangBtnEl\.onclick = \(\) => toggleLang\(\)/.test(appJs) &&
+      /\.settings-sheet \{[^}]*bottom: calc\(var\(--bottom-nav-h\)/.test(css));
     // Quick Next / পরের জন: SMALL button left of the message input
     // in the composer (Afjal: big header button not needed), bilingual,
     // one tap with no confirmation.
