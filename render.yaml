@@ -1,0 +1,33 @@
+# Render Blueprint for HumanChat.
+# In Render: New + -> Blueprint -> connect the GitHub repo containing this
+# folder. Render reads this file and creates the web service + database.
+services:
+  - type: web
+    name: humanchat
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: humanchat-db
+          property: connectionString
+      # Optional, stronger human check (Cloudflare Turnstile, free):
+      # create a widget at dash.cloudflare.com -> Turnstile, then uncomment
+      # and paste your keys in the Render dashboard (Environment tab).
+      # - key: TURNSTILE_SITE_KEY
+      #   sync: false
+      # - key: TURNSTILE_SECRET
+      #   sync: false
+
+databases:
+  - name: humanchat-db
+    plan: free
+    databaseName: humanchat
+    user: humanchat

@@ -1,0 +1,1 @@
+{"dependencies":{"pg":"^8.13.0"},"description":"HumanChat — no-login, no-ads chat with a real human anywhere in the world. Save a chat together and resume it later with a secret code.","engines":{"node":">=18"},"license":"MIT","main":"server.js","name":"humanchat","scripts":{"start":"node server.js","test":"node test/e2e.js"},"version":"1.0.0"}
