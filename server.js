@@ -34,7 +34,7 @@ const GENDERS = ['female', 'male', 'nonbinary', 'other'];
 const MAX_MESSAGE_LEN = 1000;
 const MAX_MESSAGES_PER_CHAT = 2000;
 const LOBBY_MAX_MESSAGES = 200; // stored lobby history cap
-const LOBBY_SHOW_MESSAGES = 50; // recent lobby messages sent to clients
+const LOBBY_SHOW_MESSAGES = 30; // recent lobby messages sent to clients
 // Retention (owner's decision, stated on home/privacy/terms):
 // "We keep no chat history: a chat is deleted as soon as you both
 // leave it. Only a reported chat is kept, for safety review."
@@ -889,7 +889,7 @@ function peopleFor(identity) {
     .filter((other) => other.id !== identity.id &&
       !identity.blocked.includes(other.id) &&
       !(other.blocked || []).includes(identity.id))
-    .slice(0, 50)
+    .slice(0, 30)
     .map((other) => ({
       key: personKey(other.id),
       gender: other.gender, // chosen by them; not verified
@@ -1179,7 +1179,7 @@ function friendsFor(identity) {
   }
   return [...byPartner.values()]
     .sort((a, b) => b.lastActivity - a.lastActivity)
-    .slice(0, 50);
+    .slice(0, 20);
 }
 
 // -------------------------------------------------------------- lobby ----
@@ -1367,7 +1367,7 @@ function handleEvents(req, res, query, identity) {
 }
 
 // ---------------------------------------------------------------- http -----
-const GZIP_MIN_BYTES = 1024;
+const GZIP_MIN_BYTES = 512;
 function acceptsGzip(req) {
   return /\bgzip\b/.test((req && req.headers['accept-encoding']) || '');
 }
@@ -1433,7 +1433,7 @@ function staticEntry(full) {
   const version = crypto.createHash('sha256').update(body).digest('hex').slice(0, 12);
   if (path.extname(full) === '.html') {
     let html = body.toString('utf8');
-    for (const asset of ['app.js', 'style.css', 'admin.js', 'favicon.svg', 'og.svg']) {
+    for (const asset of ['boot.js', 'app.js', 'style.css', 'admin.js', 'favicon.svg', 'og.svg']) {
       const assetEntry = staticEntry(path.join(PUBLIC_DIR, asset));
       if (assetEntry) {
         html = html.split('"/' + asset + '"')
@@ -1484,6 +1484,15 @@ function serveStatic(req, res, pathname, query = new URLSearchParams()) {
     'Last-Modified': new Date(entry.mtimeMs).toUTCString(),
     Vary: 'Accept-Encoding',
   };
+  if (ext === '.html' && file === 'index.html') {
+    // Start asset downloads while the HTML is still arriving.
+    const links = [];
+    for (const [asset, as] of [['boot.js', 'script'], ['style.css', 'style'], ['app.js', 'script']]) {
+      const e = staticEntry(path.join(PUBLIC_DIR, asset));
+      if (e) links.push('</' + asset + '?v=' + e.version + '>; rel=preload; as=' + as);
+    }
+    if (links.length) headers.Link = links.join(', ');
+  }
   const ifNoneMatch = req.headers['if-none-match'];
   if (ifNoneMatch && ifNoneMatch.split(',').map((v) => v.trim()).includes(entry.etag)) {
     res.writeHead(304, headers);
@@ -1554,6 +1563,9 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       humanVerified: !!identity,
       challenge: identity || TURNSTILE_SITE_KEY ? null : makeChallenge(),
       state: identity ? stateFor(identity) : null,
+      // Prefetched SSE ticket: saves the client a whole extra
+      // POST /api/events/ticket round trip after Start Chatting.
+      eventsTicket: identity ? issueSseTicket(identity) : null,
     });
   }
   if (pathname === '/api/challenge' && req.method === 'POST') {
@@ -1718,7 +1730,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     // joining lands on home with the online-people list + lobby.
     persist();
     notifyPeopleChanged(); // appear in everyone's people list instantly
-    return sendJson(res, 200, { token, state: stateFor(identity) });
+    return sendJson(res, 200, { token, state: stateFor(identity), eventsTicket: issueSseTicket(identity) });
   }
 
   // No save/resume: chats cannot be reopened with a code.

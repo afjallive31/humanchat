@@ -10,7 +10,13 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - **We keep no chat history: a chat is deleted as soon as you both leave it.
   Only a reported chat is kept, for safety review. You must be 18 or older to
   use this site.** There is no save/resume feature and no resume code
-- Tap **⏭ Next / পরের জন** in a private chat for a fast one-tap move on:
+- **Dark / light mode**: 🌙/☀️ toggle in the top bar; default follows the
+  system, the choice is remembered on the device (applied pre-paint by
+  `public/boot.js`, which also starts the bootstrap fetch in parallel with
+  CSS/JS so Start Chatting needs fewer round trips; returning users with
+  an unchanged gender skip the join request entirely, and the SSE ticket
+  is prefetched in bootstrap/join responses).
+- Tap the small **⏭ Next / পরের জন** button left of the message box in a private chat for a fast one-tap move on:
   no confirmation and no human check again — the current chat ends and its
   history is deleted (same as Leave), then a chat with another online person
   opens automatically (idle people first, never the partner just left). If
@@ -36,7 +42,7 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   (invalid ids are ignored) and stores a snippet snapshot, so the quote
   survives history caps; sender identity ids are never exposed
 - Lobby / লবি: a public chat on the home screen after joining, so people
-  can talk with everyone who is online. Latest 50 messages shown, gender +
+  can talk with everyone who is online. Latest 30 messages shown, gender +
   country flag per message, same phone/photo/email/profanity/spam filters
   and rate limit as private chat, realtime via SSE/polling. A private chat
   hides the lobby; it returns on the home screen. Lobby messages **auto-expire
