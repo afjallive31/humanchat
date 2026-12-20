@@ -538,6 +538,37 @@ async function main() {
       /\/api\/people\//.test(appJs) &&
       !/wantRow|view-waiting|queueExpired|searchAgain/.test(homeHtml + appJs) &&
       !/Instant match|সাথে সাথে ম্যাচ/.test(homeHtml + appJs));
+    // Start Chatting auto-connects (Afjal): Start directly opens a
+    // chat with someone online; nobody online -> waiting note, and
+    // the next Start joins automatically. People tap + lobby stay.
+    check('Start auto-connects / waits, bilingual (client wiring)',
+      /auto: true/.test(appJs) &&
+      /\/api\/auto-chat'/.test(appJs) &&
+      /\/api\/auto-chat\/cancel/.test(appJs) &&
+      /autoWaiting: '⏳ Waiting for someone to come online/.test(appJs) &&
+      /কেউ অনলাইনে আসার অপেক্ষা/.test(appJs) &&
+      /Start Chatting connects you automatically/.test(appJs) &&
+      /অটোমেটিক যুক্ত হয়ে যাবে/.test(appJs) &&
+      /state\.autoWaiting \? t\(\)\.autoWaiting/.test(appJs) &&
+      /lobbyInputEl\.addEventListener\('input'/.test(appJs));
+    // Stale shell (old cached HTML/SW) must not stick: server sends
+    // appVersion in state, client compares with its own ?v= hash and
+    // refreshes / shows a bilingual banner; SW is network-first for
+    // HTML + unversioned assets, cache-first only for versioned ones.
+    check('stale shell self-refresh: appVersion guard + update banner',
+      /id="updateBanner"/.test(homeHtml) && /id="updateBtn"/.test(homeHtml) &&
+      /ownAppVersion/.test(appJs) && /function checkAppVersion/.test(appJs) &&
+      /updateAvailable: 'A new version of HumanChat is ready\.'/.test(appJs) &&
+      /নতুন সংস্করণ তৈরি/.test(appJs) &&
+      /hc_reloaded_for/.test(appJs) &&
+      /controllerchange/.test(appJs) &&
+      /visibilitychange/.test(appJs));
+    check('chat menu: every item present, Save visible, menu scrolls',
+      /id="chatMenu"[\s\S]*id="homeBtn"[\s\S]*id="chatThemeToggle"[\s\S]*id="chatSoundToggle"[\s\S]*id="chatLangToggle"[\s\S]*id="saveChatBtn"(?![^>]*hidden)[\s\S]*id="reportBtn"[\s\S]*id="blockBtn"[\s\S]*id="leaveBtn"/.test(homeHtml) &&
+      /chatSaveBtn\.hidden = false/.test(appJs) &&
+      /\.dropdown-menu \{[^}]*max-height: calc\(100dvh - 96px\); overflow-y: auto;/.test(css) &&
+      /\.update-banner \{/.test(css));
+
     // Quick Next / পরের জন: SMALL button left of the message input
     // in the composer (Afjal: big header button not needed), bilingual,
     // one tap with no confirmation.
@@ -603,7 +634,7 @@ async function main() {
       /rel="apple-touch-icon" href="\/icon-192\.png"/.test(homeHtml) &&
       /id="installBtn"[^>]*hidden/.test(homeHtml) &&
       /beforeinstallprompt/.test(appJs) &&
-      /serviceWorker\.register\('\/sw\.js'\)/.test(appJs));
+      /serviceWorker\.register\('\/sw\.js', \{ updateViaCache: 'none' \}\)/.test(appJs));
     res = await fetch(BASE + '/manifest.webmanifest');
     const manifest = await res.json().catch(() => ({}));
     check('manifest.webmanifest: HumanChat, standalone, logo icons',
@@ -628,6 +659,10 @@ async function main() {
       /url\.pathname\.startsWith\('\/api\/'\)/.test(swJs) &&
       /url\.pathname === '\/admin'/.test(swJs) &&
       /event\.request\.mode === 'navigate'/.test(swJs) &&
+      /humanchat-shell-v3/.test(swJs) &&
+      /cache: 'no-store'/.test(swJs) &&
+      /url\.searchParams\.has\('v'\)/.test(swJs) &&
+      /cache: 'no-cache'/.test(swJs) &&
       !/caches\.match\(event\.request\)[\s\S]*api/.test(swJs.split('isStaticAsset')[0]));
     // Admin backup button + banned count label in the dashboard client.
     res = await fetch(BASE + '/admin.js');
@@ -654,13 +689,65 @@ async function main() {
       r.status === 400 && /মানুষ-যাচাই মেলেনি/.test(r.data.error) &&
       /Human check failed/.test(r.data.error));
 
+    // Start Chatting auto-connect (only these users exist so far, so
+    // pairing is deterministic): first Start with nobody online waits;
+    // lobby-typing cancel works; the next Start pairs with the waiter
+    // automatically; returning Start (/api/auto-chat) reconnects; and
+    // auto-connect never hijacks a chat already in progress.
+    human = await solveChallenge();
+    r = await api('/api/join', {
+      body: { gender: 'female', adult: true, auto: true, ...human },
+      headers: { 'cf-ipcountry': 'BD' },
+    });
+    const tokenN1 = r.data.token;
+    check('Start with nobody online: home + auto-waiting (no chat yet)',
+      r.status === 200 && !!tokenN1 && r.data.state.status === 'idle' &&
+      r.data.state.autoWaiting === true && r.data.state.people.length === 0 &&
+      typeof r.data.state.appVersion === 'string' &&
+      r.data.state.appVersion.length >= 8);
+    r = await api('/api/auto-chat/cancel', { token: tokenN1, body: {} });
+    check('auto-wait can be cancelled (lobby typing path)',
+      r.status === 200 && r.data.status === 'idle' && r.data.autoWaiting === false);
+    r = await api('/api/auto-chat', { token: tokenN1, body: {} });
+    check('Start again with nobody online: waiting again',
+      r.status === 200 && r.data.status === 'idle' && r.data.autoWaiting === true);
+    human = await solveChallenge();
+    r = await api('/api/join', {
+      body: { gender: 'male', adult: true, auto: true, ...human },
+      headers: { 'cf-ipcountry': 'AE' },
+    });
+    const tokenN2 = r.data.token;
+    const autoConvId = r.data.state.conversation && r.data.state.conversation.id;
+    check('next Start auto-connects with the waiting person instantly',
+      r.status === 200 && !!tokenN2 && r.data.state.status === 'chatting' &&
+      r.data.state.autoWaiting === false &&
+      r.data.state.conversation.partner.gender === 'female' &&
+      r.data.state.conversation.partner.countryCode === 'BD');
+    r = await api('/api/state', { token: tokenN1 });
+    check('waiting person is taken straight into the auto chat',
+      r.data.status === 'chatting' && r.data.conversation.id === autoConvId &&
+      r.data.autoWaiting === false &&
+      r.data.conversation.partner.gender === 'male' &&
+      r.data.conversation.partner.countryCode === 'AE');
+    r = await api('/api/auto-chat', { token: tokenN1, body: {} });
+    check('auto-connect never hijacks a chat already in progress',
+      r.status === 200 && r.data.status === 'chatting' &&
+      r.data.conversation.id === autoConvId);
+    await api('/api/conversations/' + autoConvId + '/leave',
+      { token: tokenN1, body: {} });
+    r = await api('/api/auto-chat', { token: tokenN1, body: {} });
+    check('returning Start auto-connects with someone online (no tap)',
+      r.status === 200 && r.data.status === 'chatting' &&
+      r.data.conversation.partner.gender === 'male' &&
+      r.data.conversation.partner.countryCode === 'AE');
+    await api('/api/conversations/' + r.data.conversation.id + '/leave',
+      { token: tokenN1, body: {} });
+
     // Quick Next / পরের জন (only these users exist so far, so the
     // candidate choice is deterministic): with nobody else online,
     // Next ends+deletes the chat and lands on the online list; with
     // another person online it auto-opens a chat with them instead.
     // No human check again either way (token already proved it).
-    const tokenN1 = await joinUser('female', 'anyone', { 'cf-ipcountry': 'BD' });
-    const tokenN2 = await joinUser('male', 'anyone', { 'cf-ipcountry': 'AE' });
     r = await startDirect(tokenN1, tokenN2);
     const nextOldConvId = r.data.conversation.id;
     await api('/api/conversations/' + nextOldConvId + '/messages',
