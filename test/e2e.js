@@ -417,14 +417,25 @@ async function main() {
       /\.send-row #messageInput \{[^}]*flex: 1; min-width: 0;/.test(css) &&
       /✓✓/.test(appJs) && /seenLabel/.test(appJs) && /দেখেছেন/.test(appJs) &&
       /\/read'/.test(appJs) && /markChatRead/.test(appJs));
-    // Seen is clear text under my last message, not a tiny tick.
-    check('seen receipt is clear text row under own last message',
+    // Seen is a stylish pill badge under my last message: grey single
+    // check (sent) -> blue gradient double check (seen), bilingual text.
+    check('seen receipt is stylish pill badge under own last message',
       /seenRow/.test(appJs) && /seen-row/.test(appJs) &&
       /'✓✓ ' : '✓ '/.test(appJs) &&
-      /t\(\)\.seenLabel : t\(\)\.sentLabel/.test(appJs) &&
+      /isSeen \? t\(\)\.seenLabel : t\(\)\.sentLabel/.test(appJs) &&
       /পাঠানো হয়েছে/.test(appJs) && /দেখেছেন/.test(appJs) &&
-      /\.seen-row \{[^}]*align-self: flex-end;[^}]*font-size: 12px;/.test(css) &&
-      /\.seen-row\.is-seen \{[^}]*font-weight: 600;/.test(css));
+      /seenCheckGrad/.test(appJs) && /#38bdf8/.test(appJs) &&
+      /#2563eb/.test(appJs) && /stroke="#94a3b8"/.test(appJs) &&
+      /check-first/.test(appJs) && /check-second/.test(appJs) &&
+      /\.seen-row \{[^}]*align-self: flex-end;[^}]*display: inline-flex;[^}]*border-radius: 999px;/.test(css) &&
+      /\.seen-row\.is-seen \{[^}]*font-weight: 700;[^}]*linear-gradient/.test(css));
+    // Pop/draw animation only on the sent -> seen flip, reduced-motion safe.
+    check('seen receipt animates on flip, reduced-motion respected',
+      /just-seen/.test(appJs) && /seenReceiptState/.test(appJs) &&
+      /@keyframes seenPop/.test(css) && /@keyframes checkDraw/.test(css) &&
+      /\.seen-row\.just-seen \{[^}]*animation: seenPop/.test(css) &&
+      /prefers-reduced-motion: reduce\) \{[^}]*\.seen-row\.just-seen/.test(css) &&
+      !/https?:\/\//.test(css.match(/\.seen-row \{[^}]*\}/)[0]));
     // Stale shell mixing (old HTML + new JS) must not crash the client.
     check('client guards missing install button (stale shell)',
       /const installBtnEl = \$\('installBtn'\);\s*if \(installBtnEl\)/.test(appJs));
@@ -975,6 +986,68 @@ async function main() {
     await api('/api/conversations/' + seenConvId + '/leave', { token: tokenS, body: {} });
     await api('/api/conversations/' + seenConvId + '/leave', { token: tokenT, body: {} });
 
+
+    // Lobby: two waiting users who cannot match each other can still
+    // talk in the public waiting room, with gender + country flag.
+    const tokenL1 = await joinUser('female', 'female', { 'cf-ipcountry': 'BD' });
+    const tokenL2 = await joinUser('male', 'male', { 'cf-ipcountry': 'AE' });
+    r = await api('/api/queue', { token: tokenL1, body: {} });
+    check('lobby user 1 is waiting (no match)', r.data.status === 'waiting' &&
+      Array.isArray(r.data.lobby));
+    r = await api('/api/queue', { token: tokenL2, body: {} });
+    check('lobby user 2 is waiting (no match)', r.data.status === 'waiting');
+    const lobbyStream = await openSse(tokenL2);
+    await lobbyStream.waitFor('event: ready');
+    r = await api('/api/lobby/messages',
+      { token: tokenL1, body: { text: 'Lobby hello everyone' } });
+    check('waiting user can send a lobby message', r.status === 200 &&
+      r.data.lobby.some((m) => m.text === 'Lobby hello everyone' && m.mine === true));
+    await lobbyStream.waitFor('Lobby hello everyone');
+    check('lobby message pushed instantly via SSE', true);
+    lobbyStream.close();
+    r = await api('/api/state', { token: tokenL2 });
+    const lobbySeen = r.data.lobby.find((m) => m.text === 'Lobby hello everyone');
+    check('other waiting user receives lobby message with gender + flag country',
+      !!lobbySeen && lobbySeen.mine === false && lobbySeen.gender === 'female' &&
+      lobbySeen.countryCode === 'BD' && !('senderId' in lobbySeen));
+    r = await api('/api/lobby/messages',
+      { token: tokenL2, body: { text: 'Lobby reply from Dubai side' } });
+    check('lobby reply works both ways', r.status === 200);
+    r = await api('/api/state', { token: tokenL1 });
+    check('first user sees lobby reply with AE country',
+      r.data.lobby.some((m) => m.text === 'Lobby reply from Dubai side' &&
+        m.gender === 'male' && m.countryCode === 'AE'));
+    r = await api('/api/lobby/messages',
+      { token: tokenL1, body: { text: 'call me 01712345678' } });
+    check('lobby blocks phone numbers', r.status === 400);
+    r = await api('/api/lobby/messages',
+      { token: tokenL1, body: { text: 'mail me at someone@example.com' } });
+    check('lobby blocks email addresses', r.status === 400);
+    r = await api('/api/admin/stats', { cookie: adminCookie });
+    check('admin stats include lobby message count',
+      r.status === 200 && r.data.lobbyMessages >= 2);
+    // Home page carries the bilingual lobby UI.
+    res = await fetch(BASE + '/');
+    const lobbyHtml = await res.text();
+    check('home page has lobby card', lobbyHtml.includes('id="lobbyCard"') &&
+      lobbyHtml.includes('data-i18n="lobbyTitle"'));
+    res = await fetch(BASE + '/app.js');
+    const lobbyJs = await res.text();
+    check('client has bilingual lobby labels', lobbyJs.includes("lobbyTitle: 'Lobby'") &&
+      lobbyJs.includes("lobbyTitle: 'লবি'") && lobbyJs.includes('/api/lobby/messages'));
+    // A private match takes over: lobby hidden and sending blocked.
+    const tokenL3 = await joinUser('female', 'anyone');
+    r = await api('/api/queue', { token: tokenL3, body: {} });
+    check('lobby user gets matched privately', r.data.status === 'chatting' &&
+      Array.isArray(r.data.lobby) && r.data.lobby.length === 0);
+    r = await api('/api/lobby/messages',
+      { token: tokenL3, body: { text: 'should not post' } });
+    check('lobby sending blocked during private chat', r.status === 400);
+    const lobbyConvId = (await api('/api/state', { token: tokenL3 })).data.conversation.id;
+    await api('/api/conversations/' + lobbyConvId + '/leave', { token: tokenL3, body: {} });
+    await api('/api/queue/leave', { token: tokenL1, body: {} });
+    await api('/api/queue/leave', { token: tokenL2, body: {} });
+
     // Backup export: owner-only, full state, dated attachment filename.
     r = await api('/api/admin/backup');
     check('admin backup requires login', r.status === 401);
@@ -998,6 +1071,33 @@ async function main() {
     check('admin logout', r.status === 200);
     r = await api('/api/admin/stats', { cookie: adminCookie });
     check('admin session no longer works after logout', r.status === 401);
+
+
+    // Lobby cap: seed 205 stored messages, restart, only latest 50 are
+    // shown and one more send trims storage back to 200.
+    server.kill();
+    await new Promise((r2) => setTimeout(r2, 500));
+    const seeded = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    seeded.lobby = Array.from({ length: 205 }, (_, i) => ({
+      id: 'seedlobby' + i, senderId: 'seed', gender: 'other',
+      countryCode: null, countryName: null,
+      text: 'seed lobby ' + (i + 1), ts: Date.now() + i,
+    }));
+    fs.writeFileSync(DATA_FILE, JSON.stringify(seeded));
+    server = startServer({ ADMIN_PASSWORD: 'test-admin-password' });
+    await waitHealth();
+    r = await api('/api/state', { token: tokenS });
+    check('lobby shows only latest 50 messages',
+      r.data.lobby.length === 50 && r.data.lobby[0].text === 'seed lobby 156' &&
+      r.data.lobby[49].text === 'seed lobby 205');
+    r = await api('/api/lobby/messages',
+      { token: tokenS, body: { text: 'lobby cap trim check' } });
+    check('lobby send after seeding works', r.status === 200);
+    await new Promise((r2) => setTimeout(r2, 1300)); // coalesced persist
+    const afterCap = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    check('lobby storage capped at 200 messages',
+      afterCap.lobby.length === 200 &&
+      afterCap.lobby[afterCap.lobby.length - 1].text === 'lobby cap trim check');
 
     console.log('\nAll ' + passed + ' checks passed.');
   } finally {
