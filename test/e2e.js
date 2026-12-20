@@ -193,6 +193,23 @@ async function main() {
       /class="brand-logo"[\s\S]*<use href="#hc-logo"\/>/.test(homeHtml) &&
       /class="hero-logo"[\s\S]*<use href="#hc-logo"\/>/.test(homeHtml) &&
       !/💬 HumanChat/.test(homeHtml));
+    // Landing redesign: hero, trust chips, chat preview, feature
+    // cards, how-it-works — with every join hook still present.
+    check('home landing has hero, features and how-it-works sections',
+      /class="hero-badge"/.test(homeHtml) &&
+      /class="trust-chips"/.test(homeHtml) &&
+      /class="hero-chat-preview"/.test(homeHtml) &&
+      (homeHtml.match(/class="feature-card"/g) || []).length === 6 &&
+      /data-i18n="featuresTitle"/.test(homeHtml) &&
+      /data-i18n="howTitle"/.test(homeHtml) &&
+      /class="card join-card"/.test(homeHtml));
+    check('home landing keeps all join hooks (gender/want/18+/human/start)',
+      /id="genderRow"/.test(homeHtml) && /id="wantRow"/.test(homeHtml) &&
+      /id="adultCheck"/.test(homeHtml) && /id="captchaQuestion"/.test(homeHtml) &&
+      /id="captchaAnswer"/.test(homeHtml) && /id="startBtn"/.test(homeHtml) &&
+      /id="savedCard"/.test(homeHtml) && /id="friendsCard"/.test(homeHtml) &&
+      /id="resumeCode"/.test(homeHtml) && /id="langToggle"/.test(homeHtml) &&
+      /id="installBtn"/.test(homeHtml) && /data-i18n="privacyNote"/.test(homeHtml));
     const favicon = homeHtml.match(/\/favicon\.svg\?v=([a-f0-9]+)/);
     check('home page references versioned SVG favicon', !!favicon);
     if (favicon) {
@@ -346,6 +363,15 @@ async function main() {
       /partnerCountryCode/.test(appJs) &&
       /country flag is shown to your chat partner/.test(appJs) &&
       /দেশের পতাকা চ্যাট সঙ্গীকে দেখানো হয়/.test(appJs));
+    check('landing redesign text is bilingual (EN + বাংলা) in app.js',
+      /Why people love HumanChat/.test(appJs) && /কেন মানুষ HumanChat পছন্দ করে/.test(appJs) &&
+      /How it works/.test(appJs) && /কীভাবে কাজ করে/.test(appJs) &&
+      /Country flags/.test(appJs) && /দেশের পতাকা/.test(appJs) &&
+      /Start in seconds/.test(appJs) && /কয়েক সেকেন্ডেই শুরু করুন/.test(appJs));
+    check('landing CSS: glass/gradient hero, feature grid, reduced motion',
+      /\.hero-orb \{/.test(css) && /backdrop-filter: blur/.test(css) &&
+      /\.feature-grid \{/.test(css) && /prefers-reduced-motion/.test(css) &&
+      !/@import|url\(https?:/.test(css));
     check('language toggle is prominent (globe + accent pill)',
       /id="langToggle" class="ghost-btn lang-toggle"[^>]*>🌐 <span id="langToggleLabel">/.test(homeHtml) &&
       /\.lang-toggle \{[^}]*border: 2px solid var\(--accent\);[^}]*font-weight: 700;/.test(css));
