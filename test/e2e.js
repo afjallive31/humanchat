@@ -688,6 +688,25 @@ async function main() {
       /Remove my reaction/.test(appJs) && /আমার রিএকশন সরান/.test(appJs) &&
       /\/react/.test(appJs) && /api\/lobby\/react/.test(appJs) &&
       /\.reaction-picker \{/.test(css) && /\.reaction-badge \{/.test(css));
+    // Messenger-style smart reactions: double-tap = instant ❤️ pop
+    // (toggle), single tap waits out the double-tap window then opens
+    // the floating glass pill picker (backdrop blur, staggered spring
+    // options, tail), badge pill pops on change, optimistic badge
+    // with rollback, reduced-motion safe.
+    check('double-tap heart + premium glass reaction picker',
+      /makeReactionHandlers/.test(appJs) && /popHeart/.test(appJs) &&
+      /heart-pop/.test(appJs) && /optimisticReaction/.test(appJs) &&
+      /stampReactionState/.test(appJs) &&
+      /tapTimer = setTimeout\([\s\S]{0,120}280\)/.test(appJs) &&
+      /onHeart\(el, e\)/.test(appJs) &&
+      /dataset\.myReaction === '❤️'/.test(appJs) &&
+      /navigator\.vibrate/.test(appJs) &&
+      /backdrop-filter: blur\(16px\)/.test(css) &&
+      /@keyframes heartPop/.test(css) && /@keyframes pickerIn/.test(css) &&
+      /@keyframes badgePop/.test(css) && /@keyframes optionIn/.test(css) &&
+      /\.reaction-picker::after/.test(css) &&
+      /touch-action: manipulation/.test(css) &&
+      /prefers-reduced-motion: reduce\) \{[\s\S]{0,300}\.heart-pop/.test(css));
     // Stale shell mixing (old HTML + new JS) must not crash the client.
     check('client guards missing install button (stale shell)',
       /const installBtnEl = \$\('installBtn'\);\s*if \(installBtnEl\)/.test(appJs));
