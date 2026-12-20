@@ -634,11 +634,12 @@ async function main() {
       /convAction\('next', \{\}\)/.test(appJs) &&
       !/nextBtn[\s\S]{0,400}confirm\(/.test(appJs) &&
       /\.next-btn \{/.test(css));
-    // No emoji picker (Afjal: "ইমোজি দরকার নেই"): composer is just
-    // input + send; users type emojis from their phone keyboard.
+    // No composer emoji picker (Afjal: "ইমোজি দরকার নেই"): composer
+    // is just input + send; users type emojis from their phone
+    // keyboard. (The message-reaction picker is separate.)
     // Seen receipts stay.
-    check('no emoji picker; seen receipts exist',
-      !/emojiBtn|emojiPicker|emoji-picker|EMOJIS|closeEmojiPicker|emojiLabel/.test(homeHtml + appJs + css) &&
+    check('no composer emoji picker; seen receipts exist',
+      !/emojiBtn|emojiPicker|emoji-picker|[^_]EMOJIS|closeEmojiPicker|emojiLabel/.test(homeHtml + appJs + css) &&
       /id="sendForm" class="send-row">[\s\S]{0,300}<input id="messageInput"/.test(homeHtml) &&
       /id="sendBtn"/.test(homeHtml) &&
       /\.send-row \{[^}]*display: flex;[^}]*width: 100%;/.test(css) &&
@@ -677,6 +678,16 @@ async function main() {
       /Replying to your partner/.test(appJs) && /সঙ্গীর ম্যাসেজের রিপ্লাই/.test(appJs) &&
       /\.quote-block \{/.test(css) && /\.reply-preview \{/.test(css) &&
       /@keyframes msgHighlight/.test(css));
+    // Reactions: tap/long-press partner message -> emoji picker,
+    // badge on the bubble, bilingual aria, change/remove own.
+    check('reaction picker + badge exist (bilingual)',
+      /REACTION_EMOJIS/.test(appJs) && /openReactionPicker/.test(appJs) &&
+      /reaction-badge/.test(appJs) && /syncReactionBadges/.test(appJs) &&
+      appJs.includes("'❤️', '😂', '😮', '😢', '👍'") &&
+      /React with/.test(appJs) && /রিএকশন দিন/.test(appJs) &&
+      /Remove my reaction/.test(appJs) && /আমার রিএকশন সরান/.test(appJs) &&
+      /\/react/.test(appJs) && /api\/lobby\/react/.test(appJs) &&
+      /\.reaction-picker \{/.test(css) && /\.reaction-badge \{/.test(css));
     // Stale shell mixing (old HTML + new JS) must not crash the client.
     check('client guards missing install button (stale shell)',
       /const installBtnEl = \$\('installBtn'\);\s*if \(installBtnEl\)/.test(appJs));
@@ -1364,8 +1375,61 @@ async function main() {
     r = await api('/api/conversations/' + quoteConvId + '/messages',
       { token: tokenQ2, body: { text: 'call me 01712345678', replyToId: quotedMsg.id } });
     check('quote-reply still blocked by phone filter', r.status === 400);
+    // Reactions: Q2 reacts to Q1's message; Q1 sees it via SSE and in
+    // state, aggregated with no identity ids. Change + remove + toggle.
+    const reactStream = await openSse(tokenQ1, { conv: quoteConvId });
+    await reactStream.waitFor('event: ready');
+    r = await api('/api/conversations/' + quoteConvId + '/react',
+      { token: tokenQ2, body: { messageId: quotedMsg.id, emoji: '❤️' } });
+    const reacted = r.data.conversation.messages.find((m) => m.id === quotedMsg.id);
+    check('react to partner message shows mine=true for reactor',
+      r.status === 200 && reacted.reactions.length === 1 &&
+      reacted.reactions[0].emoji === '❤️' && reacted.reactions[0].count === 1 &&
+      reacted.reactions[0].mine === true &&
+      !JSON.stringify(reacted.reactions).includes('senderId'));
+    await reactStream.waitFor('❤️');
+    check('reaction pushed to partner instantly via SSE', true);
+    reactStream.close();
+    r = await api('/api/state', { token: tokenQ1 });
+    const seenReaction = r.data.conversation.messages.find((m) => m.id === quotedMsg.id);
+    check('partner sees reaction on own message, mine=false + reaction map',
+      seenReaction.reactions.length === 1 &&
+      seenReaction.reactions[0].emoji === '❤️' &&
+      seenReaction.reactions[0].mine === false &&
+      Array.isArray(r.data.conversation.reactions[quotedMsg.id]));
+    // Incremental poll (since last message) still carries the map.
+    const lastQuoteMsg = r.data.conversation.messages[r.data.conversation.messages.length - 1];
+    r = await api('/api/state?conv=' + quoteConvId + '&since=' + lastQuoteMsg.id,
+      { token: tokenQ1 });
+    check('incremental poll carries reactions map for older messages',
+      r.data.conversation.messagesPartial === true &&
+      (r.data.conversation.reactions[quotedMsg.id] || [])
+        .some((x) => x.emoji === '❤️'));
+    r = await api('/api/conversations/' + quoteConvId + '/react',
+      { token: tokenQ2, body: { messageId: quotedMsg.id, emoji: '😂' } });
+    check('changing reaction replaces it (still one)',
+      r.data.conversation.messages.find((m) => m.id === quotedMsg.id)
+        .reactions.map((x) => x.emoji).join() === '😂');
+    r = await api('/api/conversations/' + quoteConvId + '/react',
+      { token: tokenQ2, body: { messageId: quotedMsg.id, emoji: '😂' } });
+    check('same reaction again removes it (toggle)',
+      r.data.conversation.messages.find((m) => m.id === quotedMsg.id)
+        .reactions.length === 0);
+    r = await api('/api/conversations/' + quoteConvId + '/react',
+      { token: tokenQ2, body: { messageId: quotedMsg.id, emoji: '🔥' } });
+    check('disallowed reaction emoji rejected bilingual',
+      r.status === 400 && /রিএকশন/.test(r.data.error) && /reaction/.test(r.data.error));
+    r = await api('/api/conversations/' + quoteConvId + '/react',
+      { token: tokenQ2, body: { messageId: 'deadbeefdeadbeef', emoji: '👍' } });
+    check('react to unknown message 404', r.status === 404);
+    // Leave one reaction on, then leave: chat + reactions deleted.
+    await api('/api/conversations/' + quoteConvId + '/react',
+      { token: tokenQ2, body: { messageId: quotedMsg.id, emoji: '👍' } });
     await api('/api/conversations/' + quoteConvId + '/leave', { token: tokenQ1, body: {} });
     await api('/api/conversations/' + quoteConvId + '/leave', { token: tokenQ2, body: {} });
+    r = await api('/api/state', { token: tokenQ1 });
+    check('reactions deleted with the chat on leave',
+      r.data.status === 'idle' && !r.data.conversation);
 
     // Lobby: two joined users on home can talk in the public lobby,
     // with gender + country flag, and see each other online.
@@ -1402,6 +1466,21 @@ async function main() {
       lobbyQuoteReply.replyTo.text === 'Lobby hello everyone' &&
       lobbyQuoteReply.replyTo.mine === false);
     r = await api('/api/state', { token: tokenL1 });
+    r = await api('/api/lobby/react',
+      { token: tokenL2, body: { messageId: lobbySeen.id, emoji: '😮' } });
+    const lobbyReacted = r.data.lobby.find((m) => m.id === lobbySeen.id);
+    check('lobby reaction shows aggregated, mine for reactor',
+      r.status === 200 && lobbyReacted.reactions.length === 1 &&
+      lobbyReacted.reactions[0].emoji === '😮' &&
+      lobbyReacted.reactions[0].mine === true);
+    r = await api('/api/state', { token: tokenL1 });
+    check('lobby author sees reaction, mine=false',
+      r.data.lobby.find((m) => m.id === lobbySeen.id)
+        .reactions.some((x) => x.emoji === '😮' && x.mine === false));
+    r = await api('/api/lobby/react',
+      { token: tokenL2, body: { messageId: lobbySeen.id, emoji: null } });
+    check('lobby reaction removed with emoji null',
+      r.data.lobby.find((m) => m.id === lobbySeen.id).reactions.length === 0);
     check('first user sees lobby reply with AE country',
       r.data.lobby.some((m) => m.text === 'Lobby reply from Dubai side' &&
         m.gender === 'male' && m.countryCode === 'AE'));
