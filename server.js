@@ -2031,8 +2031,14 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       return sendJson(res, 404, { error: ERR.chatNotFound });
     }
     const partner = partnerOf(conv, identity.id);
+    // Save actions also return the home lists: the moment a save is
+    // accepted, the response itself carries the Saved friends entry
+    // + count, so "See on home" (and the home card) already show it
+    // instead of an empty list until the next home fetch.
     const replyState = () => sendJson(res, 200, stateFor(identity, {
       convId: body.convId, sinceMsgId: body.sinceMsgId,
+      home: ['save-request', 'save-accept', 'save-decline', 'unsave']
+        .includes(action),
     }));
 
     if (action === 'open') {
