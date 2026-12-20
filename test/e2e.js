@@ -215,7 +215,7 @@ async function main() {
     check('home landing keeps join hooks, no matching UI (gender/18+/human/start/people)',
       /id="genderRow"/.test(homeHtml) && !/id="wantRow"/.test(homeHtml) &&
       !/id="view-waiting"/.test(homeHtml) && !/id="view-queue-expired"/.test(homeHtml) &&
-      !/id="nextBtn"/.test(homeHtml) && /id="peopleCard"/.test(homeHtml) &&
+      /id="nextBtn"/.test(homeHtml) && /id="peopleCard"/.test(homeHtml) &&
       /id="peopleList"/.test(homeHtml) && /data-i18n="peopleTitle"/.test(homeHtml) &&
       /id="adultCheck"/.test(homeHtml) && /id="captchaQuestion"/.test(homeHtml) &&
       /id="captchaAnswer"/.test(homeHtml) && /id="startBtn"/.test(homeHtml) &&
@@ -441,6 +441,15 @@ async function main() {
       /\/api\/people\//.test(appJs) &&
       !/wantRow|view-waiting|queueExpired|searchAgain/.test(homeHtml + appJs) &&
       !/Instant match|সাথে সাথে ম্যাচ/.test(homeHtml + appJs));
+    // Quick Next / পরের জন: prominent button in the private-chat
+    // header, bilingual, one tap with no confirmation.
+    check('next button prominent in chat header (bilingual, no confirm)',
+      /id="nextBtn" class="next-btn"[^>]*aria-label="Next person \/ পরের জন"[^>]*>⏭ <span data-i18n="nextPerson">Next<\/span>/.test(homeHtml) &&
+      /nextPerson: 'Next'/.test(appJs) && /nextPerson: 'পরের জন'/.test(appJs) &&
+      /\$\('nextBtn'\)\.onclick/.test(appJs) &&
+      /convAction\('next', \{\}\)/.test(appJs) &&
+      !/nextBtn[\s\S]{0,400}confirm\(/.test(appJs) &&
+      /\.next-btn \{/.test(css));
     // No emoji picker (Afjal: "ইমোজি দরকার নেই"): composer is just
     // input + send; users type emojis from their phone keyboard.
     // Seen receipts stay.
@@ -545,6 +554,57 @@ async function main() {
       r.status === 400 && /মানুষ-যাচাই মেলেনি/.test(r.data.error) &&
       /Human check failed/.test(r.data.error));
 
+    // Quick Next / পরের জন (only these users exist so far, so the
+    // candidate choice is deterministic): with nobody else online,
+    // Next ends+deletes the chat and lands on the online list; with
+    // another person online it auto-opens a chat with them instead.
+    // No human check again either way (token already proved it).
+    const tokenN1 = await joinUser('female', 'anyone', { 'cf-ipcountry': 'BD' });
+    const tokenN2 = await joinUser('male', 'anyone', { 'cf-ipcountry': 'AE' });
+    r = await startDirect(tokenN1, tokenN2);
+    const nextOldConvId = r.data.conversation.id;
+    await api('/api/conversations/' + nextOldConvId + '/messages',
+      { token: tokenN1, body: { text: 'next must delete this' } });
+    r = await api('/api/conversations/' + nextOldConvId + '/next',
+      { token: tokenN1, body: {} });
+    check('next with nobody else online: home + online list, no human check',
+      r.status === 200 && r.data.status === 'idle' && !r.data.conversation &&
+      r.data.me.humanVerified === true &&
+      r.data.people.some((person) => person.gender === 'male' &&
+        person.countryCode === 'AE'));
+    r = await api('/api/state', { token: tokenN2 });
+    check('next leaves the previous partner idle (chat ended for both)',
+      r.data.status === 'idle' && !r.data.conversation);
+    r = await api('/api/conversations/' + nextOldConvId + '/open',
+      { token: tokenN1, body: {} });
+    check('next deletes the old chat history (cannot reopen)', r.status === 404);
+    const tokenN3 = await joinUser('other', 'anyone', { 'cf-ipcountry': 'IN' });
+    r = await startDirect(tokenN1, tokenN2);
+    const nextConv2Id = r.data.conversation.id;
+    await api('/api/conversations/' + nextConv2Id + '/messages',
+      { token: tokenN2, body: { text: 'old chat again' } });
+    await api('/api/state', { token: tokenN3 }); // N3 idle + most recent
+    r = await api('/api/conversations/' + nextConv2Id + '/next',
+      { token: tokenN1, body: {} });
+    check('next auto-opens chat with another online person (not previous)',
+      r.status === 200 && r.data.status === 'chatting' &&
+      r.data.conversation.id !== nextConv2Id &&
+      r.data.conversation.partner.gender === 'other' &&
+      r.data.conversation.partner.countryCode === 'IN' &&
+      r.data.conversation.messages.length === 0 &&
+      r.data.me.humanVerified === true);
+    const nextNewConvId = r.data.conversation.id;
+    r = await api('/api/state', { token: tokenN3 });
+    check('next recipient is taken straight into the new chat',
+      r.data.status === 'chatting' &&
+      r.data.conversation.id === nextNewConvId &&
+      r.data.conversation.partner.gender === 'female');
+    r = await api('/api/conversations/' + nextConv2Id + '/open',
+      { token: tokenN2, body: {} });
+    check('next auto-open also deletes the previous chat', r.status === 404);
+    await api('/api/conversations/' + nextNewConvId + '/leave',
+      { token: tokenN1, body: {} });
+
     // Two users join; B sees A in the online list and taps her:
     // instant direct chat, no matching, no accept step.
     const tokenA = await joinUser('female', 'anyone',
@@ -565,6 +625,35 @@ async function main() {
     check('A sees B online with AE flag in people list',
       r.data.people.some((person) => person.gender === 'male' &&
         person.countryCode === 'AE' && person.busy === false));
+    // Human check once only: returning token restores session + people
+    // list via bootstrap with NO new challenge; rejoin needs no answer.
+    r = await api('/api/bootstrap', { token: tokenA });
+    check('returning user bootstrap: state + people, no human challenge',
+      r.status === 200 && r.data.humanVerified === true &&
+      r.data.challenge === null && !!r.data.state &&
+      r.data.state.me.humanVerified === true &&
+      r.data.state.people.some((person) => person.gender === 'male'));
+    r = await api('/api/bootstrap', { token: 'stale-invalid-token' });
+    check('stale token bootstrap: no state, human challenge required again',
+      r.status === 200 && r.data.humanVerified === false &&
+      r.data.state === null && !!r.data.challenge && !!r.data.challenge.question);
+    r = await api('/api/challenge', { token: tokenA, body: {} });
+    check('challenge endpoint skips verified returning user',
+      r.status === 200 && r.data.humanVerified === true && !r.data.question);
+    r = await api('/api/join', { token: tokenA, body: { gender: 'female', adult: true } });
+    check('rejoin with valid token needs no human-check answer',
+      r.status === 200 && r.data.token === null && r.data.state.status === 'idle' &&
+      r.data.state.me.humanVerified === true);
+    r = await api('/api/join', { body: { gender: 'female', adult: true } });
+    check('brand-new identity still must prove human',
+      r.status === 400 && /Human check failed/.test(r.data.error));
+    check('client hides human check for returning users (bilingual welcome back)',
+      /id="humanVerifiedNote"/.test(homeHtml) &&
+      /humanVerifiedNote: '✓ Welcome back/.test(appJs) &&
+      /আবার স্বাগতম/.test(appJs) &&
+      /setHumanVerified/.test(appJs) &&
+      /check\.hidden = humanVerified/.test(appJs) &&
+      /boot\.state\) \{[\s\S]*setHumanVerified\(true\)/.test(appJs));
     r = await startDirect(tokenB, tokenA);
     check('tapping a person starts direct chat instantly', r.data.status === 'chatting');
     const convId = r.data.conversation.id;
