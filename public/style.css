@@ -190,6 +190,11 @@ div.friend-open { cursor: default; }
 .reel-card-title { font-weight: 700; }
 .reel-card-domain { font-size: 12px; opacity: .8; }
 .system-msg { align-self: center; color: var(--muted); font-size: 13px; text-align: center; padding: 6px; }
+.chat-start-card { align-self: stretch; display: flex; flex-direction: column; gap: 8px; }
+.chat-start-msg { padding: 2px 6px; }
+.safety-tip { position: relative; align-self: stretch; background: var(--card2); border: 1px solid var(--border); border-radius: 14px; padding: 10px 36px 10px 14px; font-size: 13px; line-height: 1.45; text-align: center; color: var(--text); }
+.safety-tip-close { position: absolute; top: 4px; right: 6px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
+.safety-tip-close:hover, .safety-tip-close:focus-visible { color: var(--text); background: var(--card); }
 .typing { color: var(--muted); font-size: 13px; padding: 0 4px 8px; font-style: italic; }
 .send-row { display: flex; gap: 8px; align-items: center; width: 100%; position: sticky; bottom: 12px; }
 .send-row #messageInput { flex: 1; min-width: 0; border-radius: 999px; }

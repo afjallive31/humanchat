@@ -86,7 +86,9 @@ const I18N = {
     chosenGender: 'Gender chosen by them (not verified)',
     partnerOnline: 'Online', partnerOffline: 'Away right now',
     typing: 'typing…',
-    sayHi: 'You are connected. Say hello! 👋',
+    sayHi: 'You are now chatting with a stranger. Say hi!',
+    safetyTipDismiss: 'Dismiss safety tip',
+    lateNightTip: 'Late night tip: never share your phone number or home address, and never agree to meet a stranger alone.',
     partnerLeft: 'Your partner left this chat.',
     strangerLeft: 'Stranger left',
     strangerLeftChat: 'Stranger left the chat.',
@@ -189,7 +191,9 @@ const I18N = {
     chosenGender: 'তাদের বেছে নেওয়া জেন্ডার (যাচাই করা নয়)',
     partnerOnline: 'অনলাইনে আছেন', partnerOffline: 'এখন দূরে আছেন',
     typing: 'লিখছেন…',
-    sayHi: 'যুক্ত হয়েছেন। হ্যালো বলুন! 👋',
+    sayHi: 'তুমি এখন একজন অপরিচিতের সঙ্গে চ্যাট করছো। হাই বলো!',
+    safetyTipDismiss: 'নিরাপত্তা টিপ বন্ধ করো',
+    lateNightTip: 'গভীর রাতের টিপ: ফোন নম্বর বা বাসার ঠিকানা কখনো দিও না, আর অপরিচিত কারো সঙ্গে একা দেখা করতে রাজি হয়ো না।',
     partnerLeft: 'আপনার সঙ্গী চ্যাট ছেড়ে গেছেন।',
     strangerLeft: 'অপরিচিত চলে গেছেন',
     strangerLeftChat: 'অপরিচিত চ্যাট ছেড়ে গেছেন।',
@@ -235,6 +239,7 @@ let renderedCount = 0;
 let renderedLastId = null;
 let seenReceiptState = { id: null, seen: false }; // for seen pop animation
 let endedShownFor = null;
+let dismissedSafetyTips = new Set(); // per chat, memory only — never stored
 let renderedEnded = false; // message list currently shows the ended card state
 // Stranger left: the server has already deleted the unsaved chat, so
 // this is only the copy already on this screen (memory only, never
@@ -1592,6 +1597,41 @@ function renderEndedCard() {
     }
   }
 }
+
+// Safety tip card at the start of a private chat (screenshot):
+// "You are now chatting with a stranger. Say hi!" + a small tip
+// box with the late-night safety tip — always, at all times.
+// Dismissible with ✕ for that chat; no online count.
+function safetyTipText() {
+  return t().lateNightTip; // always, at all times (Afjal)
+}
+function makeSafetyTipCard(conv) {
+  const wrap = document.createElement('div');
+  wrap.className = 'chat-start-card';
+  wrap.id = 'safetyTipCard';
+  const sys = document.createElement('div');
+  sys.className = 'system-msg chat-start-msg';
+  sys.id = 'sayHiMsg';
+  sys.textContent = t().sayHi;
+  wrap.appendChild(sys);
+  const tip = document.createElement('div');
+  tip.className = 'safety-tip';
+  tip.setAttribute('role', 'note');
+  const text = document.createElement('span');
+  text.className = 'safety-tip-text';
+  text.textContent = '🛡️ ' + safetyTipText();
+  tip.appendChild(text);
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'safety-tip-close';
+  close.textContent = '✕';
+  close.title = t().safetyTipDismiss;
+  close.setAttribute('aria-label', t().safetyTipDismiss);
+  close.onclick = () => { dismissedSafetyTips.add(conv.id); wrap.remove(); };
+  tip.appendChild(close);
+  wrap.appendChild(tip);
+  return wrap;
+}
 function renderChat(conv, ended = false) {
   if (ended) {
     const banner = $('saveBanner');
@@ -1635,17 +1675,9 @@ function renderChat(conv, ended = false) {
     renderedCount = 0;
     renderedLastId = null;
     endedShownFor = null;
-    if (count === 0 && !ended) {
-      const sys = document.createElement('div');
-      sys.className = 'system-msg';
-      sys.id = 'sayHiMsg';
-      sys.textContent = t().sayHi;
-      box.appendChild(sys);
+    if (!ended && !dismissedSafetyTips.has(conv.id)) {
+      box.appendChild(makeSafetyTipCard(conv));
     }
-  }
-  if (count > 0) {
-    const hi = $('sayHiMsg');
-    if (hi) hi.remove();
   }
   for (let i = renderedCount; i < count; i++) {
     const m = conv.messages[i];
