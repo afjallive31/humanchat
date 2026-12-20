@@ -172,6 +172,12 @@ main.admin-main { max-width: 860px; }
 .stat-card { margin-bottom: 0; text-align: center; padding: 14px 10px; }
 .stat-value { font-size: 30px; font-weight: 800; }
 .admin-conv-item { flex-wrap: wrap; }
+/* Last-7-days bars on the admin dashboard */
+.daily-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 14px; }
+.daily-date { flex: 0 0 86px; color: var(--muted); }
+.daily-bar-wrap { flex: 1; height: 12px; background: var(--border); border-radius: 6px; overflow: hidden; }
+.daily-bar { display: block; height: 100%; min-width: 2px; background: linear-gradient(90deg, #22c55e, #0284c7); border-radius: 6px; }
+.daily-nums { flex: 0 0 auto; white-space: nowrap; }
 .admin-report { padding: 10px 0; border-top: 1px solid var(--border); }
 .admin-report:first-child { border-top: none; }
 @media (max-width: 480px) {

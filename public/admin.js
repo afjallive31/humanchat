@@ -33,11 +33,13 @@ function fmtTime(ts) {
 const STAT_LABELS = [
   ['online', '🟢 অনলাইনে / Online now'],
   ['waiting', '⏳ অপেক্ষায় / Waiting'],
-  ['totalIdentities', '👥 মোট ব্যবহারকারী / Total users'],
-  ['totalConversations', '💬 মোট চ্যাট / Total chats'],
-  ['totalMessages', '✉️ সর্বমোট ম্যাসেজ / Total messages'],
-  ['savedChats', '💾 সেভ করা চ্যাট / Saved chats'],
-  ['reportsCount', '🚩 রিপোর্ট / Reports'],
+  ['totalMessagesEver', '✉️ সর্বমোট ম্যাসেজ (সবসময়) / Total messages (all time)'],
+  ['totalUsersEver', '👥 সর্বমোট মানুষ (সবসময়) / Total people (all time)'],
+  ['totalChatsEver', '💬 সর্বমোট চ্যাট (সবসময়) / Total chats (all time)'],
+  ['totalSavedChatsEver', '💾 সেভ করা চ্যাট (সবসময়) / Saved chats (all time)'],
+  ['totalReportsEver', '🚩 রিপোর্ট (সবসময়) / Reports (all time)'],
+  ['totalMessages', '✉️ এখন সেভ থাকা ম্যাসেজ / Messages stored now'],
+  ['totalIdentities', '👥 এখন থাকা ব্যবহারকারী / Users stored now'],
 ];
 
 function renderStats(stats) {
@@ -49,6 +51,32 @@ function renderStats(stats) {
     card.appendChild(el('div', 'hint', label));
     grid.appendChild(card);
   });
+}
+
+function renderDaily(stats) {
+  const box = $('dailyStats');
+  if (!box) return;
+  box.textContent = '';
+  const days = (stats.daily || []).slice(-7);
+  if (!days.length) {
+    box.appendChild(el('p', 'hint', 'এখনো কোনো হিসাব নেই। / No daily data yet.'));
+    return;
+  }
+  const max = Math.max(1, ...days.map((d) => d.messages || 0));
+  days.forEach((d) => {
+    const row = el('div', 'daily-row');
+    row.appendChild(el('span', 'daily-date', d.date));
+    const barWrap = el('span', 'daily-bar-wrap');
+    const bar = el('span', 'daily-bar');
+    bar.style.width = Math.round(((d.messages || 0) / max) * 100) + '%';
+    barWrap.appendChild(bar);
+    row.appendChild(barWrap);
+    row.appendChild(el('span', 'daily-nums',
+      '✉️ ' + (d.messages || 0) + ' · 👥 ' + (d.users || 0) + ' · 💬 ' + (d.chats || 0)));
+    box.appendChild(row);
+  });
+  box.appendChild(el('p', 'hint',
+    '✉️ ম্যাসেজ/messages · 👥 নতুন মানুষ/new people · 💬 নতুন চ্যাট/new chats'));
 }
 
 function renderConversations(conversations) {
@@ -120,6 +148,7 @@ async function loadDashboard() {
     adminApi('/api/admin/reports'),
   ]);
   renderStats(stats);
+  renderDaily(stats);
   renderConversations(convData.conversations);
   renderReports(reportData.reports);
   $('loginCard').hidden = true;
