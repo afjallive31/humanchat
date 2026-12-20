@@ -50,6 +50,7 @@ const STAT_LABELS = [
   ['totalSavedChatsEver', '💾 সেভ করা চ্যাট (সবসময়) / Saved chats (all time)'],
   ['totalReportsEver', '🚩 রিপোর্ট (সবসময়) / Reports (all time)'],
   ['bannedNow', '⛔ এখন ব্যান / Banned now'],
+  ['lobbyMessages', '💬 লবি ম্যাসেজ / Lobby messages'],
   ['totalMessages', '✉️ এখন সেভ থাকা ম্যাসেজ / Messages stored now'],
   ['totalIdentities', '👥 এখন থাকা ব্যবহারকারী / Users stored now'],
 ];

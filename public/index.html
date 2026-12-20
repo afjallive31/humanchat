@@ -191,6 +191,19 @@
     </div>
   </section>
 
+  <!-- LOBBY: public waiting-room chat, shown while waiting / on home -->
+  <section id="lobbyCard" class="card lobby-card" hidden aria-labelledby="lobbyTitle">
+    <h2 id="lobbyTitle">💬 <span data-i18n="lobbyTitle">Lobby</span></h2>
+    <p class="hint" data-i18n="lobbyHint">No match yet? Talk here with everyone who is waiting. Your gender and country flag are shown. Phone numbers and photos are blocked.</p>
+    <div id="lobbyMessages" class="lobby-messages" aria-live="polite"></div>
+    <p id="lobbyEmpty" class="hint" data-i18n="lobbyEmpty">No lobby messages yet — say hello! 👋</p>
+    <p id="lobbyError" class="error" hidden></p>
+    <form id="lobbyForm" class="send-row lobby-send">
+      <input id="lobbyInput" autocomplete="off" maxlength="1000" enterkeyhint="send" placeholder="Message the lobby… / লবিতে ম্যাসেজ লিখুন…" aria-label="Message the lobby / লবিতে ম্যাসেজ লিখুন">
+      <button id="lobbySendBtn" class="primary-btn send-btn" type="submit" aria-label="Send" title="Send">➤</button>
+    </form>
+  </section>
+
   <!-- QUEUE EXPIRED -->
   <section id="view-queue-expired" class="view" hidden>
     <div class="card center">

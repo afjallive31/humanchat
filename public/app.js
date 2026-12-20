@@ -40,6 +40,10 @@ const I18N = {
     resumeBtn: 'Resume chat',
     resumeNote: 'The human check and 18+ confirmation above also apply when resuming.',
     waitingTitle: 'Looking for someone to chat with…', cancel: 'Cancel',
+    lobbyTitle: 'Lobby',
+    lobbyHint: 'No match yet? Talk here with everyone who is waiting. Your gender and country flag are shown. Phone numbers and photos are blocked.',
+    lobbyEmpty: 'No lobby messages yet — say hello! 👋',
+    lobbyPlaceholder: 'Message the lobby…', lobbyYou: 'You',
     queueExpiredTitle: 'No one joined yet',
     queueExpiredHint: 'We could not find someone to chat with in time. Tap “Search again” to keep looking.',
     searchAgain: 'Search again',
@@ -124,6 +128,10 @@ const I18N = {
     resumeBtn: 'চ্যাটে ফিরুন',
     resumeNote: 'ফিরে আসার সময়ও উপরের মানুষ-যাচাই ও ১৮+ নিশ্চিতকরণ লাগবে।',
     waitingTitle: 'কথা বলার মতো কাউকে খুঁজছি…', cancel: 'বাতিল',
+    lobbyTitle: 'লবি',
+    lobbyHint: 'ম্যাচ হয়নি এখনো? অপেক্ষায় থাকা সবার সঙ্গে এখানে কথা বলুন। আপনার জেন্ডার ও দেশের পতাকা দেখানো হবে। ফোন নম্বর ও ছবি ব্লক থাকে।',
+    lobbyEmpty: 'লবিতে এখনো কোনো ম্যাসেজ নেই — হ্যালো বলুন! 👋',
+    lobbyPlaceholder: 'লবিতে ম্যাসেজ লিখুন…', lobbyYou: 'আপনি',
     queueExpiredTitle: 'এখনো কেউ আসেনি',
     queueExpiredHint: 'সময়ের মধ্যে কথা বলার মতো কাউকে পাওয়া যায়নি। আবার খুঁজতে “আবার খুঁজুন” চাপুন।',
     searchAgain: 'আবার খুঁজুন',
@@ -245,6 +253,7 @@ function applyLang() {
   });
   $('langToggleLabel').textContent = lang === 'en' ? 'বাংলা' : 'English';
   $('messageInput').placeholder = t().typeMessage;
+  $('lobbyInput').placeholder = t().lobbyPlaceholder;
   $('sendBtn').setAttribute('aria-label', t().send);
   $('sendBtn').title = t().send;
   const installBtnEl = $('installBtn');
@@ -331,6 +340,7 @@ function renderSignature(state) {
     lang, state.status, homeOverride, state.queueExpiredAt || null,
     dismissedQueueExpiredAt, state.bannedUntil || null,
     state.me ? state.me.countryCode : null,
+    (state.lobby || []).map((m) => [m.id, m.mine, m.gender, m.countryCode]),
     (state.savedChats || []).map((c) => [c.id, c.unread, c.lastActivity, c.lastMessage,
       c.partnerCountryCode]),
     (state.friends || []).map((f) => [f.id, f.saved, f.status, f.messageCount,
@@ -482,6 +492,7 @@ function render(state) {
   $('view-waiting').hidden = state.status !== 'waiting';
   $('view-queue-expired').hidden = !showExpired;
   $('view-chat').hidden = !showChat;
+  renderLobby(state);
   if (state.bannedUntil && state.bannedUntil > Date.now() && state.status === 'idle') {
     showError('joinError', t().bannedNotice);
     bannedNoticeShown = true;
@@ -644,6 +655,31 @@ function markChatRead(conv) {
   api('/api/conversations/' + conv.id + '/read', { body: {} }).catch(() => {
     lastReadMark = ''; // retry on next render
   });
+}
+
+function renderLobby(state) {
+  const show = !!token && state.status !== 'chatting' && Array.isArray(state.lobby);
+  $('lobbyCard').hidden = !show;
+  if (!show) return;
+  const box = $('lobbyMessages');
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  box.textContent = '';
+  (state.lobby || []).forEach((m) => {
+    const row = document.createElement('div');
+    row.className = 'lobby-msg' + (m.mine ? ' mine' : '');
+    const meta = document.createElement('div');
+    meta.className = 'lobby-meta';
+    const country = countryLabel(m.countryCode, m.countryName);
+    meta.textContent = (m.mine ? t().lobbyYou : genderIcon(m.gender) + ' ' + genderLabel(m.gender)) +
+      (country ? ' · ' + country : '');
+    const bubble = document.createElement('div');
+    bubble.className = 'lobby-bubble';
+    appendMessageText(bubble, m.text);
+    row.append(meta, bubble);
+    box.appendChild(row);
+  });
+  $('lobbyEmpty').hidden = (state.lobby || []).length > 0;
+  if (nearBottom) box.scrollTop = box.scrollHeight;
 }
 
 function renderChat(conv) {
@@ -971,6 +1007,23 @@ $('resumeBtn').onclick = async () => {
   } catch (e) {
     await handleJoinError('resumeError', e);
   }
+};
+
+$('lobbyForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const input = $('lobbyInput');
+  const text = input.value.trim();
+  if (!text) return;
+  showError('lobbyError', '');
+  $('lobbySendBtn').disabled = true;
+  try {
+    render(await api('/api/lobby/messages', { body: { text } }));
+    input.value = '';
+    const box = $('lobbyMessages');
+    box.scrollTop = box.scrollHeight;
+  } catch (err) {
+    showError('lobbyError', err.message);
+  } finally { $('lobbySendBtn').disabled = false; input.focus(); }
 };
 
 $('cancelWaitBtn').onclick = async () => {
