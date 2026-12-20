@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>HumanChat Admin — মালিকের ড্যাশবোর্ড</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E💬%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">💬 HumanChat Admin</div>
+  <div class="topbar-right">
+    <button id="refreshBtn" class="ghost-btn" type="button" hidden>↻ রিফ্রেশ / Refresh</button>
+    <button id="logoutBtn" class="ghost-btn" type="button" hidden>লগআউট / Logout</button>
+  </div>
+</header>
+
+<main id="app" class="admin-main">
+  <h1>মালিকের ড্যাশবোর্ড <span class="hint">/ Owner dashboard</span></h1>
+  <p class="sub">শুধু ওয়েবসাইটের মালিকের জন্য। Only for the site owner.</p>
+
+  <!-- LOGIN -->
+  <section id="loginCard" class="card">
+    <label class="field-label" for="adminPassword">অ্যাডমিন পাসওয়ার্ড / Admin password</label>
+    <div class="captcha-row">
+      <input id="adminPassword" type="password" autocomplete="current-password" class="grow">
+      <button id="loginBtn" class="primary-btn admin-login-btn" type="button">ঢুকুন / Sign in</button>
+    </div>
+    <p id="loginError" class="error" hidden></p>
+  </section>
+
+  <!-- DASHBOARD -->
+  <section id="dashboard" hidden>
+    <div class="stat-grid" id="statGrid"></div>
+
+    <div class="card">
+      <h2>সব চ্যাট / All conversations</h2>
+      <p class="hint">একটা চ্যাটে চাপ দিলে ম্যাসেজগুলো দেখা যাবে। Tap a chat to view its messages (moderation).</p>
+      <div id="convList"></div>
+    </div>
+
+    <div class="card" id="convDetailCard" hidden>
+      <h2 id="convDetailTitle">চ্যাটের ম্যাসেজ / Chat messages</h2>
+      <p class="hint" id="convDetailMeta"></p>
+      <div id="convMessages" class="messages"></div>
+    </div>
+
+    <div class="card">
+      <h2>রিপোর্ট / Reports</h2>
+      <div id="reportList"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">HumanChat · No ads · বিজ্ঞাপন নেই</footer>
+<script src="/admin.js"></script>
+</body>
+</html>

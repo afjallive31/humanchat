@@ -1,0 +1,165 @@
+'use strict';
+/* HumanChat owner dashboard. The admin session lives in an HttpOnly cookie
+ * set by the server; no password or token is stored in the browser. */
+const $ = (id) => document.getElementById(id);
+
+async function adminApi(pathname, options = {}) {
+  const res = await fetch(pathname, {
+    method: options.method || (options.body ? 'POST' : 'GET'),
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || 'Something went wrong.');
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function fmtTime(ts) {
+  return ts ? new Date(ts).toLocaleString() : '—';
+}
+
+const STAT_LABELS = [
+  ['online', '🟢 অনলাইনে / Online now'],
+  ['waiting', '⏳ অপেক্ষায় / Waiting'],
+  ['totalIdentities', '👥 মোট ব্যবহারকারী / Total users'],
+  ['totalConversations', '💬 মোট চ্যাট / Total chats'],
+  ['totalMessages', '✉️ সর্বমোট ম্যাসেজ / Total messages'],
+  ['savedChats', '💾 সেভ করা চ্যাট / Saved chats'],
+  ['reportsCount', '🚩 রিপোর্ট / Reports'],
+];
+
+function renderStats(stats) {
+  const grid = $('statGrid');
+  grid.textContent = '';
+  STAT_LABELS.forEach(([key, label]) => {
+    const card = el('div', 'card stat-card');
+    card.appendChild(el('div', 'stat-value', String(stats[key] ?? 0)));
+    card.appendChild(el('div', 'hint', label));
+    grid.appendChild(card);
+  });
+}
+
+function renderConversations(conversations) {
+  const list = $('convList');
+  list.textContent = '';
+  if (!conversations.length) {
+    list.appendChild(el('p', 'hint', 'এখনো কোনো চ্যাট নেই। / No conversations yet.'));
+    return;
+  }
+  conversations.forEach((conv) => {
+    const btn = el('button', 'saved-item admin-conv-item');
+    btn.type = 'button';
+    const left = el('span', null,
+      conv.participantGenders.join(' ↔ ') +
+      ' · ' + conv.messageCount + ' ম্যাসেজ/messages' +
+      ' · ' + conv.status + (conv.saved ? ' · 💾 saved' : ''));
+    const right = el('span', 'hint', fmtTime(conv.createdAt));
+    btn.append(left, right);
+    btn.onclick = () => loadConversation(conv.id);
+    list.appendChild(btn);
+  });
+}
+
+async function loadConversation(id) {
+  const { conversation } = await adminApi('/api/admin/conversations/' + id);
+  $('convDetailCard').hidden = false;
+  $('convDetailTitle').textContent = 'চ্যাটের ম্যাসেজ / Chat messages';
+  $('convDetailMeta').textContent =
+    conversation.participants.map((p) => p.gender + (p.online ? ' 🟢' : ' ⚪')).join(' ↔ ') +
+    ' · ' + conversation.status + (conversation.saved ? ' · 💾 saved' : '') +
+    ' · শুরু/started ' + fmtTime(conversation.createdAt) +
+    ' · শেষ/last ' + fmtTime(conversation.lastActivity);
+  const box = $('convMessages');
+  box.textContent = '';
+  if (!conversation.messages.length) {
+    box.appendChild(el('div', 'system-msg', 'কোনো ম্যাসেজ নেই। / No messages.'));
+  }
+  const firstSender = conversation.participants[0] && conversation.participants[0].id;
+  conversation.messages.forEach((m) => {
+    const div = el('div', 'msg ' + (m.senderId === firstSender ? 'mine' : 'theirs'));
+    div.appendChild(document.createTextNode(m.senderGender + ': ' + m.text));
+    div.appendChild(el('span', 'time', fmtTime(m.ts)));
+    box.appendChild(div);
+  });
+  $('convDetailCard').scrollIntoView({ behavior: 'smooth' });
+}
+
+function renderReports(reports) {
+  const list = $('reportList');
+  list.textContent = '';
+  if (!reports.length) {
+    list.appendChild(el('p', 'hint', 'কোনো রিপোর্ট নেই। / No reports.'));
+    return;
+  }
+  reports.forEach((report) => {
+    const item = el('div', 'admin-report');
+    item.appendChild(el('div', null, '🚩 ' + report.reason + ' · ' + fmtTime(report.ts)));
+    (report.recentMessages || []).forEach((m) => {
+      item.appendChild(el('div', 'hint', m.from + ': ' + m.text));
+    });
+    list.appendChild(item);
+  });
+}
+
+async function loadDashboard() {
+  const [stats, convData, reportData] = await Promise.all([
+    adminApi('/api/admin/stats'),
+    adminApi('/api/admin/conversations'),
+    adminApi('/api/admin/reports'),
+  ]);
+  renderStats(stats);
+  renderConversations(convData.conversations);
+  renderReports(reportData.reports);
+  $('loginCard').hidden = true;
+  $('dashboard').hidden = false;
+  $('refreshBtn').hidden = false;
+  $('logoutBtn').hidden = false;
+}
+
+function showLogin(message) {
+  $('dashboard').hidden = true;
+  $('loginCard').hidden = false;
+  $('refreshBtn').hidden = true;
+  $('logoutBtn').hidden = true;
+  const err = $('loginError');
+  err.textContent = message || '';
+  err.hidden = !message;
+}
+
+$('loginBtn').onclick = async () => {
+  const password = $('adminPassword').value;
+  if (!password) return showLogin('পাসওয়ার্ড দিন। / Enter the password.');
+  try {
+    $('loginBtn').disabled = true;
+    await adminApi('/api/admin/login', { body: { password } });
+    $('adminPassword').value = '';
+    await loadDashboard();
+  } catch (e) {
+    showLogin(e.status === 404
+      ? 'অ্যাডমিন চালু নেই (ADMIN_PASSWORD সেট করা হয়নি)। / Admin is not enabled.'
+      : e.message);
+  } finally { $('loginBtn').disabled = false; }
+};
+$('adminPassword').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') $('loginBtn').click();
+});
+$('refreshBtn').onclick = () => loadDashboard().catch((e) => showLogin(e.message));
+$('logoutBtn').onclick = async () => {
+  await adminApi('/api/admin/logout', { body: {} }).catch(() => {});
+  showLogin('');
+};
+
+// If a valid admin cookie already exists, go straight to the dashboard.
+loadDashboard().catch(() => showLogin(''));
