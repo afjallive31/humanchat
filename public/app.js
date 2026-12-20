@@ -82,7 +82,7 @@ const I18N = {
     newQuestion: 'A new question is shown above — please answer it.',
     matchedTitle: '💬 New chat! Say hello',
     newMessageTitle: '💬 New message',
-    partnerIs: (g) => 'Chatting with a ' + g,
+    partnerIs: (g) => 'Chatting with ' + g,
     chosenGender: 'Gender chosen by them (not verified)',
     partnerOnline: 'Online', partnerOffline: 'Away right now',
     typing: 'typing…',
@@ -1585,9 +1585,12 @@ function renderChat(conv, ended = false) {
     $('partnerSub').textContent = partnerFromLabel(conv.partner);
   } else {
     const partnerCountry = partnerCountryLabel(conv.partner);
+    // Compact header: full title wraps (never truncated) — EN
+    // "Chatting with Woman from 🇵🇰 Pakistan", BN equivalent with
+    // the flag + country kept on the same wrapping line.
     $('partnerTitle').textContent = genderIcon(conv.partner.gender) + ' ' +
       t().partnerIs(genderLabel(conv.partner.gender)) +
-      (partnerCountry ? ' · ' + t().fromCountry(partnerCountry) : '');
+      (partnerCountry ? ' ' + t().fromCountry(partnerCountry) : '');
     $('partnerSub').textContent = t().chosenGender + ' · ' +
       (conv.partner.online ? '🟢 ' + t().partnerOnline : '⚪ ' + t().partnerOffline);
   }
