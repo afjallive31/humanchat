@@ -98,6 +98,26 @@ button.friend-item { cursor: pointer; }
   flex: none; border: 1px solid var(--border); border-radius: 999px;
   padding: 2px 9px; font-size: 12px; color: var(--muted); white-space: nowrap;
 }
+/* Saved friends (mutual save, 2 days): open button + status/unsave. */
+.friend-open {
+  flex: 1; min-width: 0; background: none; border: none; padding: 0;
+  color: var(--text); text-align: left; font-size: 15px; cursor: pointer;
+}
+div.friend-open { cursor: default; }
+.friend-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.friend-status--saved { color: var(--accent); border-color: var(--accent); font-weight: 700; }
+.friend-unsave {
+  background: none; border: 1px solid var(--border); border-radius: 999px;
+  color: var(--danger); width: 26px; height: 26px; cursor: pointer; flex: none;
+}
+/* Save request / saved banner in chat. */
+.save-banner {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+}
+.save-banner[hidden] { display: none; }
+.save-banner-actions { display: flex; gap: 6px; flex: none; }
+.save-banner .ghost-btn { background: rgba(0,0,0,.25); }
+.save-banner .save-accept { border-color: var(--accent); font-weight: 700; }
 .badge {
   background: var(--accent); color: #052e16; border-radius: 999px;
   padding: 1px 8px; font-size: 12px; font-weight: 700;
@@ -694,6 +714,7 @@ main { max-width: 920px; padding: 20px 16px 8px; }
 :root[data-theme="light"] .dropdown-menu .menu-item:focus-visible { background: #f1f5f9; }
 :root[data-theme="light"] .banner { background: #dcfce7; }
 :root[data-theme="light"] .back-banner .ghost-btn { background: rgba(255,255,255,.6); }
+:root[data-theme="light"] .save-banner .ghost-btn { background: rgba(255,255,255,.6); }
 :root[data-theme="light"] .msg .time { color: rgba(15,23,42,.55); }
 :root[data-theme="light"] .msg.mine { color: #052e16; }
 :root[data-theme="light"] .reel-card { border-color: rgba(15,23,42,.25); background: rgba(255,255,255,.45); }

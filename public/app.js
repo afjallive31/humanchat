@@ -11,12 +11,12 @@ const I18N = {
     featNoAdsT: 'Zero ads', featNoAdsD: 'Nothing interrupting your conversation. Ever.',
     featFlagT: 'Country flags', featFlagD: 'See which country your partner is chatting from.',
     featReelsT: 'Share Reels', featReelsD: 'Send Reels links safely — phone numbers and photos stay blocked.',
-    featNoHistoryT: 'No chat history', featNoHistoryD: 'We keep no chat history: a chat is deleted as soon as you both leave it. Only a reported chat is kept, for safety review. If you tap Save chat, a copy is saved only on your own device.',
+    featNoHistoryT: 'No history unless both save', featNoHistoryD: 'Chats are deleted when you leave them — unless you both agree to save: then the chat is kept on HumanChat for only 2 days, in your Saved friends list. Only a reported chat is kept longer, for safety review.',
     featSeenT: 'Instant + seen', featSeenD: 'Messages arrive instantly, with ✓✓ seen receipts.',
     howTitle: 'How it works',
     step1T: 'Choose & confirm', step1D: 'Pick your gender and prove you are human — just once, never again on this device.',
     step2T: 'Say hello to someone', step2D: 'See who is online — gender and country flag — tap anyone, and your private chat starts instantly.',
-    step3T: 'Chat freely', step3D: 'Enjoy the conversation — when you both leave, the chat is deleted. No history is kept.',
+    step3T: 'Chat freely', step3D: 'Enjoy the conversation — when you leave, the chat is deleted, unless you both agree to save it for 2 days as Saved friends.',
     sub: 'No login. No ads. Someone, somewhere, is one hello away — choose your gender, prove you are human, and say it.',
     yourGender: 'Your gender', female: 'Woman', male: 'Man', nonbinary: 'Non-binary', other: 'Other',
     genderHint: 'Shown to your chat partner as the gender you chose. Without login it cannot be verified — please be honest.',
@@ -29,13 +29,15 @@ const I18N = {
     peopleEmpty: 'No one else is online right now. Talk in the lobby below, or check back in a moment.',
     personOnline: 'Online', personBusy: 'Chatting now', tapToChat: 'Tap to chat',
     safetyHint: 'You can share Reels links, but phone numbers and photos are not allowed. Never share your address, passwords or money with a stranger. You can block and report anyone at any time.',
-    privacyNote: 'Privacy: your country flag is shown to your chat partner. Chats are not end-to-end encrypted. We keep no chat history: a chat is deleted as soon as you both leave it. Only a reported chat is kept, for safety review. If you tap Save chat, a copy is saved only on your own device — we do not keep it. You must be 18 or older to use this site. Action may be taken against anyone found guilty.',
+    privacyNote: 'Privacy: your country flag is shown to your chat partner. Chats are not end-to-end encrypted. Chats are deleted when you leave them — unless you both agree to save: then the chat is kept on HumanChat for only 2 days, in your Saved friends list, and either of you can unsave/delete it anytime. Only a reported chat is kept longer, for safety review. You must be 18 or older to use this site. Action may be taken against anyone found guilty.',
     fromCountry: (c) => 'from ' + c,
     home: 'Home', backToChat: 'Back to chat',
     backToChatWith: (g) => '💬 You have an ongoing chat with a ' + g + '.',
     oldFriends: 'Your chats',
-    friendsHint: 'Chats that are still going. We keep no chat history: a chat is deleted as soon as you both leave it.',
+    savedFriends: (n) => '💾 Saved friends (' + n + ')',
+    friendsHint: 'Chats that are still going, and Saved friends you both agreed to keep for 2 days. Unsaved chats are deleted when you leave them.',
     friendActive: 'Chatting now',
+    friendSaved: '💾 Saved',
     friendMessages: (n) => n + (n === 1 ? ' message' : ' messages'),
     lastTalked: 'Last talked',
     lobbyTitle: 'Lobby',
@@ -53,9 +55,17 @@ const I18N = {
     installApp: '📲 Install app',
     themeDark: 'Dark', themeLight: 'Light', themeToggle: 'Dark or light mode',
     soundOn: 'Sound on', soundOff: 'Sound off', soundToggle: 'Message sound on or off',
-    saveChat: 'Save chat on this device', saveChatEmpty: 'There are no messages to save yet.',
-    transcriptTitle: 'HumanChat chat', transcriptWith: 'Chat with',
-    transcriptSaved: 'Saved on your device only — HumanChat keeps no chat history.',
+    saveChat: 'Save chat for 2 days',
+    unsaveChat: 'Unsave chat',
+    saveWaiting: 'Save requested — waiting for partner…',
+    saveRequestText: '💾 Your partner wants to save this chat for 2 days. It is kept only if you both agree.',
+    saveAccept: 'Accept', saveDecline: 'Decline',
+    savePendingMine: '💾 Save requested — waiting for your partner to accept. If they decline or do not answer in 10 minutes, the chat is not saved.',
+    saveDeclinedText: 'Your partner declined to save this chat. It will be deleted when you leave.',
+    saveExpiredText: 'The save request expired — the chat was not saved.',
+    savedBanner: (when) => '💾 Saved friends — kept until ' + when + ', then auto-deleted. Leaving keeps it in your Saved friends list.',
+    savedUntil: (when) => 'Saved until ' + when,
+    confirmUnsaveDelete: 'Unsave and delete this chat for both of you?',
     reportTitle: 'Report this person',
     reportHint: 'Your report and the last few messages will be stored for safety review.',
     rHarass: 'Harassment or abuse', rSexual: 'Sexual content', rSpam: 'Spam or scam', rMinor: 'Seems under 18',
@@ -91,12 +101,12 @@ const I18N = {
     featNoAdsT: 'বিজ্ঞাপন একদম নেই', featNoAdsD: 'কথার মাঝে কোনো বিরক্তি নেই। কখনোই না।',
     featFlagT: 'দেশের পতাকা', featFlagD: 'সঙ্গী কোন দেশ থেকে ম্যাসেজ করছেন, পতাকাসহ দেখুন।',
     featReelsT: 'রিলস শেয়ার করুন', featReelsD: 'নিরাপদে রিলসের লিংক পাঠান — ফোন নম্বর ও ছবি ব্লক থাকে।',
-    featNoHistoryT: 'চ্যাট হিস্ট্রি থাকে না', featNoHistoryD: 'আমরা কোনো চ্যাট হিস্ট্রি রাখি না: দুজনে চ্যাট ছাড়লেই চ্যাটটা মুছে যায়। শুধু রিপোর্ট করা চ্যাট নিরাপত্তা পর্যালোচনার জন্য রাখা হয়। চ্যাট সেভ চাপলে কপিটি শুধু আপনার নিজের ডিভাইসেই সেভ হয়।',
+    featNoHistoryT: 'দুজনে রাজি না হলে হিস্ট্রি নেই', featNoHistoryD: 'চ্যাট ছাড়লেই চ্যাট মুছে যায় — তবে দুজনে রাজি হয়ে সেভ করলে চ্যাটটা HumanChat-এ শুধু ২ দিনের জন্য থাকে, আপনার বন্ধু তালিকায়। শুধু রিপোর্ট করা চ্যাট নিরাপত্তা পর্যালোচনার জন্য এর বেশি রাখা হয়।',
     featSeenT: 'সাথে সাথে + দেখেছেন', featSeenD: 'ম্যাসেজ পৌঁছায় সাথে সাথে, ✓✓ দেখেছেন চিহ্নসহ।',
     howTitle: 'কীভাবে কাজ করে',
     step1T: 'বেছে নিন ও নিশ্চিত করুন', step1D: 'নিজের জেন্ডার বেছে নিন, মানুষ কিনা প্রমাণ করুন — মাত্র একবার, এই ডিভাইসে আর কখনো নয়।',
     step2T: 'কাউকে হ্যালো বলো', step2D: 'কে কে অনলাইনে আছে দেখো — জেন্ডার ও দেশের পতাকাসহ — যেকোনো একজনকে চাপ দিলেই সাথে সাথে প্রাইভেট চ্যাট।',
-    step3T: 'নিশ্চিন্তে চ্যাট করুন', step3D: 'গল্প জমুক — দুজনে চ্যাট ছাড়লেই চ্যাটটা মুছে যাবে। কোনো হিস্ট্রি রাখা হয় না।',
+    step3T: 'নিশ্চিন্তে চ্যাট করুন', step3D: 'গল্প জমুক — চ্যাট ছাড়লেই চ্যাটটা মুছে যাবে, তবে দুজনে রাজি হলে ২ দিনের জন্য বন্ধু তালিকায় সেভ রাখতে পারবেন।',
     sub: 'লগিন নেই। বিজ্ঞাপন নেই। পৃথিবীর কোথাও একজন মানুষ তোমার একটা হ্যালোর দূরত্বে — জেন্ডার বেছে নাও, মানুষ কিনা প্রমাণ করো, আর হ্যালো বলো।',
     yourGender: 'আপনার জেন্ডার', female: 'নারী', male: 'পুরুষ', nonbinary: 'নন-বাইনারি', other: 'অন্যান্য',
     genderHint: 'আপনি যেটা বেছে নেবেন সেটাই সঙ্গীকে দেখানো হবে। লগিন ছাড়া যাচাই করা যায় না — অনুগ্রহ করে সত্যিটা বেছে নিন।',
@@ -109,13 +119,15 @@ const I18N = {
     peopleEmpty: 'এখন আর কেউ অনলাইনে নেই। নিচের লবিতে কথা বলুন, অথবা একটু পরে আবার দেখুন।',
     personOnline: 'অনলাইনে আছেন', personBusy: 'এখন চ্যাটে আছেন', tapToChat: 'চ্যাট করতে চাপ দিন',
     safetyHint: 'রিলসের লিংক শেয়ার করতে পারবেন, কিন্তু ফোন নম্বর ও ছবি দেওয়া যাবে না। অপরিচিত কাউকে ঠিকানা, পাসওয়ার্ড বা টাকা দেবেন না। যেকোনো সময় ব্লক ও রিপোর্ট করতে পারবেন।',
-    privacyNote: 'গোপনীয়তা: আপনার দেশের পতাকা চ্যাট সঙ্গীকে দেখানো হয়। চ্যাট এন্ড-টু-এন্ড এনক্রিপ্টেড নয়। আমরা কোনো চ্যাট হিস্ট্রি রাখি না: দুজনে চ্যাট ছাড়লেই চ্যাটটা মুছে যায়। শুধু রিপোর্ট করা চ্যাট নিরাপত্তা পর্যালোচনার জন্য রাখা হয়। চ্যাট সেভ চাপলে কপিটি শুধু আপনার নিজের ডিভাইসেই সেভ হয় — আমরা রাখি না। এই সাইট ব্যবহার করতে আপনার বয়স ১৮ বছর বা তার বেশি হতে হবে। দোষী হলে ব্যবস্থা নেওয়া হবে।',
+    privacyNote: 'গোপনীয়তা: আপনার দেশের পতাকা চ্যাট সঙ্গীকে দেখানো হয়। চ্যাট এন্ড-টু-এন্ড এনক্রিপ্টেড নয়। চ্যাট ছাড়লেই চ্যাট মুছে যায় — তবে দুজনে রাজি হয়ে সেভ করলে চ্যাটটা HumanChat-এ শুধু ২ দিনের জন্য থাকে, আপনার বন্ধু তালিকায়, আর যেকোনো একজন যেকোনো সময় আনসেভ/মুছে দিতে পারবেন। শুধু রিপোর্ট করা চ্যাট নিরাপত্তা পর্যালোচনার জন্য এর বেশি রাখা হয়। এই সাইট ব্যবহার করতে আপনার বয়স ১৮ বছর বা তার বেশি হতে হবে। দোষী হলে ব্যবস্থা নেওয়া হবে।',
     fromCountry: (c) => c + ' থেকে',
     home: 'হোম', backToChat: 'চ্যাটে ফিরুন',
     backToChatWith: (g) => '💬 একজন ' + g + '-এর সঙ্গে আপনার চ্যাট চলছে।',
     oldFriends: 'আপনার চ্যাট',
-    friendsHint: 'যে চ্যাটগুলো এখনো চলছে। আমরা কোনো চ্যাট হিস্ট্রি রাখি না: দুজনে চ্যাট ছাড়লেই চ্যাটটা মুছে যায়।',
+    savedFriends: (n) => '💾 বন্ধু তালিকা (' + n + ')',
+    friendsHint: 'যে চ্যাটগুলো এখনো চলছে, আর দুজনে রাজি হয়ে ২ দিনের জন্য রাখা বন্ধু তালিকা। সেভ না করা চ্যাট ছাড়লেই মুছে যায়।',
     friendActive: 'এখন চ্যাট চলছে',
+    friendSaved: '💾 সেভ করা',
     friendMessages: (n) => n + 'টি ম্যাসেজ',
     lastTalked: 'শেষ কথা',
     cancel: 'বাতিল',
@@ -134,9 +146,17 @@ const I18N = {
     installApp: '📲 অ্যাপ ইনস্টল করুন',
     themeDark: 'ডার্ক', themeLight: 'লাইট', themeToggle: 'ডার্ক বা লাইট মোড',
     soundOn: 'সাউন্ড চালু', soundOff: 'সাউন্ড বন্ধ', soundToggle: 'ম্যাসেজের সাউন্ড চালু বা বন্ধ',
-    saveChat: 'এই ডিভাইসে চ্যাট সেভ করুন', saveChatEmpty: 'সেভ করার মতো এখনো কোনো ম্যাসেজ নেই।',
-    transcriptTitle: 'HumanChat চ্যাট', transcriptWith: 'চ্যাট সঙ্গী',
-    transcriptSaved: 'শুধু আপনার ডিভাইসেই সেভ হয়েছে — HumanChat কোনো চ্যাট হিস্ট্রি রাখে না।',
+    saveChat: '২ দিনের জন্য চ্যাট সেভ করুন',
+    unsaveChat: 'চ্যাট আনসেভ করুন',
+    saveWaiting: 'সেভের অনুরোধ পাঠানো হয়েছে — সঙ্গীর উত্তরের অপেক্ষা…',
+    saveRequestText: '💾 আপনার সঙ্গী এই চ্যাটটা ২ দিনের জন্য সেভ করতে চান। দুজনে রাজি হলেই শুধু রাখা হবে।',
+    saveAccept: 'রাজি', saveDecline: 'রাজি নই',
+    savePendingMine: '💾 সেভের অনুরোধ পাঠানো হয়েছে — সঙ্গী রাজি হওয়ার অপেক্ষা। তিনি রাজি না হলে বা ১০ মিনিটে উত্তর না দিলে চ্যাট সেভ হবে না।',
+    saveDeclinedText: 'আপনার সঙ্গী চ্যাট সেভ করতে রাজি হননি। চ্যাট ছাড়লেই এটি মুছে যাবে।',
+    saveExpiredText: 'সেভের অনুরোধের সময় শেষ — চ্যাট সেভ হয়নি।',
+    savedBanner: (when) => '💾 বন্ধু তালিকায় সেভ করা — ' + when + ' পর্যন্ত থাকবে, তারপর অটোমেটিক মুছে যাবে। চ্যাট ছাড়লেও বন্ধু তালিকায় থাকবে।',
+    savedUntil: (when) => when + ' পর্যন্ত সেভ করা',
+    confirmUnsaveDelete: 'আনসেভ করে দুজনের জন্যই এই চ্যাট মুছে দেবেন?',
     reportTitle: 'এই ব্যক্তিকে রিপোর্ট করুন',
     reportHint: 'আপনার রিপোর্ট ও শেষ কয়েকটি ম্যাসেজ নিরাপত্তা পর্যালোচনার জন্য রাখা হবে।',
     rHarass: 'হয়রানি বা গালাগালি', rSexual: 'যৌন বিষয়বস্তু', rSpam: 'স্প্যাম বা প্রতারণা', rMinor: 'বয়স ১৮-এর কম মনে হচ্ছে',
@@ -456,27 +476,50 @@ function updateHomeMenuChatItems(state) {
   } else {
     delete leaveBtn.dataset.convId;
   }
-  // Save chat (home ⋮): only while the current chat's messages are on
-  // this device (home mid-chat). The copy downloads to this device
-  // only — the server keeps no history (reported chats aside).
+  // Save chat (home ⋮ + chat ⋮): mutual save for 2 days. The item
+  // follows the chat's save state: Save -> waiting -> Unsave.
+  const conv = state && state.conversation;
+  const friend = !conv && (state.friends || [])[0];
+  const saveTarget = conv
+    ? { id: conv.id, status: (conv.save || {}).status || 'none',
+        partner: conv.partner || {} }
+    : friend
+      ? { id: friend.id, status: friend.saved ? 'saved'
+            : (friend.saveStatus || 'none'),
+          partner: { gender: friend.partnerGender,
+            countryCode: friend.partnerCountryCode,
+            countryName: friend.partnerCountryName } }
+      : null;
+  const saveLabelFor = (status) => status === 'saved' ? t().unsaveChat
+    : status === 'pending_mine' ? t().saveWaiting
+    : status === 'pending_partner' ? t().saveChat + ' ✓'
+    : t().saveChat;
   const saveBtn = $('homeSaveBtn');
   if (saveBtn) {
-    const conv = state && state.conversation;
-    const hasMessages = !!(conv && (conv.messages || []).some((m) => !m.pending));
-    saveBtn.hidden = !hasMessages;
-    if (hasMessages) {
-      const partner = conv.partner || {};
-      const country = partnerCountryLabel(partner);
+    saveBtn.hidden = !saveTarget;
+    if (saveTarget) {
+      saveBtn.dataset.convId = saveTarget.id;
+      saveBtn.dataset.saveStatus = saveTarget.status;
+      const country = partnerCountryLabel(saveTarget.partner);
       const label = $('homeSaveLabel');
-      if (label) label.textContent = t().saveChat + ' (' +
-        genderLabel(partner.gender) + (country ? ' · ' + country : '') + ')';
+      if (label) label.textContent = saveLabelFor(saveTarget.status) + ' (' +
+        genderLabel(saveTarget.partner.gender) +
+        (country ? ' · ' + country : '') + ')';
+    } else {
+      delete saveBtn.dataset.convId;
+      delete saveBtn.dataset.saveStatus;
     }
   }
-  // Chat ⋮ Save chat: shown while the open chat has messages to save.
   const chatSaveBtn = $('saveChatBtn');
   if (chatSaveBtn) {
-    const conv = state && state.conversation;
-    chatSaveBtn.hidden = !(conv && (conv.messages || []).some((m) => !m.pending));
+    chatSaveBtn.hidden = !conv;
+    if (conv) {
+      const status = (conv.save || {}).status || 'none';
+      chatSaveBtn.dataset.saveStatus = status;
+      const label = chatSaveBtn.querySelector('[data-i18n="saveChat"]') ||
+        chatSaveBtn.querySelector('span');
+      if (label) label.textContent = saveLabelFor(status);
+    }
   }
 }
 function renderSignature(state) {
@@ -488,11 +531,15 @@ function renderSignature(state) {
     (state.people || []).map((p) => [p.key, p.gender, p.countryCode, p.busy, p.unread]),
     state.me ? state.me.countryCode : null,
     (state.lobby || []).map((m) => [m.id, m.mine, m.gender, m.countryCode, m.replyTo && m.replyTo.id]),
+    state.savedFriendsCount || 0,
     (state.friends || []).map((f) => [f.id, f.status, f.messageCount,
-      f.lastActivity, f.unread, f.partnerOnline, f.partnerCountryCode, f.canOpen]),
+      f.lastActivity, f.unread, f.partnerOnline, f.partnerCountryCode, f.canOpen,
+      f.saved, f.savedUntil, f.saveStatus]),
     conv ? [conv.id, conv.status, conv.partner.gender,
       conv.partner.online, conv.partner.typing, conv.partner.countryCode,
-      conv.partnerReadAt || 0, msgs.length,
+      conv.partnerReadAt || 0,
+      conv.save ? [conv.save.status, conv.save.savedUntil || 0,
+        conv.save.requestExpiresAt || 0] : null, msgs.length,
       last ? last.id : null, last ? !!last.pending : false] : null,
   ]);
 }
@@ -710,21 +757,32 @@ function render(state) {
     });
   }
 
-  // Current chats only: ended chats are deleted, so no history list.
+  // Your chats + Saved friends (mutual save, 2 days, with count).
+  // Ended/expired chats are deleted, so no older history list.
   const friends = state.friends || [];
   $('friendsCard').hidden = friends.length === 0;
+  const savedCount = state.savedFriendsCount ||
+    friends.filter((f) => f.saved).length;
+  const friendsTitle = $('friendsTitle');
+  if (friendsTitle) {
+    friendsTitle.textContent = savedCount > 0
+      ? t().savedFriends(savedCount) : t().oldFriends;
+  }
   const friendList = $('friendsList');
   friendList.textContent = '';
   friends.forEach((friend) => {
     const canOpen = !!friend.canOpen;
-    const item = document.createElement(canOpen ? 'button' : 'div');
-    item.className = 'list-item friend-item';
-    if (canOpen) item.type = 'button';
+    const item = document.createElement('div');
+    item.className = 'list-item friend-item' + (friend.saved ? ' friend-saved' : '');
+    const openBtn = document.createElement(canOpen ? 'button' : 'div');
+    openBtn.className = 'friend-open';
+    if (canOpen) openBtn.type = 'button';
     const main = document.createElement('span');
     main.className = 'friend-main';
     const title = document.createElement('span');
     const friendCountry = countryLabel(friend.partnerCountryCode, friend.partnerCountryName);
-    title.textContent = genderIcon(friend.partnerGender) + ' ' +
+    title.textContent = (friend.saved ? '💾 ' : '') +
+      genderIcon(friend.partnerGender) + ' ' +
       genderLabel(friend.partnerGender) +
       (friendCountry ? ' · ' + friendCountry : '') +
       (friend.partnerOnline ? ' 🟢' : '');
@@ -732,9 +790,23 @@ function render(state) {
     meta.className = 'friend-meta';
     meta.textContent = t().friendMessages(friend.messageCount) + ' · ' +
       t().lastTalked + ' ' + new Date(friend.lastActivity).toLocaleString([],
-        { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) +
+      (friend.saved && friend.savedUntil
+        ? ' · ' + t().savedUntil(new Date(friend.savedUntil).toLocaleString([],
+            { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))
+        : '');
     main.append(title, meta);
+    openBtn.appendChild(main);
+    if (canOpen) {
+      openBtn.onclick = async () => {
+        try {
+          homeOverride = false;
+          render(await api('/api/conversations/' + friend.id + '/open', { body: {} }));
+        } catch (e) { showError('joinError', e.message); }
+      };
+    }
     const right = document.createElement('span');
+    right.className = 'friend-actions';
     if (friend.unread > 0) {
       const badge = document.createElement('span');
       badge.className = 'badge';
@@ -742,18 +814,20 @@ function render(state) {
       right.appendChild(badge);
     }
     const pill = document.createElement('span');
-    pill.className = 'friend-status';
-    pill.textContent = t().friendActive;
+    pill.className = 'friend-status' + (friend.saved ? ' friend-status--saved' : '');
+    pill.textContent = friend.saved ? t().friendSaved : t().friendActive;
     right.appendChild(pill);
-    item.append(main, right);
-    if (canOpen) {
-      item.onclick = async () => {
-        try {
-          homeOverride = false;
-          render(await api('/api/conversations/' + friend.id + '/open', { body: {} }));
-        } catch (e) { showError('joinError', e.message); }
-      };
+    if (friend.saved) {
+      const unsaveBtn = document.createElement('button');
+      unsaveBtn.type = 'button';
+      unsaveBtn.className = 'friend-unsave';
+      unsaveBtn.textContent = '✕';
+      unsaveBtn.title = t().unsaveChat;
+      unsaveBtn.setAttribute('aria-label', t().unsaveChat);
+      unsaveBtn.onclick = () => unsaveChatById(friend.id, 'joinError', true);
+      right.appendChild(unsaveBtn);
     }
+    item.append(openBtn, right);
     friendList.appendChild(item);
   });
 
@@ -964,7 +1038,35 @@ function renderLobby(state) {
   if (nearBottom) box.scrollTop = box.scrollHeight;
 }
 
+function renderSaveBanner(conv) {
+  const banner = $('saveBanner');
+  if (!banner) return; // stale cached shell
+  const save = conv.save || { status: 'none' };
+  const text = $('saveBannerText');
+  const acceptBtn = $('saveAcceptBtn');
+  const declineBtn = $('saveDeclineBtn');
+  const fmt = (ts) => new Date(ts).toLocaleString([],
+    { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  let message = '';
+  if (save.status === 'pending_partner') message = t().saveRequestText;
+  else if (save.status === 'pending_mine') message = t().savePendingMine;
+  else if (save.status === 'saved') message = t().savedBanner(fmt(save.savedUntil));
+  else if (save.status === 'declined') message = t().saveDeclinedText;
+  else if (save.status === 'expired') message = t().saveExpiredText;
+  banner.hidden = !message;
+  if (text) text.textContent = message;
+  const answering = save.status === 'pending_partner';
+  if (acceptBtn) {
+    acceptBtn.hidden = !answering;
+    acceptBtn.textContent = '✓ ' + t().saveAccept;
+  }
+  if (declineBtn) {
+    declineBtn.hidden = !answering;
+    declineBtn.textContent = '✕ ' + t().saveDecline;
+  }
+}
 function renderChat(conv) {
+  renderSaveBanner(conv);
   if (replyingTo && replyingTo.convId !== conv.id) clearReplyingTo();
   else renderReplyPreview(); // keep label language current
   const partnerCountry = partnerCountryLabel(conv.partner);
@@ -1409,7 +1511,8 @@ async function goHome() {
 $('homeBtn').onclick = goHome;
 const homeMenuHomeBtnEl = $('homeMenuHomeBtn');
 if (homeMenuHomeBtnEl) homeMenuHomeBtnEl.onclick = goHome;
-// Leave chat: ends + deletes that chat for both sides (no history).
+// Leave chat: unsaved chats are deleted for both sides; a mutually
+// saved chat is only exited and stays in Saved friends for 2 days.
 // From the chat ⋮ it leaves the open chat; from the homepage ⋮ it
 // leaves the active chat named in the item, without reopening it.
 async function leaveChatById(id, errorId) {
@@ -1434,7 +1537,7 @@ $('backToChatBtn').onclick = () => {
 // Home/topbar ⋮: Home, Save chat + Leave chat (only while a chat is
 // active), theme, sound, language, install, Privacy, Terms (topbar
 // itself stays clean — brand + ⋮ only). Chat ⋮: Home, theme, sound,
-// language, Save chat, Report, Block, Leave. Anchored under button;
+// language, Save chat (mutual, 2 days), Report, Block, Leave. Anchored under button;
 // close on outside click, Escape, or choosing an item; arrow keys
 // move between items.
 const DROPDOWN_MENUS = [
@@ -1499,58 +1602,59 @@ document.addEventListener('keydown', (e) => {
     }
   });
 });
-// Save chat: LOCAL device save only. Builds a plain-text transcript
-// from the messages already on this device and downloads it as a
-// .txt file. Nothing is sent to or kept on the server — the
-// no-history policy is unchanged (only reported chats are kept).
-function buildTranscript(conv) {
-  const partner = conv.partner || {};
-  const country = partnerCountryLabel(partner);
-  const lines = [
-    t().transcriptTitle,
-    t().transcriptWith + ': ' + genderLabel(partner.gender) +
-      (country ? ' · ' + country : ''),
-    new Date().toLocaleString(),
-    t().transcriptSaved,
-    '',
-  ];
-  (conv.messages || []).filter((m) => !m.pending).forEach((m) => {
-    if (m.replyTo && m.replyTo.text) {
-      lines.push('  ↩ ' + (m.replyTo.mine ? t().quotedYou : t().quotedPartner) +
-        ': ' + m.replyTo.text);
-    }
-    const when = new Date(m.ts).toLocaleString([], {
-      day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
-    });
-    lines.push('[' + when + '] ' + (m.mine ? t().quotedYou : t().quotedPartner) +
-      ': ' + m.text);
-  });
-  return lines.join('\n') + '\n';
-}
-function saveCurrentChat(errorId) {
+// Save chat (⋮ menus): MUTUAL save on the site for 2 days — not a
+// download. One partner taps Save, the other gets an Accept/Decline
+// banner; only if both agree is the chat kept, in both partners'
+// Saved friends list, auto-deleted after 2 days. Either can unsave.
+async function saveActionById(id, action, errorId, extraBody) {
+  if (!id) return;
   closeAllMenus();
-  const conv = currentState && currentState.conversation;
-  if (!conv || !(conv.messages || []).some((m) => !m.pending)) {
-    showError(errorId, t().saveChatEmpty);
-    return;
+  try {
+    showError(errorId, '');
+    render(await api('/api/conversations/' + id + '/' + action,
+      { body: { ...msgCursor(), ...(extraBody || {}) } }));
+  } catch (e) { showError(errorId, e.message); }
+}
+async function unsaveChatById(id, errorId, confirmDelete) {
+  if (!id) return;
+  if (confirmDelete && !confirm(t().confirmUnsaveDelete)) return;
+  await saveActionById(id, 'unsave', errorId,
+    confirmDelete ? { delete: true } : null);
+}
+function handleSaveTap(id, status, errorId) {
+  if (!id) return;
+  if (status === 'saved') {
+    // In the open chat unsave just removes the save; from home with
+    // no open chat it deletes the saved chat (confirm first).
+    const inThisChat = currentState && currentState.conversation &&
+      currentState.conversation.id === id && !homeOverride;
+    unsaveChatById(id, errorId, !inThisChat);
+  } else if (status === 'pending_partner') {
+    saveActionById(id, 'save-accept', errorId);
+  } else if (status === 'pending_mine') {
+    saveActionById(id, 'save-decline', errorId); // cancel my request
+  } else {
+    saveActionById(id, 'save-request', errorId);
   }
-  showError(errorId, '');
-  const blob = new Blob([buildTranscript(conv)],
-    { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'humanchat-chat-' + stamp + '.txt';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 const saveChatBtnEl = $('saveChatBtn');
-if (saveChatBtnEl) saveChatBtnEl.onclick = () => saveCurrentChat('chatError');
+if (saveChatBtnEl) {
+  saveChatBtnEl.onclick = () =>
+    handleSaveTap(convId(), saveChatBtnEl.dataset.saveStatus, 'chatError');
+}
 const homeSaveBtnEl = $('homeSaveBtn');
-if (homeSaveBtnEl) homeSaveBtnEl.onclick = () => saveCurrentChat('joinError');
+if (homeSaveBtnEl) {
+  homeSaveBtnEl.onclick = () => handleSaveTap(
+    homeSaveBtnEl.dataset.convId, homeSaveBtnEl.dataset.saveStatus, 'joinError');
+}
+const saveAcceptBtnEl = $('saveAcceptBtn');
+if (saveAcceptBtnEl) {
+  saveAcceptBtnEl.onclick = () => saveActionById(convId(), 'save-accept', 'chatError');
+}
+const saveDeclineBtnEl = $('saveDeclineBtn');
+if (saveDeclineBtnEl) {
+  saveDeclineBtnEl.onclick = () => saveActionById(convId(), 'save-decline', 'chatError');
+}
 $('leaveBtn').onclick = () => leaveChatById(convId(), 'chatError');
 const homeLeaveBtnEl = $('homeLeaveBtn');
 if (homeLeaveBtnEl) {
