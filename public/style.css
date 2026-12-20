@@ -267,3 +267,31 @@ main.legal-main { max-width: 760px; }
   font-weight: 700; padding: 8px 16px; min-height: 40px;
 }
 .lang-toggle:hover, .lang-toggle:focus-visible { background: #14532d; color: #fff; }
+
+/* Queue search expired: notice + one-tap search again */
+.queue-expired-icon { font-size: 44px; margin-bottom: 8px; }
+#view-queue-expired .primary-btn, #view-queue-expired .secondary-btn {
+  width: 100%; margin-top: 10px;
+}
+/* Admin backup download */
+.backup-btn { width: auto; }
+
+/* Seen receipts: subtle ✓ sent / ✓✓ seen on own messages */
+.msg .seen { margin-left: 4px; font-size: 11px; opacity: .65; letter-spacing: -2px; }
+.msg .seen.is-seen { color: #38bdf8; opacity: 1; }
+
+/* Emoji picker above the composer */
+.emoji-btn { flex: none; font-size: 20px; padding: 8px 10px; border-radius: 50%; }
+.emoji-picker {
+  display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px;
+  max-height: 220px; overflow-y: auto; padding: 10px; margin: 0 0 8px;
+  background: var(--card, #1e293b); border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.emoji-picker[hidden] { display: none !important; }
+.emoji-picker button {
+  font-size: 24px; line-height: 1.3; padding: 6px 0; border: none;
+  background: transparent; border-radius: 10px; cursor: pointer;
+}
+.emoji-picker button:hover, .emoji-picker button:focus-visible { background: rgba(148,163,184,.25); }
+@media (max-width: 480px) { .emoji-picker { grid-template-columns: repeat(7, 1fr); } }

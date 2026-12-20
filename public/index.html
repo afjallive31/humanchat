@@ -15,6 +15,12 @@
 <meta name="twitter:title" content="HumanChat — talk to a real human, anywhere in the world">
 <meta name="twitter:description" content="No login. No ads. লগিন নেই, বিজ্ঞাপন নেই।">
 <meta name="twitter:image" content="/og.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="HumanChat">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 </head>
@@ -23,6 +29,7 @@
 <header class="topbar">
   <div class="brand"><svg class="brand-logo" viewBox="0 0 64 64" role="img" aria-label="HumanChat worldwide chat logo"><use href="#hc-logo"/></svg><span>HumanChat</span></div>
   <div class="topbar-right">
+    <button id="installBtn" class="ghost-btn" type="button" hidden>📲 Install app</button>
     <button id="langToggle" class="ghost-btn lang-toggle" type="button" aria-label="Change language / ভাষা বদলান" title="Change language / ভাষা বদলান">🌐 <span id="langToggleLabel">বাংলা</span></button>
   </div>
 </header>
@@ -111,6 +118,18 @@
     </div>
   </section>
 
+  <!-- QUEUE EXPIRED -->
+  <section id="view-queue-expired" class="view" hidden>
+    <div class="card center">
+      <div class="queue-expired-icon" aria-hidden="true">⏳</div>
+      <h2 data-i18n="queueExpiredTitle">No one joined yet</h2>
+      <p class="sub" data-i18n="queueExpiredHint">We could not find someone to chat with in time. Tap “Search again” to keep looking.</p>
+      <p id="queueExpiredError" class="error" hidden></p>
+      <button id="searchAgainBtn" class="primary-btn" type="button" data-i18n="searchAgain">Search again</button>
+      <button id="expiredHomeBtn" class="secondary-btn" type="button" data-i18n="home">Home</button>
+    </div>
+  </section>
+
   <!-- CHAT -->
   <section id="view-chat" class="view" hidden>
     <div class="chat-head card">
@@ -148,7 +167,9 @@
     <div id="typingRow" class="typing" hidden></div>
 
     <p id="chatError" class="error chat-error" hidden></p>
+    <div id="emojiPicker" class="emoji-picker" hidden role="listbox" aria-label="Emoji / ইমোজি"></div>
     <form id="sendForm" class="send-row">
+      <button id="emojiBtn" class="ghost-btn emoji-btn" type="button" aria-label="Emoji / ইমোজি" title="Emoji / ইমোজি" aria-haspopup="true" aria-expanded="false">😊</button>
       <input id="messageInput" autocomplete="off" maxlength="1000" enterkeyhint="send" placeholder="Type a message… / ম্যাসেজ লিখুন…" aria-label="Type a message / ম্যাসেজ লিখুন">
       <button id="sendBtn" class="primary-btn send-btn" type="submit" aria-label="Send" title="Send">➤</button>
     </form>

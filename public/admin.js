@@ -38,6 +38,7 @@ const STAT_LABELS = [
   ['totalChatsEver', '💬 সর্বমোট চ্যাট (সবসময়) / Total chats (all time)'],
   ['totalSavedChatsEver', '💾 সেভ করা চ্যাট (সবসময়) / Saved chats (all time)'],
   ['totalReportsEver', '🚩 রিপোর্ট (সবসময়) / Reports (all time)'],
+  ['bannedNow', '⛔ এখন ব্যান / Banned now'],
   ['totalMessages', '✉️ এখন সেভ থাকা ম্যাসেজ / Messages stored now'],
   ['totalIdentities', '👥 এখন থাকা ব্যবহারকারী / Users stored now'],
 ];
@@ -184,6 +185,34 @@ $('loginBtn').onclick = async () => {
 $('adminPassword').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') $('loginBtn').click();
 });
+$('backupBtn').onclick = async () => {
+  const err = $('backupError');
+  err.hidden = true;
+  try {
+    $('backupBtn').disabled = true;
+    const res = await fetch('/api/admin/backup', { credentials: 'same-origin' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) return showLogin(data.error || '');
+      throw new Error(data.error || 'Backup failed. / ব্যাকআপ হয়নি।');
+    }
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = disposition.match(/filename="([^"]+)"/);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = match ? match[1]
+      : 'humanchat-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  } catch (e) {
+    err.textContent = e.message;
+    err.hidden = false;
+  } finally { $('backupBtn').disabled = false; }
+};
 $('refreshBtn').onclick = () => loadDashboard().catch((e) => showLogin(e.message));
 $('logoutBtn').onclick = async () => {
   await adminApi('/api/admin/logout', { body: {} }).catch(() => {});

@@ -24,11 +24,18 @@ const I18N = {
     resumeBtn: 'Resume chat',
     resumeNote: 'The human check and 18+ confirmation above also apply when resuming.',
     waitingTitle: 'Looking for someone to chat with…', cancel: 'Cancel',
+    queueExpiredTitle: 'No one joined yet',
+    queueExpiredHint: 'We could not find someone to chat with in time. Tap “Search again” to keep looking.',
+    searchAgain: 'Search again',
+    queueExpiredFlash: '⏳ Search timed out',
+    bannedNotice: 'You are temporarily banned after repeated reports. Please try again later.',
     save: 'Save chat', next: 'Next', report: 'Report', block: 'Block',
     newCode: 'New resume code', deleteChat: 'Delete saved chat', leave: 'Leave chat',
     codeIntro: 'Your secret resume code — keep it safe. Anyone with this code can reopen this chat as you.',
     copy: 'Copy', copied: 'Copied!', savedIt: 'I saved it',
     send: 'Send', typeMessage: 'Type a message…',
+    sentLabel: 'Sent', seenLabel: 'Seen', emojiLabel: 'Emoji',
+    installApp: '📲 Install app',
     reportTitle: 'Report this person',
     reportHint: 'Your report and the last few messages will be stored for safety review.',
     rHarass: 'Harassment or abuse', rSexual: 'Sexual content', rSpam: 'Spam or scam', rMinor: 'Seems under 18',
@@ -85,11 +92,18 @@ const I18N = {
     resumeBtn: 'চ্যাটে ফিরুন',
     resumeNote: 'ফিরে আসার সময়ও উপরের মানুষ-যাচাই ও ১৮+ নিশ্চিতকরণ লাগবে।',
     waitingTitle: 'কথা বলার মতো কাউকে খুঁজছি…', cancel: 'বাতিল',
+    queueExpiredTitle: 'এখনো কেউ আসেনি',
+    queueExpiredHint: 'সময়ের মধ্যে কথা বলার মতো কাউকে পাওয়া যায়নি। আবার খুঁজতে “আবার খুঁজুন” চাপুন।',
+    searchAgain: 'আবার খুঁজুন',
+    queueExpiredFlash: '⏳ খোঁজার সময় শেষ',
+    bannedNotice: 'অনেক রিপোর্ট পাওয়ায় আপনি সাময়িকভাবে ব্যান হয়েছেন। পরে আবার চেষ্টা করুন।',
     save: 'চ্যাট সেভ', next: 'পরের জন', report: 'রিপোর্ট', block: 'ব্লক',
     newCode: 'নতুন কোড', deleteChat: 'সেভ করা চ্যাট মুছুন', leave: 'চ্যাট ছাড়ুন',
     codeIntro: 'আপনার গোপন কোড — যত্নে রাখুন। এই কোড যার কাছে থাকবে সে আপনার হয়ে এই চ্যাট খুলতে পারবে।',
     copy: 'কপি', copied: 'কপি হয়েছে!', savedIt: 'সেভ করেছি',
     send: 'পাঠান', typeMessage: 'ম্যাসেজ লিখুন…',
+    sentLabel: 'পাঠানো হয়েছে', seenLabel: 'দেখেছেন', emojiLabel: 'ইমোজি',
+    installApp: '📲 অ্যাপ ইনস্টল করুন',
     reportTitle: 'এই ব্যক্তিকে রিপোর্ট করুন',
     reportHint: 'আপনার রিপোর্ট ও শেষ কয়েকটি ম্যাসেজ নিরাপত্তা পর্যালোচনার জন্য রাখা হবে।',
     rHarass: 'হয়রানি বা গালাগালি', rSexual: 'যৌন বিষয়বস্তু', rSpam: 'স্প্যাম বা প্রতারণা', rMinor: 'বয়স ১৮-এর কম মনে হচ্ছে',
@@ -143,6 +157,8 @@ let renderedCount = 0;
 let renderedLastId = null;
 let endedShownFor = null;
 let homeOverride = false; // viewing home while a chat is still active
+let dismissedQueueExpiredAt = null; // expiry notice the user dismissed
+let bannedNoticeShown = false;
 let lastRenderSignature = null;
 let reportReason = 'Harassment or abuse';
 let eventSource = null;
@@ -198,6 +214,9 @@ function applyLang() {
   $('messageInput').placeholder = t().typeMessage;
   $('sendBtn').setAttribute('aria-label', t().send);
   $('sendBtn').title = t().send;
+  $('emojiBtn').setAttribute('aria-label', t().emojiLabel);
+  $('emojiBtn').title = t().emojiLabel;
+  $('installBtn').textContent = t().installApp;
   renderedConvId = null; // force message list rebuild in the new language
   if (currentState) render(currentState);
 }
@@ -261,13 +280,14 @@ function renderSignature(state) {
   const msgs = conv ? conv.messages : [];
   const last = msgs[msgs.length - 1];
   return JSON.stringify([
-    lang, state.status, homeOverride,
+    lang, state.status, homeOverride, state.queueExpiredAt || null,
+    dismissedQueueExpiredAt, state.bannedUntil || null,
     (state.savedChats || []).map((c) => [c.id, c.unread, c.lastActivity, c.lastMessage]),
     (state.friends || []).map((f) => [f.id, f.saved, f.status, f.messageCount,
       f.lastActivity, f.unread, f.partnerOnline]),
     conv ? [conv.id, conv.status, conv.saved, conv.iRequestedSave,
       conv.partnerRequestedSave, conv.myResumeCode, conv.partner.gender,
-      conv.partner.online, conv.partner.typing, msgs.length,
+      conv.partner.online, conv.partner.typing, conv.partnerReadAt || 0, msgs.length,
       last ? last.id : null, last ? !!last.pending : false] : null,
   ]);
 }
@@ -335,7 +355,8 @@ function stopTitleFlash() {
 }
 function notify(kind) {
   beep();
-  flashTitle(kind === 'matched' ? t().matchedTitle : t().newMessageTitle);
+  flashTitle(kind === 'matched' ? t().matchedTitle
+    : kind === 'expired' ? t().queueExpiredFlash : t().newMessageTitle);
 }
 // Detect a fresh match / new incoming messages by comparing with the
 // previous state. The very first render never notifies.
@@ -343,6 +364,10 @@ function detectNotifications(prev, next) {
   if (!prev || !next) return;
   if (prev.status === 'waiting' && next.status === 'chatting' && next.conversation) {
     notify('matched');
+    return;
+  }
+  if (prev.status === 'waiting' && next.status === 'idle' && next.queueExpiredAt) {
+    notify('expired'); // beep + title flash if the tab is hidden
     return;
   }
   const pc = prev.conversation;
@@ -397,12 +422,22 @@ function render(state) {
   lastRenderSignature = signature;
   // Home can be viewed mid-chat without leaving it: the chat keeps
   // polling in the background and the banner leads back to it.
-  const showHome = state.status === 'idle' ||
+  const showExpired = state.status === 'idle' && !!state.queueExpiredAt &&
+    state.queueExpiredAt !== dismissedQueueExpiredAt;
+  const showHome = (state.status === 'idle' && !showExpired) ||
     (homeOverride && state.status === 'chatting');
   const showChat = state.status === 'chatting' && !homeOverride;
   $('view-home').hidden = !showHome;
   $('view-waiting').hidden = state.status !== 'waiting';
+  $('view-queue-expired').hidden = !showExpired;
   $('view-chat').hidden = !showChat;
+  if (state.bannedUntil && state.bannedUntil > Date.now() && state.status === 'idle') {
+    showError('joinError', t().bannedNotice);
+    bannedNoticeShown = true;
+  } else if (bannedNoticeShown) {
+    showError('joinError', '');
+    bannedNoticeShown = false;
+  }
   document.body.classList.toggle('chatting', showChat);
   if (!showChat) closeChatMenu();
   if (state.status === 'waiting') {
@@ -536,6 +571,21 @@ function appendMessageText(div, text) {
   if (last < text.length) div.appendChild(document.createTextNode(text.slice(last)));
 }
 
+// Tell the server I am looking at this chat so my partner's messages
+// show ✓✓ seen. Once per newest incoming message, only while visible.
+let lastReadMark = '';
+function markChatRead(conv) {
+  if (document.hidden || homeOverride) return;
+  const theirs = [...conv.messages].reverse().find((m) => !m.mine);
+  if (!theirs) return;
+  const mark = conv.id + ':' + theirs.id;
+  if (mark === lastReadMark) return;
+  lastReadMark = mark;
+  api('/api/conversations/' + conv.id + '/read', { body: {} }).catch(() => {
+    lastReadMark = ''; // retry on next render
+  });
+}
+
 function renderChat(conv) {
   $('partnerTitle').textContent = genderIcon(conv.partner.gender) + ' ' + t().partnerIs(genderLabel(conv.partner.gender));
   $('partnerSub').textContent = t().chosenGender + ' · ' +
@@ -586,14 +636,37 @@ function renderChat(conv) {
     const m = conv.messages[i];
     const div = document.createElement('div');
     div.className = 'msg ' + (m.mine ? 'mine' : 'theirs') + (m.pending ? ' pending' : '');
+    div.dataset.msgId = m.id;
     appendMessageText(div, m.text);
     const time = document.createElement('span');
     time.className = 'time';
     time.textContent = m.pending ? '🕐'
       : new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     div.appendChild(time);
+    if (m.mine && !m.pending) {
+      const seen = document.createElement('span');
+      seen.className = 'seen' + (m.seen ? ' is-seen' : '');
+      seen.textContent = m.seen ? '✓✓' : '✓';
+      seen.title = m.seen ? t().seenLabel : t().sentLabel;
+      seen.setAttribute('aria-label', seen.title);
+      div.appendChild(seen);
+    }
     box.appendChild(div);
   }
+  // Seen receipts update in place (append-only list is not rebuilt):
+  // ✓ sent -> ✓✓ seen when the partner reads, pushed instantly via SSE.
+  if (conv.partnerReadAt) {
+    box.querySelectorAll('.msg.mine .seen:not(.is-seen)').forEach((seenEl) => {
+      const msg = conv.messages.find((m) => m.id === seenEl.parentElement.dataset.msgId);
+      if (msg && conv.partnerReadAt >= msg.ts) {
+        seenEl.textContent = '✓✓';
+        seenEl.classList.add('is-seen');
+        seenEl.title = t().seenLabel;
+        seenEl.setAttribute('aria-label', t().seenLabel);
+      }
+    });
+  }
+  markChatRead(conv);
   renderedConvId = conv.id;
   renderedCount = count;
   renderedLastId = count ? conv.messages[count - 1].id : null;
@@ -816,6 +889,24 @@ $('resumeBtn').onclick = async () => {
 $('cancelWaitBtn').onclick = async () => {
   try { render(await api('/api/queue/leave', { body: {} })); } catch (e) { /* poll fixes */ }
 };
+// Queue search expired: one tap to search again (same identity/gender
+// choices), or dismiss back to home.
+$('searchAgainBtn').onclick = async () => {
+  showError('queueExpiredError', '');
+  try {
+    $('searchAgainBtn').disabled = true;
+    render(await api('/api/queue', { body: {} }));
+    connectEvents();
+  } catch (e) {
+    showError('queueExpiredError', e.message);
+  } finally { $('searchAgainBtn').disabled = false; }
+};
+$('expiredHomeBtn').onclick = async () => {
+  dismissedQueueExpiredAt = currentState ? currentState.queueExpiredAt : null;
+  lastRenderSignature = null;
+  if (currentState) render(currentState);
+  try { render(await api('/api/queue/leave', { body: {} })); } catch (e) { /* poll fixes */ }
+};
 
 function convId() { return currentState && currentState.conversation && currentState.conversation.id; }
 async function convAction(action, body = {}) {
@@ -917,6 +1008,58 @@ $('reportSend').onclick = async () => {
   alert(t().reportThanks);
 };
 
+// Emoji picker: small built-in grid (no external assets), inserts at
+// the cursor, closes on outside click / Escape. Stays open after a
+// pick so several emojis can be added; works with touch on mobile.
+const EMOJIS = ['😊', '😂', '🤣', '😍', '🥰', '😘', '😎', '🤔', '😅', '😴',
+  '😢', '😭', '😡', '🥳', '😇', '🙏', '👍', '👎', '👏', '🙌',
+  '💪', '🤝', '👋', '✌️', '🤟', '❤️', '💔', '🔥', '✨', '🎉',
+  '🎂', '☕', '🍵', '🌹', '🌙', '⭐', '💯', '✅', '❌', '👀',
+  '💬', '📸', '🎵', '⚽', '🏏', '🇧🇩', '🌍', '🤲'];
+function closeEmojiPicker() {
+  const picker = $('emojiPicker');
+  if (picker && !picker.hidden) picker.hidden = true;
+  const btn = $('emojiBtn');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+(function buildEmojiPicker() {
+  const picker = $('emojiPicker');
+  EMOJIS.forEach((emoji) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = emoji;
+    btn.setAttribute('role', 'option');
+    btn.setAttribute('aria-label', emoji);
+    btn.onclick = () => {
+      const input = $('messageInput');
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? input.value.length;
+      input.setRangeText(emoji, start, end, 'end');
+      input.focus();
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    picker.appendChild(btn);
+  });
+  $('emojiBtn').onclick = (e) => {
+    e.stopPropagation();
+    const opening = picker.hidden;
+    picker.hidden = !opening;
+    $('emojiBtn').setAttribute('aria-expanded', opening ? 'true' : 'false');
+    if (opening) $('messageInput').focus({ preventScroll: true });
+  };
+  document.addEventListener('click', (e) => {
+    if (!picker.contains(e.target) && !$('emojiBtn').contains(e.target)) {
+      closeEmojiPicker();
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !picker.hidden) {
+      closeEmojiPicker();
+      $('emojiBtn').focus({ preventScroll: true });
+    }
+  });
+})();
+
 let typingSentAt = 0;
 // When the keyboard opens, re-measure the visible height (visualViewport
 // resize also fires) and keep the latest messages in view above it.
@@ -968,6 +1111,33 @@ $('sendForm').onsubmit = async (e) => {
     if (!input.value) input.value = text; // let them retry without retyping
   }
 };
+
+// --------------------------------------------------------------- PWA -----
+// Installable app shell: service worker caches static files only (never
+// API/admin/chat data — see sw.js), so realtime is unaffected. The
+// install button appears only when the browser offers installation.
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  $('installBtn').hidden = false;
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  $('installBtn').hidden = true;
+});
+$('installBtn').onclick = async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice.catch(() => {});
+  deferredInstallPrompt = null;
+  $('installBtn').hidden = true;
+};
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* optional */ });
+  });
+}
 
 // --------------------------------------------------------------- init ------
 (async function init() {
