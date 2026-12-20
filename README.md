@@ -11,8 +11,10 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   Only a reported chat is kept, for safety review. You must be 18 or older to
   use this site.** There is no save/resume feature and no resume code
 - **Three-dot (⋮) menus hold every shortcut**: the home top bar is just the
-  logo + ⋮ (theme 🌙/☀️, English/বাংলা language, install app, Privacy,
-  Terms); the chat ⋮ holds Home, theme, language, Report, Block and Leave.
+  logo + ⋮ (🏠 Home, 🚪 Leave chat — shown only while a chat is still
+  active, named by partner gender + flag, and ending that chat from home —
+  theme 🌙/☀️, English/বাংলা language, install app, Privacy, Terms);
+  the chat ⋮ holds Home, theme, language, Report, Block and Leave chat.
   Menus close on outside tap/Escape and support arrow keys.
 - **Dark / light mode**: 🌙/☀️ toggle in the ⋮ menus; default follows the
   system, the choice is remembered on the device (applied pre-paint by
