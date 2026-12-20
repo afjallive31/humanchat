@@ -22,6 +22,21 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   There is no resume code and no download: 💾 Save chat in the ⋮ menu sends
   the partner an Accept/Decline request (10 minutes to answer); decline or
   timeout = not saved
+- **Bottom nav — Chat / Friends / Settings** (💬 চ্যাট / 👥 বন্ধু /
+  ⚙️ সেটিংস): fixed bar on every screen, active tab is a green pill,
+  composer sits above it in chat, and it never shows an online
+  count. **Chat** is the home/chat view (back into the active chat
+  if there is one; a new incoming chat lands here). **Friends** is
+  the saved-friends view — "Your friends / তোমার বন্ধু" + count,
+  one row per mutually saved friend (Online/Offline, gender +
+  country flag, expiry, unread badge) with a **Chat** button that
+  reopens the saved chat and a ✏️ rename kept on this phone only
+  (`localStorage`, default Friend 1 / বন্ধু ১…); still-going unsaved
+  chats follow under "Your chats". Viewing Friends never leaves an
+  active chat. **Settings** opens a panel above the bar with the
+  same options as the ⋮ menus: theme, sound, language, install
+  app (when offered), copy site link, Privacy, Terms. The compact
+  Saved friends card stays on home too
 - **Three-dot (⋮) menus hold every shortcut**: the home top bar is just the
   logo + ⋮ (🏠 Home, 💾 Save chat + 🚪 Leave chat — shown only while a chat
   is still active, named by partner gender + flag, Leave ending that chat
