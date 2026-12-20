@@ -14,7 +14,7 @@ const I18N = {
     featNoHistoryT: 'No history unless both save', featNoHistoryD: 'Chats are deleted when you leave them — unless you both agree to save: then the chat is kept on HumanChat for only 2 days, in your Saved friends list. Only a reported chat is kept longer, for safety review.',
     featSeenT: 'Instant + seen', featSeenD: 'Messages arrive instantly, with ✓✓ seen receipts.',
     howTitle: 'How it works',
-    step1T: 'Choose & confirm', step1D: 'Pick your gender and prove you are human — just once, never again on this device.',
+    step1T: 'Choose & confirm', step1D: 'Pick your gender and prove you are human — every time you enter, for safety.',
     step2T: 'Start chatting', step2D: 'Press Start Chatting and you are connected automatically with someone online. Nobody online? Wait here — the next person joins you.',
     step3T: 'Chat freely', step3D: 'Enjoy the conversation — when you leave, the chat is deleted, unless you both agree to save it for 2 days as Saved friends.',
     sub: 'No login. No ads. Someone, somewhere, is one hello away — choose your gender, prove you are human, and say it.',
@@ -22,7 +22,7 @@ const I18N = {
     genderHint: 'Shown to your chat partner as the gender you chose. Without login it cannot be verified — please be honest.',
     adult: 'I am 18 years or older and I will treat people with respect.',
     humanLabel: 'Prove you are human',
-    humanVerifiedNote: '✓ Welcome back — you already proved you are human, so no check this time.',
+    humanVerifiedNote: '✓ Human check done for this visit.',
     start: 'Start Chatting', startHint: 'One tap — you connect with someone online and can message right away.', joining: 'Joining…', loadingPeople: 'Finding people online…',
     peopleTitle: 'Who will you say hello to?',
     peopleHint: 'Start Chatting connects you automatically with someone online. You can also tap anyone here to chat with them directly.',
@@ -116,7 +116,7 @@ const I18N = {
     featNoHistoryT: 'দুজনে রাজি না হলে হিস্ট্রি নেই', featNoHistoryD: 'চ্যাট ছাড়লেই চ্যাট মুছে যায় — তবে দুজনে রাজি হয়ে সেভ করলে চ্যাটটা HumanChat-এ শুধু ২ দিনের জন্য থাকে, আপনার বন্ধু তালিকায়। শুধু রিপোর্ট করা চ্যাট নিরাপত্তা পর্যালোচনার জন্য এর বেশি রাখা হয়।',
     featSeenT: 'সাথে সাথে + দেখেছেন', featSeenD: 'ম্যাসেজ পৌঁছায় সাথে সাথে, ✓✓ দেখেছেন চিহ্নসহ।',
     howTitle: 'কীভাবে কাজ করে',
-    step1T: 'বেছে নিন ও নিশ্চিত করুন', step1D: 'নিজের জেন্ডার বেছে নিন, মানুষ কিনা প্রমাণ করুন — মাত্র একবার, এই ডিভাইসে আর কখনো নয়।',
+    step1T: 'বেছে নিন ও নিশ্চিত করুন', step1D: 'নিজের জেন্ডার বেছে নিন, মানুষ কিনা প্রমাণ করুন — নিরাপত্তার জন্য প্রতিবার ঢোকার সময়।',
     step2T: 'কথা শুরু করো', step2D: 'Start Chatting চাপলেই অনলাইনে থাকা কারো সঙ্গে অটোমেটিক যুক্ত হয়ে যাবে। কেউ অনলাইনে না থাকলে এখানে অপেক্ষা করো — পরের জনই তোমার সঙ্গে যুক্ত হবে।',
     step3T: 'নিশ্চিন্তে চ্যাট করুন', step3D: 'গল্প জমুক — চ্যাট ছাড়লেই চ্যাটটা মুছে যাবে, তবে দুজনে রাজি হলে ২ দিনের জন্য বন্ধু তালিকায় সেভ রাখতে পারবেন।',
     sub: 'লগিন নেই। বিজ্ঞাপন নেই। পৃথিবীর কোথাও একজন মানুষ তোমার একটা হ্যালোর দূরত্বে — জেন্ডার বেছে নাও, মানুষ কিনা প্রমাণ করো, আর হ্যালো বলো।',
@@ -124,7 +124,7 @@ const I18N = {
     genderHint: 'আপনি যেটা বেছে নেবেন সেটাই সঙ্গীকে দেখানো হবে। লগিন ছাড়া যাচাই করা যায় না — অনুগ্রহ করে সত্যিটা বেছে নিন।',
     adult: 'আমার বয়স ১৮ বছর বা তার বেশি এবং আমি সবার সঙ্গে ভদ্র আচরণ করবো।',
     humanLabel: 'প্রমাণ করুন আপনি মানুষ',
-    humanVerifiedNote: '✓ আবার স্বাগতম — আপনি আগেই প্রমাণ করেছেন আপনি মানুষ, তাই এবার আর যাচাই লাগবে না।',
+    humanVerifiedNote: '✓ এইবারের মানুষ-যাচাই হয়ে গেছে।',
     start: 'কথা শুরু করো', startHint: 'এক চাপেই অনলাইনে থাকা কারো সঙ্গে যুক্ত হয়ে সরাসরি ম্যাসেজ করতে পারবে।', joining: 'যোগ দিচ্ছি…', loadingPeople: 'অনলাইনে কারা আছে খুঁজছি…',
     peopleTitle: 'কাকে হ্যালো বলবে?',
     peopleHint: 'Start Chatting চাপলেই অনলাইনে থাকা কারো সঙ্গে অটোমেটিক যুক্ত হয়ে যাবে। চাইলে এখান থেকে যেকোনো একজনকে চাপ দিয়ে সরাসরিও কথা বলতে পারো।',
@@ -215,10 +215,15 @@ let lang = localStorage.getItem('hc_lang') ||
 let token = localStorage.getItem('hc_token') || null;
 let selectedGender = localStorage.getItem('hc_gender') || null;
 let challenge = null;
-// Human check is once only: a stored token means it was passed at
-// first join. Tentatively verified until bootstrap confirms the token
-// is still valid (a stale token brings the check back).
-let humanVerified = !!token;
+// Human check on EVERY entry: a stored identity token alone
+// unlocks nothing on a fresh page load. humanVerified starts
+// false every load; solving the check at join issues a per-visit
+// entry token kept in memory only (never localStorage), so a
+// reload or new tab must prove human again before Start Chatting,
+// the people list or any chat. Within this page visit the entry
+// session lasts until leave/reload — no repeat check.
+let humanVerified = false;
+let entryToken = null; // memory only, on purpose
 let genderSyncedFromState = false;
 let turnstileSiteKey = null;
 let turnstileToken = null;
@@ -251,7 +256,7 @@ let lobbyReplyingTo = null; // {id, text, mine} quote-reply target (lobby)
 let renderedLang = null; // rebuild bubbles when language flips (quote labels)
 let bootstrapPromise = null; // in-flight /api/bootstrap (challenge + state)
 let joining = false; // Start Chatting in flight: optimistic loading UI shown
-let bootState = null; // state from bootstrap (returning user), for instant Start
+let bootState = null; // state from this visit's join, for instant re-Start
 let bootStateAt = 0;
 let prefetchedTicket = null; // SSE ticket from bootstrap/join (skips a POST)
 let autoCancelInFlight = false; // lobby typing cancels auto-wait once
@@ -387,12 +392,14 @@ function applyLang() {
 async function api(pathname, options = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = 'Bearer ' + token;
+  if (entryToken) headers['x-entry-token'] = entryToken;
   const res = await fetch(pathname, {
     method: options.method || (options.body ? 'POST' : 'GET'),
     headers,
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
+  if (!res.ok && data.code === 'human_check_required') handleEntryExpired();
   if (!res.ok) throw new Error(data.error ||
     'কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন। / Something went wrong. Please try again.');
   return data;
@@ -406,7 +413,7 @@ function setHumanVerified(verified) {
   const note = $('humanVerifiedNote');
   if (note) note.hidden = !humanVerified;
   if (humanVerified && !wasVerified) {
-    // 18+ was already confirmed at first join too.
+    // 18+ was confirmed alongside this visit's human check.
     const adult = $('adultCheck');
     if (adult) adult.checked = true;
     challenge = null;
@@ -414,13 +421,33 @@ function setHumanVerified(verified) {
   }
 }
 
+// Entry session gone (server pruned it / restart with no record):
+// back to the human check, but keep the identity token so the
+// same person (and any saved friends) return after re-proving.
+function handleEntryExpired() {
+  if (!humanVerified && !entryToken) return;
+  entryToken = null;
+  bootState = null;
+  prefetchedTicket = null;
+  endedChat = null;
+  suppressEndedCardFor = null;
+  setHumanVerified(false);
+  disconnectEvents();
+  lastRenderSignature = null;
+  render({ status: 'idle', friends: [] });
+  loadChallenge();
+}
+
 function expireSession() {
   endedChat = null;
   suppressEndedCardFor = null;
+  entryToken = null;
+  bootState = null;
+  prefetchedTicket = null;
   token = null;
   localStorage.removeItem('hc_token');
   genderSyncedFromState = false;
-  setHumanVerified(false); // a fresh identity must prove human again
+  setHumanVerified(false); // a fresh identity must prove human
   disconnectEvents();
   lastRenderSignature = null;
   render({ status: 'idle', friends: [] });
@@ -431,14 +458,13 @@ async function loadChallenge() {
   if (humanVerified || turnstileSiteKey) return;
   try {
     challenge = await api('/api/challenge', { body: {} });
-    if (challenge.humanVerified) { setHumanVerified(true); return; }
     $('captchaQuestion').textContent = challenge.question;
     $('captchaAnswer').value = '';
   } catch (e) { /* next poll will retry */ }
 }
 
 function humanBody() {
-  if (humanVerified) return {}; // already proved human at first join
+  if (humanVerified) return {}; // already proved human this visit
   return {
     challengeId: challenge ? challenge.challengeId : null,
     answer: $('captchaAnswer').value,
@@ -746,8 +772,8 @@ function checkAppVersion(state) {
 }
 
 function render(state) {
-  // Any authenticated state proves the human check was passed once:
-  // keep it hidden and restore the chosen gender on refresh/rejoin.
+  // Any authenticated state means this visit's human check was
+  // passed: keep it hidden and restore the chosen gender.
   if (state.me) {
     setHumanVerified(true);
     if (!genderSyncedFromState && state.me.gender) {
@@ -865,7 +891,7 @@ function render(state) {
   const people = state.people || [];
   const peopleCard = $('peopleCard');
   if (peopleCard) {
-    peopleCard.hidden = !token || !showHome;
+    peopleCard.hidden = !humanVerified || !showHome;
     const peopleEmptyEl = $('peopleEmpty');
     peopleEmptyEl.textContent = state.autoWaiting ? t().autoWaiting : t().peopleEmpty;
     peopleEmptyEl.hidden = people.length > 0 && !state.autoWaiting;
@@ -923,7 +949,7 @@ function render(state) {
   // follow under "Your chats". Ended/expired chats are deleted.
   const friends = state.friends || [];
   const friendsCard = $('friendsCard');
-  if (friendsCard) friendsCard.hidden = !token || !showHome;
+  if (friendsCard) friendsCard.hidden = !humanVerified || !showHome;
   const savedFriends = friends.filter((f) => f.saved);
   const activeFriends = friends.filter((f) => !f.saved);
   const savedCount = Math.max(state.savedFriendsCount || 0,
@@ -1463,7 +1489,7 @@ function clearLobbyReplyingTo() {
 }
 
 function renderLobby(state) {
-  const show = !!token && !endedChat && state.status !== 'chatting' &&
+  const show = humanVerified && !endedChat && state.status !== 'chatting' &&
     Array.isArray(state.lobby);
   $('lobbyCard').hidden = !show;
   if (!show) return;
@@ -1728,7 +1754,7 @@ let pollInFlight = false;
 let pollFailures = 0;
 
 function pollDelay() {
-  if (!token) return 10000; // nothing to fetch until joined; just re-check
+  if (!token || !humanVerified) return 10000; // nothing until this visit's check
   if (sseConnected) return 30000; // SSE is instant; poll is only a safety net
   const status = currentState ? currentState.status : 'idle';
   // On the home screen mid-chat, poll a little slower: the banner and
@@ -1755,7 +1781,7 @@ function schedulePoll() {
 
 async function poll() {
   if (pollInFlight) return;
-  if (!token) { schedulePoll(); return; } // counts are not public: no stats polling
+  if (!token || !humanVerified || !entryToken) { schedulePoll(); return; }
   pollInFlight = true;
   try {
     const cursor = msgCursor();
@@ -1790,7 +1816,7 @@ function disconnectEvents(invalidate = true) {
   sseConnected = false;
 }
 function scheduleSseReconnect() {
-  if (!token || sseReconnectTimer) return;
+  if (!token || !humanVerified || !entryToken || sseReconnectTimer) return;
   const delay = Math.min(1000 * 2 ** sseFailures, 30000);
   sseFailures += 1;
   sseReconnectTimer = setTimeout(() => {
@@ -1799,7 +1825,7 @@ function scheduleSseReconnect() {
   }, delay);
 }
 async function connectEvents() {
-  if (!token || typeof EventSource === 'undefined') return;
+  if (!token || !humanVerified || !entryToken || typeof EventSource === 'undefined') return;
   const generation = ++sseGeneration;
   disconnectEvents(false);
   let ticket = null;
@@ -1849,7 +1875,7 @@ function startPolling() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       stopTitleFlash();
-      if (token && !sseConnected) connectEvents();
+      if (token && humanVerified && !sseConnected) connectEvents();
       poll();
     }
   });
@@ -1926,7 +1952,7 @@ function setJoiningUi(on) {
       peopleCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
     if (lobbyCard) lobbyCard.hidden = false;
-  } else if (!token) {
+  } else if (!humanVerified) {
     if (peopleCard) peopleCard.hidden = true;
     if (lobbyCard) lobbyCard.hidden = true;
   }
@@ -1943,12 +1969,12 @@ $('startBtn').onclick = async () => {
       await bootstrapPromise.catch(() => {});
     }
     validateJoin();
-    // Instant Start for returning users: bootstrap already proved the
-    // token and returned the people list, and gender is unchanged, so
-    // there is nothing to wait for — render now, connect SSE, and only
-    // refresh in the background if that state is getting stale. This
-    // removes the join round trip (the slow part from Dubai) entirely.
-    if (token && humanVerified && bootState &&
+    // Instant re-Start within this visit: the human check was
+    // already passed on this page load and gender is unchanged, so
+    // there is nothing to wait for — render now, connect SSE, and
+    // auto-connect. (A fresh page load never reaches here: it has
+    // no entry session and must solve the check + join first.)
+    if (token && humanVerified && entryToken && bootState &&
         bootState.me && bootState.me.gender === selectedGender) {
       homeOverride = false;
       lastRenderSignature = null;
@@ -1984,9 +2010,10 @@ $('startBtn').onclick = async () => {
       body: { gender: selectedGender, adult: true, auto: true, ...humanBody() },
     });
     if (joined.token) { token = joined.token; localStorage.setItem('hc_token', token); }
+    if (joined.entryToken) entryToken = joined.entryToken; // memory only
     rememberTicket(joined.eventsTicket);
     bootState = joined.state; bootStateAt = Date.now();
-    setHumanVerified(true); // proved once: never ask again on this device
+    setHumanVerified(true); // proved for this visit; reload asks again
     homeOverride = false;
     lastRenderSignature = null; // replace the skeleton even if state matches
     render(joined.state);
@@ -1998,7 +2025,7 @@ $('startBtn').onclick = async () => {
     await handleJoinError('joinError', e);
   } finally {
     setJoiningUi(false);
-    if (token && currentState) { lastRenderSignature = null; render(currentState); }
+    if (humanVerified && currentState) { lastRenderSignature = null; render(currentState); }
   }
 };
 
@@ -2322,7 +2349,7 @@ if (homeLeaveBtnEl) {
 // Quick Next / পরের জন: one tap, no confirmation. The server ends and
 // deletes this chat, then auto-opens a chat with another online person
 // (or returns the online-people list if nobody else is around). The
-// token already proved human, so there is no check again.
+// visit's entry session covers it, so there is no check again.
 $('nextBtn').onclick = async () => {
   closeChatMenu();
   const btn = $('nextBtn');
@@ -2528,7 +2555,7 @@ if (updateBtnEl) {
 // --------------------------------------------------------------- init ------
 (async function init() {
   applyLang();
-  setHumanVerified(humanVerified); // hide the check immediately for returning users
+  setHumanVerified(false); // every page load starts with the human check
   let bootstrapped = false;
   // boot.js started this fetch in <head>, in parallel with CSS/app.js.
   bootstrapPromise = window.__hcBootstrap
@@ -2542,16 +2569,15 @@ if (updateBtnEl) {
     rememberTicket(boot.eventsTicket);
     turnstileSiteKey = boot.turnstileSiteKey;
     if (boot.state) {
-      // Valid token: session + people list restored, no human check.
+      // Only reachable with a live entry session (same visit).
       bootState = boot.state;
       bootStateAt = window.__hcBootstrapAt || Date.now();
       setHumanVerified(true);
       render(boot.state);
     } else {
-      if (token) { // stale/invalid token: new identity, prove human again
-        token = null;
-        localStorage.removeItem('hc_token');
-      }
+      // Fresh entry: keep any stored identity token (the same
+      // person returns after the check; a stale token is replaced
+      // by the server at join), but nothing is unlocked yet.
       setHumanVerified(false);
       if (boot.challenge) {
         challenge = boot.challenge;
@@ -2575,7 +2601,7 @@ if (updateBtnEl) {
   } else if (!bootstrapped || !challenge) {
     loadChallenge();
   }
-  if (!bootstrapped) await poll();
-  if (token) connectEvents();
+  if (!bootstrapped && humanVerified) await poll();
+  if (token && humanVerified) connectEvents();
   startPolling();
 })();
