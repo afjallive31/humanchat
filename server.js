@@ -481,6 +481,7 @@ function tryMatch(identity) {
     other.currentConversationId = conv.id;
     identity.currentConversationId = conv.id;
     persist();
+    notifyIdentities([other.id, identity.id]); // instant match via SSE
     return conv;
   }
   const mine = state.queue.find((q) => q.identityId === identity.id);
@@ -507,14 +508,20 @@ function endConversation(conv, byId) {
   const me = state.identities[byId];
   if (me && me.currentConversationId === conv.id) me.currentConversationId = null;
   persist();
+  notifyConversation(conv);
 }
 
 // ------------------------------------------------------------ cleanup ------
 setInterval(() => {
   const t = now();
   let changed = false;
+  const notifyIds = new Set();
   const queueBefore = state.queue.length;
-  state.queue = state.queue.filter((q) => t - q.ts < QUEUE_STALE_MS);
+  state.queue = state.queue.filter((q) => {
+    const keep = t - q.ts < QUEUE_STALE_MS;
+    if (!keep) notifyIds.add(q.identityId); // tell them they left the queue
+    return keep;
+  });
   if (state.queue.length !== queueBefore) changed = true;
   for (const id of Object.keys(state.conversations)) {
     const conv = state.conversations[id];
@@ -522,6 +529,7 @@ setInterval(() => {
       for (const pid of conv.participants) {
         const p = state.identities[pid];
         if (p && p.currentConversationId === id) p.currentConversationId = null;
+        notifyIds.add(pid);
       }
       delete state.conversations[id];
       changed = true;
@@ -541,6 +549,7 @@ setInterval(() => {
     }
   }
   if (changed) persist();
+  if (notifyIds.size) notifyIdentities([...notifyIds]);
 }, 60 * 1000).unref();
 
 // --------------------------------------------------------- serialization ---
@@ -572,6 +581,9 @@ function publicConversation(conv, identity, sinceMsgId) {
     myResumeCode: myCode && myCode.plain ? myCode.plain : null, // shown until acknowledged
     messages: msgs.map((m) => ({
       id: m.id, mine: m.senderId === identity.id, text: m.text, ts: m.ts,
+      // Echoed so the sender's optimistic (instant) bubble can be
+      // reconciled with the confirmed message instead of duplicating.
+      ...(m.clientId ? { clientId: m.clientId } : {}),
     })),
     messagesPartial: partial,
     messageCount: conv.messages.length,
@@ -669,6 +681,138 @@ function stateFor(identity, opts = {}) {
     friends: showHomeLists ? friendsFor(identity) : [],
     // Online/waiting counts are owner-only (admin dashboard); never public.
   };
+}
+
+// ------------------------------------------------------ real-time (SSE) --
+// Server-Sent Events push the same incremental state the poll returns,
+// the moment something happens (match, message, typing, save, leave...),
+// so replies arrive instantly instead of on the next ~1.5s poll. The
+// client falls back to adaptive polling whenever SSE is unavailable.
+//
+// Auth: EventSource cannot send an Authorization header, so the client
+// first POSTs /api/events/ticket with its Bearer token and gets a
+// short-lived (60s), single-use ticket for the EventSource URL. The
+// long-lived identity token therefore never appears in a URL (and so
+// never in proxy/access logs); a leaked ticket is useless after a
+// minute or one use. Direct Authorization-header access is also
+// accepted for non-browser clients.
+const SSE_HEARTBEAT_MS = 25 * 1000; // keeps Railway/proxy connections alive
+const SSE_TICKET_TTL_MS = 60 * 1000;
+const SSE_MAX_PER_IDENTITY = 5; // multiple tabs are fine, abuse is not
+const sseClients = new Map(); // identityId -> Set<client>
+const sseTickets = new Map(); // sha256(ticket) -> {identityId, exp}
+const typingTimers = new Map(); // convId:identityId -> timeout
+
+function closeSseClient(client) {
+  if (client.closed) return;
+  client.closed = true;
+  if (client.heartbeat) clearInterval(client.heartbeat);
+  const set = sseClients.get(client.identityId);
+  if (set) {
+    set.delete(client);
+    if (!set.size) sseClients.delete(client.identityId);
+  }
+  try { client.res.end(); } catch (e) { /* already gone */ }
+}
+
+function pushStateToClient(client) {
+  const identity = state.identities[client.identityId];
+  if (!identity) return closeSseClient(client);
+  identity.lastSeen = now(); // an open stream counts as presence
+  const snapshot = stateFor(identity, {
+    convId: client.convId, sinceMsgId: client.sinceMsgId, home: client.home,
+  });
+  const conv = snapshot.conversation;
+  if (conv) {
+    const msgs = conv.messages;
+    if (msgs.length) client.sinceMsgId = msgs[msgs.length - 1].id;
+    else if (client.convId !== conv.id) client.sinceMsgId = null;
+    client.convId = conv.id;
+  } else {
+    client.convId = null;
+    client.sinceMsgId = null;
+  }
+  if (client.res.writableLength > 1024 * 1024) return closeSseClient(client);
+  try {
+    client.res.write('event: state\ndata: ' + JSON.stringify(snapshot) + '\n\n');
+  } catch (e) {
+    closeSseClient(client);
+  }
+}
+
+function notifyIdentity(identityId) {
+  const set = sseClients.get(identityId);
+  if (!set) return;
+  for (const client of [...set]) pushStateToClient(client);
+}
+function notifyIdentities(identityIds) {
+  for (const id of new Set(identityIds)) notifyIdentity(id);
+}
+function notifyConversation(conv) {
+  if (conv) notifyIdentities(conv.participants);
+}
+
+function issueSseTicket(identity) {
+  const ticket = newToken();
+  sseTickets.set(sha256(ticket), { identityId: identity.id, exp: now() + SSE_TICKET_TTL_MS });
+  if (sseTickets.size > 10000) { // prune expired tickets
+    for (const [key, entry] of sseTickets) {
+      if (entry.exp < now()) sseTickets.delete(key);
+    }
+  }
+  return ticket;
+}
+function redeemSseTicket(ticket) {
+  if (!ticket) return null;
+  const key = sha256(ticket);
+  const entry = sseTickets.get(key);
+  sseTickets.delete(key); // single-use, valid or not
+  if (!entry || entry.exp < now()) return null;
+  return state.identities[entry.identityId] || null;
+}
+
+function handleEvents(req, res, query, identity) {
+  const existing = sseClients.get(identity.id);
+  if (existing && existing.size >= SSE_MAX_PER_IDENTITY) {
+    return sendJson(res, 429, { error: ERR.tooMany });
+  }
+  identity.lastSeen = now();
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no', // tell proxies not to buffer the stream
+  });
+  if (res.flushHeaders) res.flushHeaders();
+  const client = {
+    identityId: identity.id,
+    res,
+    convId: query.get('conv') || null,
+    sinceMsgId: query.get('since') || null,
+    home: query.get('home') === '1',
+    closed: false,
+    heartbeat: null,
+  };
+  if (!sseClients.has(identity.id)) sseClients.set(identity.id, new Set());
+  sseClients.get(identity.id).add(client);
+  client.heartbeat = setInterval(() => {
+    const ident = state.identities[identity.id];
+    if (!ident) return closeSseClient(client);
+    ident.lastSeen = now();
+    try { res.write(': ping\n\n'); } catch (e) { closeSseClient(client); }
+  }, SSE_HEARTBEAT_MS);
+  if (client.heartbeat.unref) client.heartbeat.unref();
+  req.on('close', () => closeSseClient(client));
+  res.on('error', () => closeSseClient(client));
+  res.write('retry: 3000\n\n');
+  res.write('event: ready\ndata: {"ok":true}\n\n');
+  // A waiting user may have become matchable while disconnected.
+  let matched = null;
+  if (!identity.currentConversationId &&
+      state.queue.some((q) => q.identityId === identity.id)) {
+    matched = tryMatch(identity); // notifies both sides, including us
+  }
+  if (!matched) pushStateToClient(client);
 }
 
 // ---------------------------------------------------------------- http -----
@@ -836,6 +980,12 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     return sendJson(res, 200, makeChallenge());
   }
 
+  if (pathname === '/api/events' && req.method === 'GET') {
+    const identity = auth() || redeemSseTicket(query.get('ticket'));
+    if (!identity) return sendJson(res, 401, { error: ERR.sessionExpired });
+    return handleEvents(req, res, query, identity);
+  }
+
   const body = req.method === 'POST' ? await readBody(req).catch(() => null) : {};
   if (body === null) return sendJson(res, 400, { error: ERR.invalid });
 
@@ -937,6 +1087,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     }
     if (body.queue === true && !identity.currentConversationId) tryMatch(identity);
     persist();
+    notifyIdentity(identity.id); // sync any other tabs instantly
     return sendJson(res, 200, { token, state: stateFor(identity) });
   }
 
@@ -964,6 +1115,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
           if (conv.status === 'ended') { conv.status = 'active'; conv.endedBy = null; }
           conv.readAt[identity.id] = now();
           persist();
+          notifyConversation(conv);
           return sendJson(res, 200, { token, state: stateFor(identity) });
         }
       }
@@ -975,6 +1127,13 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
   const identity = auth();
   if (!identity) return sendJson(res, 401, { error: ERR.sessionExpired });
   identity.lastSeen = now();
+
+  if (pathname === '/api/events/ticket' && req.method === 'POST') {
+    if (rateLimited('sse-ticket:' + identity.id, 60, 10 * 60 * 1000)) {
+      return sendJson(res, 429, { error: ERR.tooMany });
+    }
+    return sendJson(res, 200, { ticket: issueSseTicket(identity) });
+  }
 
   if (pathname === '/api/state' && req.method === 'GET') {
     // A waiting user may have become matchable (e.g. partner just joined).
@@ -1001,6 +1160,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
   if (pathname === '/api/queue/leave' && req.method === 'POST') {
     leaveQueue(identity);
     persist();
+    notifyIdentity(identity.id);
     return sendJson(res, 200, stateFor(identity));
   }
 
@@ -1023,6 +1183,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       if (conv.status === 'ended') { conv.status = 'active'; conv.endedBy = null; }
       conv.readAt[identity.id] = now();
       persist();
+      notifyConversation(conv);
       return replyState();
     }
 
@@ -1044,18 +1205,38 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       const contentError = messageContentError(text);
       if (contentError) return sendJson(res, 400, { error: contentError });
       if (conv.status === 'ended' && conv.saved) { conv.status = 'active'; conv.endedBy = null; }
-      conv.messages.push({ id: uid(), senderId: identity.id, text, ts: now() });
+      const clientId = typeof body.clientId === 'string' &&
+        /^[A-Za-z0-9-]{1,64}$/.test(body.clientId) ? body.clientId : null;
+      conv.messages.push({
+        id: uid(), senderId: identity.id, text, ts: now(),
+        ...(clientId ? { clientId } : {}),
+      });
       if (conv.messages.length > MAX_MESSAGES_PER_CHAT) {
         conv.messages = conv.messages.slice(-MAX_MESSAGES_PER_CHAT);
       }
       conv.lastActivity = now();
       conv.readAt[identity.id] = now();
+      delete conv.typingAt[identity.id];
       persist();
+      notifyConversation(conv); // partner sees it instantly, no poll wait
       return replyState();
     }
 
     if (action === 'typing') {
       conv.typingAt[identity.id] = now();
+      notifyIdentity(partner.id); // typing indicator via SSE, instantly
+      // Clear the indicator when typing stops, without needing a poll.
+      const timerKey = conv.id + ':' + identity.id;
+      if (typingTimers.has(timerKey)) clearTimeout(typingTimers.get(timerKey));
+      const timer = setTimeout(() => {
+        typingTimers.delete(timerKey);
+        if (state.conversations[conv.id] === conv &&
+            now() - (conv.typingAt[identity.id] || 0) >= 4000) {
+          notifyIdentity(partner.id);
+        }
+      }, 4500);
+      if (timer.unref) timer.unref();
+      typingTimers.set(timerKey, timer);
       return sendJson(res, 200, { ok: true });
     }
 
@@ -1070,12 +1251,14 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
         }
       }
       persist();
+      notifyConversation(conv);
       return replyState();
     }
 
     if (action === 'save/ack') {
       if (conv.codes[identity.id]) delete conv.codes[identity.id].plain;
       persist();
+      notifyIdentity(identity.id);
       return replyState();
     }
 
@@ -1084,6 +1267,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       const code = newResumeCode();
       conv.codes[identity.id] = { hash: sha256(normalizeCode(code)), plain: code };
       persist();
+      notifyIdentity(identity.id);
       return replyState();
     }
 
@@ -1114,20 +1298,23 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       if (state.reports.length > 1000) state.reports = state.reports.slice(-1000);
       if (body.block === true && !identity.blocked.includes(partner.id)) {
         identity.blocked.push(partner.id);
-        endConversation(conv, identity.id);
+        endConversation(conv, identity.id); // notifies both sides
       }
       persist();
+      notifyIdentity(identity.id);
       return replyState();
     }
 
     if (action === 'delete') {
       if (!conv.saved) return sendJson(res, 400, { error: ERR.onlySavedDelete });
-      for (const pid of conv.participants) {
+      const participants = [...conv.participants];
+      for (const pid of participants) {
         const p = state.identities[pid];
         if (p && p.currentConversationId === conv.id) p.currentConversationId = null;
       }
       delete state.conversations[conv.id];
       persist();
+      notifyIdentities(participants);
       return replyState();
     }
   }

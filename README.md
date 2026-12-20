@@ -22,11 +22,21 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 ## How it works
 
 - One Node.js file (`server.js`), no framework, no build step. The web page is in `public/`.
-- Browsers poll adaptively for new messages, typing and presence (about every
-  1.5 seconds while chatting, 2 seconds while waiting, slower when idle,
-  paused in hidden tabs), send only messages newer than the last one seen
-  (incremental polls), and append new messages to the DOM instead of
-  re-rendering the whole list. First paint needs one `/api/bootstrap`
+- Replies are instant: the server pushes match/message/typing/save/leave
+  events over Server-Sent Events (`GET /api/events`) the moment they happen,
+  with a 25-second heartbeat so proxies keep the stream open and multiple
+  tabs per person supported. EventSource cannot send an Authorization
+  header, so the browser first fetches a short-lived (60s), single-use
+  ticket (`POST /api/events/ticket`, Bearer-authenticated) — the long-lived
+  identity token never appears in a URL. If SSE fails or disconnects, the
+  client automatically falls back to adaptive polling (about every 1.5
+  seconds while chatting, 2 seconds while waiting, slower when idle) and
+  reconnects SSE with backoff; while SSE is live, polling relaxes to a
+  30-second safety net. Pushed/poll payloads send only messages newer than
+  the last one seen (incremental), new messages are appended to the DOM
+  instead of re-rendering the whole list, and your own message appears
+  instantly as a pending (🕐) bubble that is reconciled with the confirmed
+  message (echoed `clientId`) instead of duplicating. First paint needs one `/api/bootstrap`
   round trip; joining and queueing are a single request. Static files are
   gzip-compressed and served under versioned URLs (`/app.js?v=<hash>`) with
   one-year immutable caching, so repeat visits load almost instantly.
