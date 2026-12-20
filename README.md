@@ -27,7 +27,7 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   is still active, named by partner gender + flag, Leave ending that chat
   from home — theme 🌙/☀️, message sound 🔊/🔇, English/বাংলা language,
   install app, 🔗 Copy site link / সাইটের লিংক কপি করুন — copies
-  https://humanchat.pages.dev/ (clipboard API + fallback, bilingual
+  https://is.gd/humanchat (clipboard API + fallback, bilingual
   "Link copied / লিংক কপি হয়েছে" toast) so it can be pasted e.g. in a
   Facebook comment — Privacy, Terms); the chat ⋮ holds Home, theme,
   sound, language, copy site link, Save chat, Report, Block and
