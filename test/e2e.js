@@ -38,18 +38,28 @@ async function waitHealth() {
   throw new Error('server did not start');
 }
 
-async function api(pathname, { token, body, cookie, headers: extraHeaders } = {}) {
+// Entry tokens from each join (this visit's human check), keyed by
+// identity token — like the browser keeping it in memory only.
+// Pass noEntry:true to simulate a fresh page load / reload, where
+// the stored identity token alone must unlock nothing.
+const entryTokens = new Map();
+async function api(pathname, { token, body, cookie, headers: extraHeaders, noEntry } = {}) {
+  const entry = token && !noEntry ? entryTokens.get(token) : null;
   const res = await fetch(BASE + pathname, {
     method: body ? 'POST' : 'GET',
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(entry ? { 'x-entry-token': entry } : {}),
       ...(cookie ? { Cookie: cookie } : {}),
       ...(extraHeaders || {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
+  if (data && data.entryToken && (data.token || token)) {
+    entryTokens.set(data.token || token, data.entryToken);
+  }
   return { status: res.status, data, headers: res.headers };
 }
 
@@ -463,8 +473,9 @@ async function main() {
       /window\.__hcBootstrap/.test(appJs) &&
       /await bootstrapPromise/.test(appJs));
     // Faster Start: boot.js in <head> applies theme pre-paint and
-    // starts bootstrap in parallel with CSS/app.js; returning users
-    // skip the join round trip; SSE ticket prefetched in bootstrap/join.
+    // starts bootstrap in parallel with CSS/app.js (fresh challenge
+    // ready instantly); within a visit, re-Start skips the join
+    // round trip; SSE ticket prefetched in join.
     check('boot.js early bootstrap + instant Start + prefetched SSE ticket',
       /<script src="\/boot\.js\?v=[a-f0-9]+"><\/script>/.test(homeHtml) &&
       homeHtml.indexOf('/boot.js') < homeHtml.indexOf('/style.css') &&
@@ -547,7 +558,7 @@ async function main() {
       /id="savedFriendsCountBadge"/.test(homeHtml) &&
       /id="savedFriendsEmpty"[^>]*data-i18n="savedFriendsEmpty"/.test(homeHtml) &&
       /id="saveSeeHomeBtn"[^>]*hidden>🏠 See on home<\/button>/.test(homeHtml) &&
-      /friendsCard\.hidden = !token \|\| !showHome/.test(appJs) &&
+      /friendsCard\.hidden = !humanVerified \|\| !showHome/.test(appJs) &&
       !/friendsCard.*friends\.length === 0/.test(appJs) &&
       /friendsTitle\.textContent = t\(\)\.savedFriends\(savedCount\)/.test(appJs) &&
       /savedEmpty\.hidden = savedFriends\.length > 0/.test(appJs) &&
@@ -906,14 +917,14 @@ async function main() {
     // candidate choice is deterministic): with nobody else online,
     // Next ends+deletes the chat and lands on the online list; with
     // another person online it auto-opens a chat with them instead.
-    // No human check again either way (token already proved it).
+    // No human check again either way (same visit's entry session).
     r = await startDirect(tokenN1, tokenN2);
     const nextOldConvId = r.data.conversation.id;
     await api('/api/conversations/' + nextOldConvId + '/messages',
       { token: tokenN1, body: { text: 'next must delete this' } });
     r = await api('/api/conversations/' + nextOldConvId + '/next',
       { token: tokenN1, body: {} });
-    check('next with nobody else online: home + online list, no human check',
+    check('next with nobody else online: home + online list, no repeat check same visit',
       r.status === 200 && r.data.status === 'idle' && !r.data.conversation &&
       r.data.me.humanVerified === true &&
       r.data.people.some((person) => person.gender === 'male' &&
@@ -999,37 +1010,72 @@ async function main() {
     check('A sees B online with AE flag in people list',
       r.data.people.some((person) => person.gender === 'male' &&
         person.countryCode === 'AE' && person.busy === false));
-    // Human check once only: returning token restores session + people
-    // list via bootstrap with NO new challenge; rejoin needs no answer.
-    r = await api('/api/bootstrap', { token: tokenA });
-    check('returning user bootstrap: state + people, no human challenge',
-      r.status === 200 && r.data.humanVerified === true &&
-      r.data.challenge === null && !!r.data.state &&
-      r.data.state.me.humanVerified === true &&
-      typeof r.data.eventsTicket === 'string' && r.data.eventsTicket.length > 10 &&
-      r.data.state.people.some((person) => person.gender === 'male'));
+    // Human check on EVERY entry: a stored token alone (fresh page
+    // load / reload, no entry session) unlocks nothing — bootstrap
+    // gives a fresh challenge and no state/people/ticket, state and
+    // auto-chat are refused, and rejoin without an answer fails.
+    // Solving the check again re-enters as the same identity, and
+    // within that visit the entry session works with no repeat.
+    r = await api('/api/bootstrap', { token: tokenA, noEntry: true });
+    check('returning token bootstrap (fresh entry): challenge, no state/people',
+      r.status === 200 && r.data.humanVerified === false &&
+      !!r.data.challenge && !!r.data.challenge.question &&
+      r.data.state === null && r.data.eventsTicket === null);
+    r = await api('/api/state', { token: tokenA, noEntry: true });
+    check('stored token alone cannot read state/people before the check',
+      r.status === 401 && r.data.code === 'human_check_required' &&
+      /আবার প্রমাণ করুন/.test(r.data.error) &&
+      /prove you are human again/.test(r.data.error));
+    r = await api('/api/auto-chat', { token: tokenA, body: {}, noEntry: true });
+    check('stored token alone cannot Start Chatting before the check',
+      r.status === 401 && r.data.code === 'human_check_required');
+    r = await api('/api/events/ticket', { token: tokenA, body: {}, noEntry: true });
+    check('stored token alone gets no SSE ticket before the check',
+      r.status === 401 && r.data.code === 'human_check_required');
     r = await api('/api/bootstrap', { token: 'stale-invalid-token' });
-    check('stale token bootstrap: no state, human challenge required again',
+    check('stale token bootstrap: no state, human challenge required',
       r.status === 200 && r.data.humanVerified === false &&
       r.data.state === null && !!r.data.challenge && !!r.data.challenge.question);
-    r = await api('/api/challenge', { token: tokenA, body: {} });
-    check('challenge endpoint skips verified returning user',
-      r.status === 200 && r.data.humanVerified === true && !r.data.question);
-    r = await api('/api/join', { token: tokenA, body: { gender: 'female', adult: true } });
-    check('rejoin with valid token needs no human-check answer',
-      r.status === 200 && r.data.token === null && r.data.state.status === 'idle' &&
+    r = await api('/api/challenge', { token: tokenA, body: {}, noEntry: true });
+    check('challenge endpoint always gives returning user a fresh question',
+      r.status === 200 && !!r.data.question && !!r.data.challengeId);
+    r = await api('/api/join', {
+      token: tokenA, body: { gender: 'female', adult: true }, noEntry: true,
+    });
+    check('rejoin with valid token but no human-check answer rejected',
+      r.status === 400 && /Human check failed/.test(r.data.error));
+    human = await solveChallenge();
+    r = await api('/api/join', {
+      token: tokenA, body: { gender: 'female', adult: true, ...human },
+      noEntry: true,
+    });
+    check('rejoin after fresh human check: same identity + entry session',
+      r.status === 200 && r.data.token === null &&
+      typeof r.data.entryToken === 'string' && r.data.entryToken.length > 10 &&
+      r.data.state.status === 'idle' &&
       typeof r.data.eventsTicket === 'string' &&
-      r.data.state.me.humanVerified === true);
+      r.data.state.me.humanVerified === true &&
+      r.data.state.people.some((person) => person.gender === 'male'));
+    r = await api('/api/bootstrap', { token: tokenA });
+    check('same visit (entry session): bootstrap state, no repeat challenge',
+      r.status === 200 && r.data.humanVerified === true &&
+      r.data.challenge === null && !!r.data.state &&
+      typeof r.data.eventsTicket === 'string');
     r = await api('/api/join', { body: { gender: 'female', adult: true } });
     check('brand-new identity still must prove human',
       r.status === 400 && /Human check failed/.test(r.data.error));
-    check('client hides human check for returning users (bilingual welcome back)',
+    check('client asks human check every load, entry token memory-only (bilingual)',
       /id="humanVerifiedNote"/.test(homeHtml) &&
-      /humanVerifiedNote: '✓ Welcome back/.test(appJs) &&
-      /আবার স্বাগতম/.test(appJs) &&
-      /setHumanVerified/.test(appJs) &&
+      /humanVerifiedNote: '✓ Human check done for this visit\.'/.test(appJs) &&
+      /এইবারের মানুষ-যাচাই হয়ে গেছে/.test(appJs) &&
+      /every time you enter, for safety/.test(appJs) &&
+      /প্রতিবার ঢোকার সময়/.test(appJs) &&
+      /let humanVerified = false;/.test(appJs) &&
+      /let entryToken = null; \/\/ memory only/.test(appJs) &&
+      /headers\['x-entry-token'\] = entryToken/.test(appJs) &&
+      !/localStorage\.setItem\('hc_entry/.test(appJs) &&
       /check\.hidden = humanVerified/.test(appJs) &&
-      /boot\.state\) \{[\s\S]*setHumanVerified\(true\)/.test(appJs));
+      !/Welcome back|আবার স্বাগতম|never again on this device/.test(appJs + homeHtml));
     r = await startDirect(tokenB, tokenA);
     check('tapping a person starts direct chat instantly', r.data.status === 'chatting');
     const convId = r.data.conversation.id;
