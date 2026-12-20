@@ -20,7 +20,7 @@ function check(name, cond) {
 
 function startServer(extraEnv = {}) {
   const proc = spawn('node', [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT: String(PORT), DATA_FILE, DATABASE_URL: '', ADMIN_PASSWORD: '', ...extraEnv },
+    env: { ...process.env, PORT: String(PORT), DATA_FILE, DATABASE_URL: '', ADMIN_PASSWORD: '', OWNER_CHECK_TOKEN: '', ...extraEnv },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   proc.stderr.on('data', (d) => process.stderr.write('[server] ' + d));
@@ -132,6 +132,13 @@ async function main() {
     check('admin stats disabled without ADMIN_PASSWORD', r.status === 404);
     r = await api('/api/admin/backup');
     check('admin backup disabled without ADMIN_PASSWORD', r.status === 404);
+
+    // Owner-check is disabled (404) when OWNER_CHECK_TOKEN is not set,
+    // even if a token is presented.
+    r = await api('/api/owner-check', { headers: { 'x-owner-token': 'anything' } });
+    check('owner-check disabled without OWNER_CHECK_TOKEN', r.status === 404);
+    r = await api('/api/owner-check?token=anything');
+    check('owner-check disabled without OWNER_CHECK_TOKEN (query)', r.status === 404);
 
     // Online/waiting counts are private: no public stats endpoint.
     r = await api('/api/stats');
@@ -726,7 +733,7 @@ async function main() {
     // Owner admin dashboard (enabled via ADMIN_PASSWORD, test-only value).
     server.kill();
     await new Promise((r2) => setTimeout(r2, 600));
-    server = startServer({ ADMIN_PASSWORD: 'test-admin-password' });
+    server = startServer({ ADMIN_PASSWORD: 'test-admin-password', OWNER_CHECK_TOKEN: 'test-owner-token' });
     await waitHealth();
 
     r = await api('/api/admin/stats');
@@ -758,6 +765,34 @@ async function main() {
       typeof r.data.daily[r.data.daily.length - 1].date === 'string');
     check('admin session cookie rotates on use',
       /hc_admin=/.test(r.headers.get('set-cookie') || ''));
+
+    // Owner-check: 404 without/with wrong token, aggregate counts only
+    // with the right token (header or query), no personal data/content.
+    r = await api('/api/owner-check');
+    check('owner-check 404 without token', r.status === 404 && !('online' in r.data));
+    r = await api('/api/owner-check', { headers: { 'x-owner-token': 'wrong-token' } });
+    check('owner-check 404 with wrong header token', r.status === 404 && !('online' in r.data));
+    r = await api('/api/owner-check?token=wrong-token');
+    check('owner-check 404 with wrong query token', r.status === 404 && !('online' in r.data));
+    r = await api('/api/owner-check', { headers: { 'x-owner-token': 'test-owner-token' } });
+    check('owner-check returns aggregate counts via header token',
+      r.status === 200 &&
+      typeof r.data.online === 'number' && typeof r.data.waiting === 'number' &&
+      r.data.totalMessagesEver >= 13 && r.data.totalUsersEver >= 4 &&
+      r.data.totalChatsEver >= 2 &&
+      typeof r.data.lastMessageAt === 'number' && r.data.lastMessageAt <= Date.now());
+    check('owner-check exposes only the six aggregate fields',
+      JSON.stringify(Object.keys(r.data).sort()) === JSON.stringify(
+        ['lastMessageAt', 'online', 'totalChatsEver', 'totalMessagesEver',
+          'totalUsersEver', 'waiting']));
+    const ownerCheckText = JSON.stringify(r.data);
+    check('owner-check leaks no message content or identity data',
+      !/text|gender|country|token|participants|messages|identities/.test(ownerCheckText));
+    r = await api('/api/owner-check?token=test-owner-token');
+    check('owner-check works via query token',
+      r.status === 200 && r.data.totalMessagesEver >= 13 &&
+      typeof r.data.lastMessageAt === 'number');
+
 
     r = await api('/api/admin/conversations', { cookie: adminCookie });
     const adminConvList = r.data.conversations.find((c) => c.id === convId);
