@@ -38,13 +38,14 @@ async function waitHealth() {
   throw new Error('server did not start');
 }
 
-async function api(pathname, { token, body, cookie } = {}) {
+async function api(pathname, { token, body, cookie, headers: extraHeaders } = {}) {
   const res = await fetch(BASE + pathname, {
     method: body ? 'POST' : 'GET',
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
       ...(cookie ? { Cookie: cookie } : {}),
+      ...(extraHeaders || {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -60,10 +61,10 @@ async function solveChallenge() {
   return { challengeId: data.challengeId, answer };
 }
 
-async function joinUser(gender, wantGender) {
+async function joinUser(gender, wantGender, headers) {
   const human = await solveChallenge();
   const { status, data } = await api('/api/join', {
-    body: { gender, wantGender, adult: true, ...human },
+    body: { gender, wantGender, adult: true, ...human }, headers,
   });
   if (status !== 200) throw new Error('join failed: ' + JSON.stringify(data));
   return data.token;
@@ -211,6 +212,9 @@ async function main() {
       /For safety and moderation, chats may be reviewed by the site owner\./.test(privacyHtml) &&
       /নিরাপত্তা ও মডারেশনের জন্য সাইট মালিক চ্যাট পর্যালোচনা করতে পারেন।/.test(privacyHtml) &&
       /phone numbers, photos and email addresses are blocked/.test(privacyHtml) &&
+      /country/.test(privacyHtml) && /flag/.test(privacyHtml) &&
+      /দেশের নাম পতাকাসহ/.test(privacyHtml) &&
+      /IP address are <strong>not shown<\/strong>/.test(privacyHtml) &&
       /Reels/.test(privacyHtml) && /kept until it is deleted/.test(privacyHtml) &&
       !/All chats.*retained/.test(privacyHtml) &&
       !/সব চ্যাটই.*সেভ থাকে/.test(privacyHtml) &&
@@ -328,6 +332,13 @@ async function main() {
       /homeOverride/.test(appJs) &&
       /পুরান বন্ধু/.test(appJs) && /চ্যাটে ফিরুন/.test(appJs) &&
       /params\.set\('home', '1'\)/.test(appJs));
+    check('app.js renders country flag (regional indicators) + name, bilingual',
+      /function flagEmoji/.test(appJs) && /0x1F1E6/.test(appJs) &&
+      /countryLabel/.test(appJs) && /partnerCountryLabel/.test(appJs) &&
+      /fromCountry/.test(appJs) && /থেকে/.test(appJs) &&
+      /partnerCountryCode/.test(appJs) &&
+      /country flag is shown to your chat partner/.test(appJs) &&
+      /দেশের পতাকা চ্যাট সঙ্গীকে দেখানো হয়/.test(appJs));
     check('language toggle is prominent (globe + accent pill)',
       /id="langToggle" class="ghost-btn lang-toggle"[^>]*>🌐 <span id="langToggleLabel">/.test(homeHtml) &&
       /\.lang-toggle \{[^}]*border: 2px solid var\(--accent\);[^}]*font-weight: 700;/.test(css));
@@ -424,6 +435,9 @@ async function main() {
       /id="backupBtn"[^>]*>⬇️ ব্যাকআপ ডাউনলোড \/ Download backup/.test(adminHtml) &&
       /\/api\/admin\/backup/.test(adminJs) && /bannedNow/.test(adminJs) &&
       /এখন ব্যান/.test(adminJs));
+    check('admin dashboard shows participant country flags',
+      /flagEmoji/.test(adminJs) && /participantCountries/.test(adminJs) &&
+      /senderCountryCode/.test(adminJs));
 
     // Human check + 18+ gate reject bad joins.
     let human = await solveChallenge();
@@ -440,8 +454,10 @@ async function main() {
       /Human check failed/.test(r.data.error));
 
     // Two users join and match.
-    const tokenA = await joinUser('female', 'anyone');
-    const tokenB = await joinUser('male', 'anyone');
+    const tokenA = await joinUser('female', 'anyone',
+      { 'cf-ipcountry': 'BD', 'x-forwarded-for': '203.0.113.10' });
+    const tokenB = await joinUser('male', 'anyone',
+      { 'x-vercel-ip-country': 'AE', 'x-forwarded-for': '198.51.100.20' });
     check('both users joined without login', !!tokenA && !!tokenB);
 
     r = await api('/api/queue', { token: tokenA, body: {} });
@@ -452,9 +468,22 @@ async function main() {
     check('user B matched immediately', r.data.status === 'chatting');
     const convId = r.data.conversation.id;
     check('B sees partner gender as chosen (female)', r.data.conversation.partner.gender === 'female');
+    check('header country stored/shown: B sees A from BD Bangladesh, own AE',
+      r.data.conversation.partner.countryCode === 'BD' &&
+      r.data.conversation.partner.countryName === 'Bangladesh' &&
+      r.data.me.countryCode === 'AE' &&
+      r.data.me.countryName === 'United Arab Emirates');
+    check('partner IP is never exposed in state',
+      !JSON.stringify(r.data).includes('203.0.113.10') &&
+      !JSON.stringify(r.data).includes('198.51.100.20') &&
+      !('ip' in r.data.conversation.partner));
     r = await api('/api/state', { token: tokenA });
     check('user A now chatting with a male partner',
       r.data.status === 'chatting' && r.data.conversation.partner.gender === 'male');
+    check('A sees B country AE United Arab Emirates (flag data for client)',
+      r.data.conversation.partner.countryCode === 'AE' &&
+      r.data.conversation.partner.countryName === 'United Arab Emirates' &&
+      r.data.me.countryCode === 'BD');
 
     // Messaging both ways.
     r = await api('/api/conversations/' + convId + '/messages',
@@ -477,6 +506,8 @@ async function main() {
       r.data.friends[0].messageCount === 2 &&
       r.data.friends[0].saved === false &&
       r.data.friends[0].status === 'active' &&
+      r.data.friends[0].partnerCountryCode === 'AE' &&
+      r.data.friends[0].partnerCountryName === 'United Arab Emirates' &&
       typeof r.data.friends[0].lastActivity === 'number');
 
     // Performance: incremental poll sends only messages after the cursor.
@@ -573,6 +604,8 @@ async function main() {
       r.data.friends[0].id === convId &&
       r.data.friends[0].saved === true &&
       r.data.friends[0].status === 'ended' &&
+      r.data.friends[0].partnerCountryCode === 'AE' &&
+      r.data.savedChats[0].partnerCountryCode === 'AE' &&
       r.data.friends[0].messageCount === 8);
 
     // Resume on a "new device" (no token) with code + human check.
@@ -580,8 +613,15 @@ async function main() {
     r = await api('/api/resume', { body: { code: 'HC-XXXX-XXXX-XXXX', adult: true, ...human } });
     check('wrong resume code rejected', r.status === 404);
     human = await solveChallenge();
-    r = await api('/api/resume', { body: { code: codeA, adult: true, ...human } });
+    r = await api('/api/resume', {
+      body: { code: codeA, adult: true, ...human },
+      headers: { 'x-country-code': 'IN', 'x-forwarded-for': '192.0.2.30' },
+    });
     check('resume with correct code works', r.status === 200 && !!r.data.token);
+    check('resume updates country when it changed (BD -> IN India)',
+      r.data.state.me.countryCode === 'IN' &&
+      r.data.state.me.countryName === 'India' &&
+      !JSON.stringify(r.data).includes('192.0.2.30'));
     const tokenA2 = r.data.token;
     check('resumed chat keeps full history',
       r.data.state.conversation.messages.length === 8 &&
@@ -720,6 +760,12 @@ async function main() {
       /hc_admin=/.test(r.headers.get('set-cookie') || ''));
 
     r = await api('/api/admin/conversations', { cookie: adminCookie });
+    const adminConvList = r.data.conversations.find((c) => c.id === convId);
+    check('admin conversation list shows participant countries, no IPs',
+      !!adminConvList &&
+      adminConvList.participantCountries.some((c) => c.countryCode === 'IN') &&
+      adminConvList.participantCountries.some((c) => c.countryCode === 'AE') &&
+      !JSON.stringify(r.data).includes('203.0.113.10'));
     const listed = (r.data.conversations || []).find((c) => c.id === convId);
     check('admin conversation list has details',
       !!listed && listed.messageCount === 9 && listed.saved === true &&
