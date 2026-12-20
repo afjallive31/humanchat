@@ -55,6 +55,10 @@ const I18N = {
     copy: 'Copy', copied: 'Copied!', savedIt: 'I saved it',
     send: 'Send', typeMessage: 'Type a message…',
     sentLabel: 'Sent', seenLabel: 'Seen',
+    reply: 'Reply', cancelReply: 'Cancel reply',
+    replyingToYou: 'Replying to yourself', replyingToPartner: 'Replying to your partner',
+    replyingToLobby: 'Replying in the lobby',
+    quotedYou: 'You', quotedPartner: 'Your partner',
     installApp: '📲 Install app',
     reportTitle: 'Report this person',
     reportHint: 'Your report and the last few messages will be stored for safety review.',
@@ -143,6 +147,10 @@ const I18N = {
     copy: 'কপি', copied: 'কপি হয়েছে!', savedIt: 'সেভ করেছি',
     send: 'পাঠান', typeMessage: 'ম্যাসেজ লিখুন…',
     sentLabel: 'পাঠানো হয়েছে', seenLabel: 'দেখেছেন',
+    reply: 'রিপ্লাই', cancelReply: 'রিপ্লাই বাতিল',
+    replyingToYou: 'নিজের ম্যাসেজের রিপ্লাই', replyingToPartner: 'সঙ্গীর ম্যাসেজের রিপ্লাই',
+    replyingToLobby: 'লবিতে রিপ্লাই',
+    quotedYou: 'আপনি', quotedPartner: 'আপনার সঙ্গী',
     installApp: '📲 অ্যাপ ইনস্টল করুন',
     reportTitle: 'এই ব্যক্তিকে রিপোর্ট করুন',
     reportHint: 'আপনার রিপোর্ট ও শেষ কয়েকটি ম্যাসেজ নিরাপত্তা পর্যালোচনার জন্য রাখা হবে।',
@@ -208,6 +216,9 @@ let sseFailures = 0;
 let sseReconnectTimer = null;
 let sseGeneration = 0;
 const pendingMessages = new Map(); // clientId -> optimistic message
+let replyingTo = null; // {id, text, mine, convId} quote-reply target (private)
+let lobbyReplyingTo = null; // {id, text, mine} quote-reply target (lobby)
+let renderedLang = null; // rebuild bubbles when language flips (quote labels)
 
 const $ = (id) => document.getElementById(id);
 const t = () => I18N[lang];
@@ -340,7 +351,7 @@ function renderSignature(state) {
     lang, state.status, homeOverride, state.queueExpiredAt || null,
     dismissedQueueExpiredAt, state.bannedUntil || null,
     state.me ? state.me.countryCode : null,
-    (state.lobby || []).map((m) => [m.id, m.mine, m.gender, m.countryCode]),
+    (state.lobby || []).map((m) => [m.id, m.mine, m.gender, m.countryCode, m.replyTo && m.replyTo.id]),
     (state.savedChats || []).map((c) => [c.id, c.unread, c.lastActivity, c.lastMessage,
       c.partnerCountryCode]),
     (state.friends || []).map((f) => [f.id, f.saved, f.status, f.messageCount,
@@ -657,6 +668,123 @@ function markChatRead(conv) {
   });
 }
 
+
+// ------------------------------------------------------- quote-reply ---
+// Tap, long-press, swipe right, or the ↩ button on a specific message
+// to reply to it (Messenger style). The composer shows the quoted
+// message with a cancel ✕; the sent bubble shows the quote above the
+// reply text, and tapping the quote scrolls to + highlights the
+// original. Works in private chat and in the lobby.
+function quoteSnippet(text) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  return clean.length > 120 ? clean.slice(0, 120) + '…' : clean;
+}
+function makeQuoteBlock(replyTo, container) {
+  const quote = document.createElement('button');
+  quote.type = 'button';
+  quote.className = 'quote-block';
+  quote.dataset.quoteId = replyTo.id;
+  const who = document.createElement('span');
+  who.className = 'quote-who';
+  who.textContent = '↩ ' + (replyTo.mine ? t().quotedYou : t().quotedPartner);
+  const snippet = document.createElement('span');
+  snippet.className = 'quote-text';
+  snippet.textContent = quoteSnippet(replyTo.text);
+  quote.append(who, snippet);
+  quote.onclick = (e) => {
+    e.stopPropagation();
+    const original = container.querySelector(
+      '[data-msg-id="' + CSS.escape(replyTo.id) + '"]');
+    if (!original) return; // older than loaded history: quote still shows
+    original.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    original.classList.remove('msg-highlight');
+    void original.offsetWidth; // restart the highlight animation
+    original.classList.add('msg-highlight');
+    setTimeout(() => original.classList.remove('msg-highlight'), 1800);
+  };
+  return quote;
+}
+function makeReplyButton(onReply) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'reply-btn';
+  btn.textContent = '↩';
+  btn.title = t().reply;
+  btn.setAttribute('aria-label', t().reply);
+  btn.onclick = (e) => { e.stopPropagation(); onReply(); };
+  return btn;
+}
+// Tap / long-press / swipe-right on a bubble sets it as the reply
+// target. Links (reel cards), the quote block and the ↩ button keep
+// their own behaviour.
+function attachReplyGestures(el, onReply) {
+  let pressTimer = null;
+  let startX = null;
+  let swiped = false;
+  const cancelPress = () => { if (pressTimer) clearTimeout(pressTimer); pressTimer = null; };
+  el.addEventListener('pointerdown', (e) => {
+    startX = e.clientX; swiped = false;
+    cancelPress();
+    pressTimer = setTimeout(() => { pressTimer = null; onReply(); }, 450);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (startX !== null && e.clientX - startX > 55 && !swiped) {
+      swiped = true; cancelPress(); onReply();
+    }
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) =>
+    el.addEventListener(ev, cancelPress));
+  el.addEventListener('click', (e) => {
+    if (swiped) return;
+    if (e.target.closest('a, button')) return;
+    // Don't hijack a text selection the user just made.
+    const sel = window.getSelection && window.getSelection();
+    if (sel && String(sel).trim()) return;
+    onReply();
+  });
+}
+function renderReplyPreview() {
+  const preview = $('replyPreview');
+  if (!preview) return; // stale shell without the preview markup
+  if (!replyingTo) { preview.hidden = true; return; }
+  $('replyLabel').textContent = '↩ ' +
+    (replyingTo.mine ? t().replyingToYou : t().replyingToPartner);
+  $('replyText').textContent = quoteSnippet(replyingTo.text);
+  $('replyCancel').title = t().cancelReply;
+  $('replyCancel').setAttribute('aria-label', t().cancelReply);
+  preview.hidden = false;
+}
+function setReplyingTo(m, convIdForReply) {
+  if (!m || m.pending) return;
+  replyingTo = { id: m.id, text: m.text, mine: !!m.mine, convId: convIdForReply };
+  renderReplyPreview();
+  $('messageInput').focus({ preventScroll: true });
+}
+function clearReplyingTo() {
+  replyingTo = null;
+  renderReplyPreview();
+}
+function renderLobbyReplyPreview() {
+  const preview = $('lobbyReplyPreview');
+  if (!preview) return; // stale shell without the preview markup
+  if (!lobbyReplyingTo) { preview.hidden = true; return; }
+  $('lobbyReplyLabel').textContent = '↩ ' + t().replyingToLobby;
+  $('lobbyReplyText').textContent = quoteSnippet(lobbyReplyingTo.text);
+  $('lobbyReplyCancel').title = t().cancelReply;
+  $('lobbyReplyCancel').setAttribute('aria-label', t().cancelReply);
+  preview.hidden = false;
+}
+function setLobbyReplyingTo(m) {
+  if (!m) return;
+  lobbyReplyingTo = { id: m.id, text: m.text, mine: !!m.mine };
+  renderLobbyReplyPreview();
+  $('lobbyInput').focus({ preventScroll: true });
+}
+function clearLobbyReplyingTo() {
+  lobbyReplyingTo = null;
+  renderLobbyReplyPreview();
+}
+
 function renderLobby(state) {
   const show = !!token && state.status !== 'chatting' && Array.isArray(state.lobby);
   $('lobbyCard').hidden = !show;
@@ -674,7 +802,11 @@ function renderLobby(state) {
       (country ? ' · ' + country : '');
     const bubble = document.createElement('div');
     bubble.className = 'lobby-bubble';
+    bubble.dataset.msgId = m.id;
+    if (m.replyTo) bubble.appendChild(makeQuoteBlock(m.replyTo, box));
     appendMessageText(bubble, m.text);
+    bubble.appendChild(makeReplyButton(() => setLobbyReplyingTo(m)));
+    attachReplyGestures(bubble, () => setLobbyReplyingTo(m));
     row.append(meta, bubble);
     box.appendChild(row);
   });
@@ -683,6 +815,8 @@ function renderLobby(state) {
 }
 
 function renderChat(conv) {
+  if (replyingTo && replyingTo.convId !== conv.id) clearReplyingTo();
+  else renderReplyPreview(); // keep label language current
   const partnerCountry = partnerCountryLabel(conv.partner);
   $('partnerTitle').textContent = genderIcon(conv.partner.gender) + ' ' +
     t().partnerIs(genderLabel(conv.partner.gender)) +
@@ -710,7 +844,8 @@ function renderChat(conv) {
   const count = conv.messages.length;
   // Append-only rendering: a typing toggle or one new message must not
   // rebuild the whole message list (that was visible jank on phones).
-  const canAppend = renderedConvId === conv.id && count >= renderedCount &&
+  const canAppend = renderedConvId === conv.id && renderedLang === lang &&
+    count >= renderedCount &&
     (renderedCount === 0 ||
       (conv.messages[renderedCount - 1] &&
         conv.messages[renderedCount - 1].id === renderedLastId));
@@ -736,7 +871,12 @@ function renderChat(conv) {
     const div = document.createElement('div');
     div.className = 'msg ' + (m.mine ? 'mine' : 'theirs') + (m.pending ? ' pending' : '');
     div.dataset.msgId = m.id;
+    if (m.replyTo) div.appendChild(makeQuoteBlock(m.replyTo, box));
     appendMessageText(div, m.text);
+    if (!m.pending) {
+      div.appendChild(makeReplyButton(() => setReplyingTo(m, conv.id)));
+      attachReplyGestures(div, () => setReplyingTo(m, conv.id));
+    }
     const time = document.createElement('span');
     time.className = 'time';
     time.textContent = m.pending ? '🕐'
@@ -791,6 +931,7 @@ function renderChat(conv) {
   }
   markChatRead(conv);
   renderedConvId = conv.id;
+  renderedLang = lang;
   renderedCount = count;
   renderedLastId = count ? conv.messages[count - 1].id : null;
   if (conv.status === 'ended' && endedShownFor !== conv.id) {
@@ -1009,6 +1150,11 @@ $('resumeBtn').onclick = async () => {
   }
 };
 
+// Guarded: a stale cached shell may not have the reply preview yet.
+const replyCancelEl = $('replyCancel');
+if (replyCancelEl) replyCancelEl.onclick = () => clearReplyingTo();
+const lobbyReplyCancelEl = $('lobbyReplyCancel');
+if (lobbyReplyCancelEl) lobbyReplyCancelEl.onclick = () => clearLobbyReplyingTo();
 $('lobbyForm').onsubmit = async (e) => {
   e.preventDefault();
   const input = $('lobbyInput');
@@ -1016,8 +1162,12 @@ $('lobbyForm').onsubmit = async (e) => {
   if (!text) return;
   showError('lobbyError', '');
   $('lobbySendBtn').disabled = true;
+  const lobbyReply = lobbyReplyingTo;
   try {
-    render(await api('/api/lobby/messages', { body: { text } }));
+    render(await api('/api/lobby/messages', {
+      body: { text, ...(lobbyReply ? { replyToId: lobbyReply.id } : {}) },
+    }));
+    clearLobbyReplyingTo();
     input.value = '';
     const box = $('lobbyMessages');
     box.scrollTop = box.scrollHeight;
@@ -1177,9 +1327,13 @@ $('sendForm').onsubmit = async (e) => {
   // Optimistic send: the bubble appears instantly (🕐), then the
   // confirmed message replaces it when the server responds / pushes.
   const clientId = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  const replyTarget = replyingTo && replyingTo.convId === id ? replyingTo : null;
   const pending = {
     id: 'tmp-' + clientId, clientId, convId: id,
     mine: true, text, ts: Date.now(), pending: true,
+    ...(replyTarget ? {
+      replyTo: { id: replyTarget.id, text: replyTarget.text, mine: replyTarget.mine },
+    } : {}),
   };
   pendingMessages.set(clientId, pending);
   if (currentState && currentState.conversation) {
@@ -1187,8 +1341,12 @@ $('sendForm').onsubmit = async (e) => {
     render(currentState);
   }
   input.value = '';
+  clearReplyingTo();
   input.focus();
-  const ok = await convAction('messages', { text, clientId });
+  const ok = await convAction('messages', {
+    text, clientId,
+    ...(replyTarget ? { replyToId: replyTarget.id } : {}),
+  });
   if (!ok) {
     pendingMessages.delete(clientId);
     if (currentState && currentState.conversation) {
@@ -1198,6 +1356,7 @@ $('sendForm').onsubmit = async (e) => {
       render(currentState);
     }
     if (!input.value) input.value = text; // let them retry without retyping
+    if (replyTarget) { replyingTo = replyTarget; renderReplyPreview(); }
   }
 };
 

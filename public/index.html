@@ -198,6 +198,14 @@
     <div id="lobbyMessages" class="lobby-messages" aria-live="polite"></div>
     <p id="lobbyEmpty" class="hint" data-i18n="lobbyEmpty">No lobby messages yet — say hello! 👋</p>
     <p id="lobbyError" class="error" hidden></p>
+    <div id="lobbyReplyPreview" class="reply-preview" hidden>
+      <span class="reply-preview-icon" aria-hidden="true">↩</span>
+      <span class="reply-preview-body">
+        <span id="lobbyReplyLabel" class="reply-preview-label"></span>
+        <span id="lobbyReplyText" class="reply-preview-text"></span>
+      </span>
+      <button id="lobbyReplyCancel" class="reply-cancel" type="button" aria-label="Cancel reply / রিপ্লাই বাতিল">✕</button>
+    </div>
     <form id="lobbyForm" class="send-row lobby-send">
       <input id="lobbyInput" autocomplete="off" maxlength="1000" enterkeyhint="send" placeholder="Message the lobby… / লবিতে ম্যাসেজ লিখুন…" aria-label="Message the lobby / লবিতে ম্যাসেজ লিখুন">
       <button id="lobbySendBtn" class="primary-btn send-btn" type="submit" aria-label="Send" title="Send">➤</button>
@@ -253,6 +261,14 @@
     <div id="typingRow" class="typing" hidden></div>
 
     <p id="chatError" class="error chat-error" hidden></p>
+    <div id="replyPreview" class="reply-preview" hidden>
+      <span class="reply-preview-icon" aria-hidden="true">↩</span>
+      <span class="reply-preview-body">
+        <span id="replyLabel" class="reply-preview-label"></span>
+        <span id="replyText" class="reply-preview-text"></span>
+      </span>
+      <button id="replyCancel" class="reply-cancel" type="button" aria-label="Cancel reply / রিপ্লাই বাতিল">✕</button>
+    </div>
     <form id="sendForm" class="send-row">
       <input id="messageInput" autocomplete="off" maxlength="1000" enterkeyhint="send" placeholder="Type a message… / ম্যাসেজ লিখুন…" aria-label="Type a message / ম্যাসেজ লিখুন">
       <button id="sendBtn" class="primary-btn send-btn" type="submit" aria-label="Send" title="Send">➤</button>

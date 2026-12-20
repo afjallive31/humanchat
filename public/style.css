@@ -544,3 +544,63 @@ main { max-width: 920px; padding: 20px 16px 8px; }
 .lobby-msg.mine .lobby-bubble { background: linear-gradient(135deg, #16a34a, #0284c7); color: #fff; border-color: transparent; border-radius: 16px; border-bottom-right-radius: 4px; }
 .lobby-send { position: static; margin-top: 8px; }
 .lobby-send #lobbyInput { flex: 1; min-width: 0; border-radius: 999px; }
+
+/* Quote-reply: tap / long-press / swipe a message (or its ↩ button) to
+   reply to that specific message, Messenger style. The quoted message
+   shows in a small block above the reply text; tapping the quote
+   scrolls to and highlights the original. */
+.msg, .lobby-bubble { position: relative; cursor: pointer; }
+.quote-block {
+  display: block; width: 100%; text-align: left; cursor: pointer;
+  margin: 0 0 6px; padding: 6px 10px; border: none;
+  border-left: 3px solid var(--accent); border-radius: 8px;
+  background: rgba(0,0,0,.28); color: inherit; font: inherit;
+}
+.msg.theirs .quote-block, .lobby-msg:not(.mine) .quote-block {
+  background: rgba(148,163,184,.18);
+}
+.quote-who { display: block; font-size: 11px; font-weight: 700; opacity: .85; }
+.quote-text {
+  display: block; font-size: 13px; opacity: .9; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; max-width: 260px;
+}
+.reply-btn {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
+  border: 1px solid var(--border); background: var(--card); color: var(--text);
+  font-size: 15px; line-height: 1; display: flex; align-items: center;
+  justify-content: center; opacity: 0; transition: opacity .15s;
+}
+.msg.mine .reply-btn, .lobby-msg.mine .reply-btn { left: -38px; }
+.msg.theirs .reply-btn, .lobby-msg:not(.mine) .reply-btn { right: -38px; }
+.msg:hover .reply-btn, .msg:focus-within .reply-btn,
+.lobby-bubble:hover .reply-btn, .lobby-bubble:focus-within .reply-btn,
+.reply-btn:focus-visible { opacity: 1; }
+@media (hover: none) { .reply-btn { opacity: .55; } }
+.reply-preview {
+  display: flex; align-items: center; gap: 8px; flex: none;
+  margin: 8px 12px 0; padding: 8px 12px;
+  border-left: 3px solid var(--accent); border-radius: 10px;
+  background: rgba(148,163,184,.16); font-size: 13px;
+}
+.reply-preview[hidden] { display: none; }
+.lobby-card .reply-preview { margin: 8px 0 0; }
+.reply-preview-body { flex: 1; min-width: 0; }
+.reply-preview-label { display: block; font-size: 11px; font-weight: 700; color: var(--accent); }
+.reply-preview-text {
+  display: block; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; opacity: .9;
+}
+.reply-cancel {
+  flex: none; width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+  border: 1px solid var(--border); background: transparent; color: var(--text);
+}
+@keyframes msgHighlight {
+  0%, 100% { box-shadow: none; }
+  25%, 70% { box-shadow: 0 0 0 3px var(--accent); }
+}
+.msg-highlight { animation: msgHighlight 1.6s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .msg-highlight { animation: none; box-shadow: 0 0 0 3px var(--accent); }
+  .reply-btn { transition: none; }
+}
