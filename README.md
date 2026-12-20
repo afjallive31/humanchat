@@ -88,8 +88,10 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   The server validates `replyToId` against the same conversation/lobby
   (invalid ids are ignored) and stores a snippet snapshot, so the quote
   survives history caps; sender identity ids are never exposed
-- Reactions / রিএকশন: tap or long-press a partner's message (or its
-  ☺ button) and pick ❤️ 😂 😮 😢 👍 — the badge shows on the bubble
+- Reactions / রিএকশন: double-tap a partner's message for an instant
+  ❤️ with a pop animation (double-tap again removes it), or tap /
+  long-press (or its ☺ button) for a floating glass pill picker
+  ❤️ 😂 😮 😢 👍 above the bubble — the badge pill overlaps the bubble
   corner and both sides see it instantly via SSE. Picking another
   emoji changes your reaction; picking the same one again (or ✕)
   removes it. Works in private chat and the lobby (others' messages).
