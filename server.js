@@ -34,6 +34,8 @@ const GENDERS = ['female', 'male', 'nonbinary', 'other'];
 const WANTS = ['anyone', 'female', 'male', 'nonbinary', 'other'];
 const MAX_MESSAGE_LEN = 1000;
 const MAX_MESSAGES_PER_CHAT = 2000;
+const LOBBY_MAX_MESSAGES = 200; // stored lobby history cap
+const LOBBY_SHOW_MESSAGES = 50; // recent lobby messages sent to clients
 const CHALLENGE_TTL_MS = 10 * 60 * 1000; // signed challenges stay valid 10 minutes
 // How long a person may wait in the queue before the search expires and
 // they are told (with a one-tap "search again"). Env override is mainly
@@ -70,6 +72,7 @@ const ERR = {
   onlySavedDelete: 'শুধু সেভ করা চ্যাট এখানে মুছা যায়। / Only saved chats can be deleted here.',
   serverError: 'কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন। / Something went wrong. Please try again.',
   tooLong: (max) => 'ম্যাসেজটা বেশি লম্বা (সর্বোচ্চ ' + max + ' অক্ষর)। / Message is too long (max ' + max + ' characters).',
+  lobbyChatting: 'প্রাইভেট চ্যাট চলার সময় লবিতে ম্যাসেজ পাঠানো যাবে না। / You cannot message the lobby during a private chat.',
   banned: (identity) => {
     const hours = Math.max(1, Math.ceil(((identity && identity.bannedUntil) - Date.now()) / 3600000));
     return 'অনেক রিপোর্ট পাওয়ায় আপনি সাময়িকভাবে ব্যান হয়েছেন। প্রায় ' + hours +
@@ -85,6 +88,7 @@ let state = {
   queue: [],         // [{identityId, ts}]
   conversations: {}, // id -> {id, participants:[a,b], messages:[], saved, saveRequests:{}, codes:{id:{hash,plain}}, status, endedBy, createdAt, lastActivity, readAt:{}, typingAt:{}}
   reports: [],       // [{id, reporterId, reportedId, conversationId, reason, recentMessages, ts}]
+  lobby: [],         // public waiting-room messages [{id, senderId, gender, countryCode, countryName, text, ts}]
   lifetime: null,    // persistent all-time counters, see ensureLifetime()
 };
 
@@ -667,6 +671,7 @@ function adminStats() {
     totalMessages: conversations.reduce((sum, c) => sum + c.messages.length, 0),
     savedChats: conversations.filter((c) => c.saved).length,
     reportsCount: state.reports.length,
+    lobbyMessages: Array.isArray(state.lobby) ? state.lobby.length : 0,
     // Auto-banned after reports from 3+ distinct partners.
     bannedNow: Object.values(state.identities)
       .filter((i) => i.bannedUntil && i.bannedUntil > now()).length,
@@ -1101,6 +1106,33 @@ function friendsFor(identity) {
     .map(({ _savedAt, ...friend }) => friend);
 }
 
+// -------------------------------------------------------------- lobby ----
+// Public waiting-room chat: while waiting for a match (or idle on the
+// home screen after joining), people can still talk to everyone else
+// who is around, so nobody sits in silence when no match is available.
+// Same content rules as private chat. When a private match starts the
+// lobby is hidden and private chat takes over.
+function ensureLobby() {
+  if (!Array.isArray(state.lobby)) state.lobby = [];
+  return state.lobby;
+}
+function publicLobby(identity) {
+  return ensureLobby().slice(-LOBBY_SHOW_MESSAGES).map((m) => {
+    const sender = state.identities[m.senderId];
+    const country = publicCountry(sender || m);
+    return {
+      id: m.id,
+      mine: m.senderId === identity.id,
+      gender: sender ? sender.gender : (m.gender || 'other'),
+      countryCode: country.countryCode,
+      countryName: country.countryName,
+      text: m.text,
+      ts: m.ts,
+      ...(m.clientId ? { clientId: m.clientId } : {}),
+    };
+  });
+}
+
 function stateFor(identity, opts = {}) {
   identity.lastSeen = now(); // in memory only; never persisted on its own
   const conv = identity.currentConversationId
@@ -1122,6 +1154,8 @@ function stateFor(identity, opts = {}) {
       ? identity.queueExpiredAt : null,
     bannedUntil: isBanned(identity) ? identity.bannedUntil : null,
     conversation: conv ? publicConversation(conv, identity, since) : null,
+    // Lobby is for waiting/idle users; a private match takes over.
+    lobby: status === 'chatting' ? [] : publicLobby(identity),
     savedChats: showHomeLists ? savedChatsFor(identity) : [],
     friends: showHomeLists ? friendsFor(identity) : [],
     // Online/waiting counts are owner-only (admin dashboard); never public.
@@ -1679,6 +1713,44 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     identity.queueExpiredAt = null; // deliberate cancel/dismiss, no notice
     persist();
     notifyIdentity(identity.id);
+    return sendJson(res, 200, stateFor(identity));
+  }
+
+  if (pathname === '/api/lobby/messages' && req.method === 'POST') {
+    if (isBanned(identity)) return sendJson(res, 403, { error: ERR.banned(identity) });
+    if (identity.currentConversationId) {
+      const conv = state.conversations[identity.currentConversationId];
+      if (conv && conv.status === 'active') {
+        return sendJson(res, 400, { error: ERR.lobbyChatting });
+      }
+      identity.currentConversationId = null;
+    }
+    if (rateLimited('lobby:' + identity.id, 20, 60 * 1000)) {
+      return sendJson(res, 429, { error: ERR.tooFast });
+    }
+    const text = String(body.text || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
+    if (!text) return sendJson(res, 400, { error: ERR.emptyMessage });
+    if (text.length > MAX_MESSAGE_LEN) {
+      return sendJson(res, 400, { error: ERR.tooLong(MAX_MESSAGE_LEN) });
+    }
+    const contentError = messageContentError(text);
+    if (contentError) return sendJson(res, 400, { error: contentError });
+    const clientId = typeof body.clientId === 'string' &&
+      /^[A-Za-z0-9-]{1,64}$/.test(body.clientId) ? body.clientId : null;
+    const lobby = ensureLobby();
+    lobby.push({
+      id: uid(), senderId: identity.id, gender: identity.gender,
+      ...publicCountry(identity), text, ts: now(),
+      ...(clientId ? { clientId } : {}),
+    });
+    if (lobby.length > LOBBY_MAX_MESSAGES) {
+      state.lobby = lobby.slice(-LOBBY_MAX_MESSAGES);
+    }
+    bumpLifetime('messages');
+    persist();
+    // Instant for everyone not in a private chat (waiting + idle/home).
+    notifyIdentities(Object.values(state.identities)
+      .filter((i) => !i.currentConversationId).map((i) => i.id));
     return sendJson(res, 200, stateFor(identity));
   }
 

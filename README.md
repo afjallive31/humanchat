@@ -21,6 +21,13 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - Installable as an app (PWA): add it to the home screen; the service
   worker caches the static shell only, never chat/API data
 - ✓ sent / ✓✓ seen receipts
+- Lobby / লবি: a public waiting-room chat, so if no match is available yet
+  people can still talk with everyone who is waiting (also shown on the home
+  screen after joining). Latest 50 messages shown, gender + country flag per
+  message, same phone/photo/email/profanity/spam filters and rate limit as
+  private chat, realtime via SSE/polling. A private match hides the lobby;
+  it returns when waiting again. Stored lobby history is capped at 200
+  messages and the admin dashboard shows the lobby message count
 - Country flag: each person sees which country their partner is messaging
   from (flag + country name in the chat header, saved chats and old-friends
   list; also in the admin dashboard). Country comes from CDN/proxy headers
