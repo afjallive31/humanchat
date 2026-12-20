@@ -675,9 +675,23 @@ async function main() {
       /attachReplyGestures/.test(appJs) && /pointerdown/.test(appJs) &&
       /replyToId/.test(appJs) && /msg-highlight/.test(appJs) &&
       /scrollIntoView/.test(appJs) &&
-      /Replying to your partner/.test(appJs) && /সঙ্গীর ম্যাসেজের রিপ্লাই/.test(appJs) &&
+      /Replying to Stranger/.test(appJs) && /অপরিচিতের ম্যাসেজের রিপ্লাই/.test(appJs) &&
       /\.quote-block \{/.test(css) && /\.reply-preview \{/.test(css) &&
       /@keyframes msgHighlight/.test(css));
+    // Quoted sender label is Stranger / অপরিচিত for the other person
+    // and You / তুমি for my own message — never partner/gender. The
+    // shared makeQuoteBlock covers private chat + lobby, and both
+    // composer previews use the same Stranger/You wording.
+    check('quote label is Stranger/You, not partner (private + lobby)',
+      /quotedStranger: 'Stranger'/.test(appJs) &&
+      /quotedStranger: 'অপরিচিত'/.test(appJs) &&
+      /quotedYou: 'You'/.test(appJs) && /quotedYou: 'তুমি'/.test(appJs) &&
+      /replyTo\.mine \? t\(\)\.quotedYou : t\(\)\.quotedStranger/.test(appJs) &&
+      /replyingTo\.mine \? t\(\)\.replyingToYou : t\(\)\.replyingToStranger/.test(appJs) &&
+      /lobbyReplyingTo\.mine \? t\(\)\.replyingToYou : t\(\)\.replyingToStranger/.test(appJs) &&
+      !/quotedPartner/.test(appJs) && !/replyingToPartner/.test(appJs) &&
+      !/Replying to your partner/.test(appJs) &&
+      !/সঙ্গীর ম্যাসেজের রিপ্লাই/.test(appJs));
     // Reactions: tap/long-press partner message -> emoji picker,
     // badge on the bubble, bilingual aria, change/remove own.
     check('reaction picker + badge exist (bilingual)',
