@@ -73,23 +73,6 @@
       <span id="backToChatText"></span>
       <button id="backToChatBtn" class="ghost-btn" type="button">💬 <span data-i18n="backToChat">Back to chat</span></button>
     </div>
-    <!-- Saved friends: FIRST on home (Afjal could not find the saved
-         chat below the hero/join/people cards). Always shown to a
-         joined/returning user, count included even when it is 0, so
-         it is obvious where a mutually saved chat lives. Tap a saved
-         friend to reopen; expiry is shown on every entry. -->
-    <div class="card saved-friends-card" id="friendsCard" hidden aria-labelledby="friendsTitle">
-      <div class="saved-friends-head">
-        <h2 id="friendsTitle">💾 Saved friends (0)</h2>
-        <span id="savedFriendsCountBadge" class="saved-count-badge" aria-hidden="true">0</span>
-      </div>
-      <p class="hint" data-i18n="friendsHint">At the top of your home page: friends you both agreed to save for 2 days. Tap one to reopen the chat.</p>
-      <p id="savedFriendsEmpty" class="saved-friends-empty" data-i18n="savedFriendsEmpty">No saved friends yet. In a chat, open ⋮ → Save chat for 2 days — if you both agree, they will appear here.</p>
-      <div id="friendsList"></div>
-      <h3 id="activeChatsTitle" class="active-chats-title" data-i18n="oldFriends" hidden>Your chats</h3>
-      <div id="activeChatsList"></div>
-    </div>
-
     <div class="home-top">
     <div class="hero">
       <div class="hero-orb"><svg class="hero-logo" viewBox="0 0 64 64" role="img" aria-label="HumanChat worldwide chat logo"><use href="#hc-logo"/></svg></div>
@@ -138,7 +121,8 @@
       <p id="humanVerifiedNote" class="hint" data-i18n="humanVerifiedNote" hidden>✓ Welcome back — you already proved you are human, so no check this time.</p>
 
       <p id="joinError" class="error" hidden></p>
-      <button id="startBtn" class="primary-btn" type="button" data-i18n="start">Start Chatting</button>
+      <p class="hint start-hint" data-i18n="startHint">One tap — you connect with someone online and can message right away.</p>
+      <button id="startBtn" class="primary-btn start-btn-big" type="button" data-i18n="start">Start Chatting</button>
       <p class="hint" data-i18n="safetyHint">You can share Reels links, but phone numbers and photos are not allowed. Never share your address, passwords or money with a stranger. You can block and report anyone at any time.</p>
       <p class="hint" data-i18n="privacyNote">Privacy: your country flag is shown to your chat partner. Chats are not end-to-end encrypted. Chats are deleted when you leave them — unless you both agree to save: then the chat is kept on HumanChat for only 2 days, in your Saved friends list, and either of you can unsave/delete it anytime. Only a reported chat is kept longer, for safety review. You must be 18 or older to use this site. Action may be taken against anyone found guilty.</p>
     </div>
@@ -153,6 +137,22 @@
       <p id="peopleEmpty" class="hint" data-i18n="peopleEmpty" hidden>No one else is online right now. Stay here — as soon as someone comes, your chat starts automatically. Or talk in the lobby below.</p>
     </div>
 
+
+    <!-- Saved friends: compact card BELOW Start + people online
+         (Afjal: keep saved chats small on home so people can enter
+         and message immediately). Still always shown to a joined/
+         returning user with count; tap to reopen, expiry shown. -->
+    <div class="card saved-friends-card saved-friends-compact" id="friendsCard" hidden aria-labelledby="friendsTitle">
+      <div class="saved-friends-head">
+        <h2 id="friendsTitle">💾 Saved friends (0)</h2>
+        <span id="savedFriendsCountBadge" class="saved-count-badge" aria-hidden="true">0</span>
+      </div>
+      <p class="hint" data-i18n="friendsHint">Saved for 2 days. Tap one to reopen.</p>
+      <p id="savedFriendsEmpty" class="saved-friends-empty" data-i18n="savedFriendsEmpty">No saved friends yet. In a chat, open ⋮ → Save chat for 2 days — if you both agree, they will appear here.</p>
+      <div id="friendsList"></div>
+      <h3 id="activeChatsTitle" class="active-chats-title" data-i18n="oldFriends" hidden>Your chats</h3>
+      <div id="activeChatsList"></div>
+    </div>
 
     <section class="home-section" aria-labelledby="featuresTitle">
       <h2 class="section-title" id="featuresTitle" data-i18n="featuresTitle">Why people love HumanChat</h2>

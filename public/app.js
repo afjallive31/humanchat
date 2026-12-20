@@ -23,7 +23,7 @@ const I18N = {
     adult: 'I am 18 years or older and I will treat people with respect.',
     humanLabel: 'Prove you are human',
     humanVerifiedNote: '✓ Welcome back — you already proved you are human, so no check this time.',
-    start: 'Start Chatting', joining: 'Joining…', loadingPeople: 'Finding people online…',
+    start: 'Start Chatting', startHint: 'One tap — you connect with someone online and can message right away.', joining: 'Joining…', loadingPeople: 'Finding people online…',
     peopleTitle: 'Who will you say hello to?',
     peopleHint: 'Start Chatting connects you automatically with someone online. You can also tap anyone here to chat with them directly.',
     peopleEmpty: 'No one else is online right now. Stay here — as soon as someone comes, your chat starts automatically. Or talk in the lobby below.',
@@ -36,7 +36,7 @@ const I18N = {
     backToChatWith: (g) => '💬 You have an ongoing chat with a ' + g + '.',
     oldFriends: 'Your chats',
     savedFriends: (n) => '💾 Saved friends (' + n + ')',
-    friendsHint: 'At the top of your home page: friends you both agreed to save for 2 days. Tap one to reopen the chat.',
+    friendsHint: 'Saved for 2 days. Tap one to reopen.',
     savedFriendsEmpty: 'No saved friends yet. In a chat, open ⋮ → Save chat for 2 days — if you both agree, they will appear here.',
     tapToReopen: 'Tap to reopen',
     seeOnHome: 'See on home',
@@ -68,7 +68,7 @@ const I18N = {
     savePendingMine: '💾 Save requested — waiting for your partner to accept. If they decline or do not answer in 10 minutes, the chat is not saved.',
     saveDeclinedText: 'Your partner declined to save this chat. It will be deleted when you leave.',
     saveExpiredText: 'The save request expired — the chat was not saved.',
-    savedBanner: (when) => '💾 Saved friends — kept until ' + when + ', then auto-deleted. It is at the top of your home page, in Saved friends.',
+    savedBanner: (when) => '💾 Saved friends — kept until ' + when + ', then auto-deleted. Find it on your home page, in Saved friends.',
     savedUntil: (when) => 'Saved until ' + when,
     confirmUnsaveDelete: 'Unsave and delete this chat for both of you?',
     reportTitle: 'Report this person',
@@ -119,7 +119,7 @@ const I18N = {
     adult: 'আমার বয়স ১৮ বছর বা তার বেশি এবং আমি সবার সঙ্গে ভদ্র আচরণ করবো।',
     humanLabel: 'প্রমাণ করুন আপনি মানুষ',
     humanVerifiedNote: '✓ আবার স্বাগতম — আপনি আগেই প্রমাণ করেছেন আপনি মানুষ, তাই এবার আর যাচাই লাগবে না।',
-    start: 'কথা শুরু করো', joining: 'যোগ দিচ্ছি…', loadingPeople: 'অনলাইনে কারা আছে খুঁজছি…',
+    start: 'কথা শুরু করো', startHint: 'এক চাপেই অনলাইনে থাকা কারো সঙ্গে যুক্ত হয়ে সরাসরি ম্যাসেজ করতে পারবে।', joining: 'যোগ দিচ্ছি…', loadingPeople: 'অনলাইনে কারা আছে খুঁজছি…',
     peopleTitle: 'কাকে হ্যালো বলবে?',
     peopleHint: 'Start Chatting চাপলেই অনলাইনে থাকা কারো সঙ্গে অটোমেটিক যুক্ত হয়ে যাবে। চাইলে এখান থেকে যেকোনো একজনকে চাপ দিয়ে সরাসরিও কথা বলতে পারো।',
     peopleEmpty: 'এখন আর কেউ অনলাইনে নেই। এখানেই থাকুন — কেউ এলেই আপনার চ্যাট অটোমেটিক শুরু হয়ে যাবে। অথবা নিচের লবিতে কথা বলুন।',
@@ -132,7 +132,7 @@ const I18N = {
     backToChatWith: (g) => '💬 একজন ' + g + '-এর সঙ্গে আপনার চ্যাট চলছে।',
     oldFriends: 'আপনার চ্যাট',
     savedFriends: (n) => '💾 বন্ধু তালিকা (' + n + ')',
-    friendsHint: 'হোম পেজের একদম উপরে: দুজনে রাজি হয়ে ২ দিনের জন্য সেভ করা বন্ধুরা। আবার চ্যাট খুলতে যেকোনো একজনের উপর চাপ দিন।',
+    friendsHint: '২ দিনের জন্য সেভ করা। আবার খুলতে চাপ দিন।',
     savedFriendsEmpty: 'এখনো কোনো বন্ধু সেভ করা নেই। চ্যাটে ⋮ → ২ দিনের জন্য চ্যাট সেভ করুন চাপুন — দুজনে রাজি হলেই তিনি এখানে আসবেন।',
     tapToReopen: 'আবার খুলতে চাপ দিন',
     seeOnHome: 'হোমে দেখুন',
@@ -165,7 +165,7 @@ const I18N = {
     savePendingMine: '💾 সেভের অনুরোধ পাঠানো হয়েছে — সঙ্গী রাজি হওয়ার অপেক্ষা। তিনি রাজি না হলে বা ১০ মিনিটে উত্তর না দিলে চ্যাট সেভ হবে না।',
     saveDeclinedText: 'আপনার সঙ্গী চ্যাট সেভ করতে রাজি হননি। চ্যাট ছাড়লেই এটি মুছে যাবে।',
     saveExpiredText: 'সেভের অনুরোধের সময় শেষ — চ্যাট সেভ হয়নি।',
-    savedBanner: (when) => '💾 বন্ধু তালিকায় সেভ করা — ' + when + ' পর্যন্ত থাকবে, তারপর অটোমেটিক মুছে যাবে। এটি আপনার হোম পেজের একদম উপরে, বন্ধু তালিকায় আছে।',
+    savedBanner: (when) => '💾 বন্ধু তালিকায় সেভ করা — ' + when + ' পর্যন্ত থাকবে, তারপর অটোমেটিক মুছে যাবে। হোম পেজে বন্ধু তালিকায় পাবেন।',
     savedUntil: (when) => when + ' পর্যন্ত সেভ করা',
     confirmUnsaveDelete: 'আনসেভ করে দুজনের জন্যই এই চ্যাট মুছে দেবেন?',
     reportTitle: 'এই ব্যক্তিকে রিপোর্ট করুন',
@@ -801,6 +801,12 @@ function render(state) {
         ' · ' + t().tapToChat;
       main.append(title, meta);
       const right = document.createElement('span');
+      right.className = 'person-right';
+      const chatIcon = document.createElement('span');
+      chatIcon.className = 'person-chat-icon';
+      chatIcon.textContent = '💬';
+      chatIcon.setAttribute('aria-hidden', 'true');
+      right.appendChild(chatIcon);
       if (person.unread > 0) {
         const badge = document.createElement('span');
         badge.className = 'badge';
@@ -822,12 +828,10 @@ function render(state) {
     });
   }
 
-  // 💾 Saved friends FIRST on home (mutual save, 2 days). Afjal
-  // could not find the saved chat when this card sat below the
-  // hero/join/people cards and hid itself when empty, so now it is
-  // at the very top of home and always shown to a joined/returning
-  // user — count included even when it is 0, with an empty-state
-  // line saying where saved friends will appear. Saved entries come
+  // 💾 Saved friends: compact card below Start + people online
+  // (Afjal: keep saved chats small on home, messaging first).
+  // Still always shown to a joined/returning user — count included
+  // even when it is 0, with a short empty-state line. Saved entries
   // first (tap to reopen, expiry shown); still-going unsaved chats
   // follow under "Your chats". Ended/expired chats are deleted.
   const friends = state.friends || [];
@@ -908,7 +912,7 @@ function render(state) {
       right.appendChild(unsaveBtn);
     }
     item.append(openBtn, right);
-    // Saved friends in the prominent top list; unsaved ongoing chats
+    // Saved friends in the compact list; unsaved ongoing chats
     // under their own heading below it (stale shell: one list only).
     if (friend.saved || !activeList) friendList.appendChild(item);
     else activeList.appendChild(item);
@@ -1148,7 +1152,7 @@ function renderSaveBanner(conv) {
     declineBtn.hidden = !answering;
     declineBtn.textContent = '✕ ' + t().saveDecline;
   }
-  // Saved: one tap takes them home, where Saved friends is now the
+  // Saved: one tap takes them home, where the compact Saved friends
   // first card at the top — no hunting/scrolling to find it.
   if (seeHomeBtn) {
     seeHomeBtn.hidden = save.status !== 'saved';
@@ -1828,7 +1832,7 @@ if (saveDeclineBtnEl) {
 const saveSeeHomeBtnEl = $('saveSeeHomeBtn');
 if (saveSeeHomeBtnEl) {
   saveSeeHomeBtnEl.onclick = async () => {
-    await goHome(); // home mid-chat; Saved friends is first on home
+    await goHome(); // home mid-chat; compact Saved friends is on home
     const card = $('friendsCard');
     if (!card) return;
     card.scrollIntoView({ behavior: 'smooth', block: 'start' });

@@ -831,3 +831,63 @@ main { max-width: 920px; padding: 20px 16px 8px; }
 @media (prefers-reduced-motion: reduce) {
   .saved-friends-highlight { animation: none; box-shadow: 0 0 0 4px var(--accent); }
 }
+
+/* ===== Easy entry first, compact Saved friends (Afjal) =====
+   Messaging comes first: join/Start at the top (join card first on
+   phones, hero shrinks), people online right after, and Saved
+   friends is a small quiet card below them — not a big first card. */
+.start-hint { text-align: center; font-size: 13.5px; margin: 14px 0 0; }
+#startBtn.start-btn-big {
+  margin-top: 8px; padding: 18px 22px; font-size: 19px; font-weight: 800;
+  border-radius: 16px; min-height: 60px;
+}
+#peopleCard { margin-top: 0; }
+.person-item {
+  min-height: 60px; padding: 12px 14px; margin-top: 8px;
+  border: 1px solid var(--border); border-radius: 14px;
+  background: rgba(148,163,184,.07); font-size: 16px; font-weight: 600;
+}
+.person-item:first-child { margin-top: 4px; }
+.person-right { display: flex; align-items: center; gap: 8px; flex: none; }
+.person-chat-icon { font-size: 22px; line-height: 1; }
+#view-home .saved-friends-compact {
+  padding: 12px 14px; margin-bottom: 14px; border-radius: 14px;
+  border: 1px solid var(--border); background: var(--card);
+  box-shadow: none;
+}
+.saved-friends-compact .saved-friends-head h2 { font-size: 15px; }
+.saved-friends-compact .saved-count-badge {
+  min-width: 24px; height: 24px; font-size: 13px; box-shadow: none;
+}
+.saved-friends-compact .hint { font-size: 12px; margin: 4px 0 0; }
+.saved-friends-compact .saved-friends-empty {
+  margin: 8px 0 0; padding: 8px 10px; border-radius: 10px;
+  border-width: 1px; font-size: 12.5px; line-height: 1.4;
+}
+.saved-friends-compact .active-chats-title { margin: 10px 0 0; font-size: 14px; }
+.saved-friends-compact .friend-saved {
+  margin-top: 6px; padding: 8px 10px; border-radius: 10px;
+}
+.saved-friends-compact .friend-saved .friend-open {
+  min-height: 40px; font-size: 14px; font-weight: 600;
+}
+.saved-friends-compact .list-item { padding: 8px 0; font-size: 14px; }
+:root[data-theme="light"] #view-home .saved-friends-compact {
+  background: #fff; border-color: var(--border); box-shadow: none;
+}
+@media (max-width: 759px) {
+  /* Join/Start first on phones; hero becomes a small intro below. */
+  .home-top { gap: 12px; margin-bottom: 14px; }
+  .join-card { order: -1; }
+  .hero { padding: 2px 4px 0; }
+  .hero-orb { width: 56px; height: 56px; border-radius: 18px; margin-bottom: 8px; }
+  .hero-logo { width: 40px; height: 40px; }
+  .hero h1 { font-size: 24px; margin-bottom: 6px; }
+  .hero .sub { font-size: 14.5px; margin-bottom: 10px; }
+  .trust-chips { margin-bottom: 10px; }
+  .hero-chat-preview { display: none; }
+  #view-home .card { padding: 16px; }
+  #view-home .field-label { margin: 12px 0 8px; }
+  #view-home .check-row { margin-top: 12px; padding: 11px 13px; }
+  .human-check { margin-top: 10px; padding: 11px 13px; }
+}
