@@ -99,7 +99,8 @@ npm test      # end-to-end test with two simulated users
 
 Environment variables (see `.env.example`): `PORT`, `DATABASE_URL`, `TRUST_PROXY`,
 `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET`, `ADMIN_PASSWORD`, `CHALLENGE_SECRET` (optional),
-`QUEUE_STALE_MS` (optional waiting-search expiry, default 5 minutes).
+`QUEUE_STALE_MS` (optional waiting-search expiry, default 5 minutes),
+`OWNER_CHECK_TOKEN` (optional, enables `GET /api/owner-check`).
 
 ## Owner admin dashboard
 
@@ -131,6 +132,17 @@ Security notes:
 - Because the owner can review chats, the public home page carries a privacy note
   saying chats are not end-to-end encrypted and the owner may review chats and
   reports for safety/moderation. Keep that note if you change the home page.
+
+### Owner visitor-check endpoint
+
+`GET /api/owner-check` returns aggregate counts only — `online`, `waiting`,
+`totalMessagesEver`, `totalUsersEver`, `totalChatsEver`, and `lastMessageAt`
+(epoch ms of the latest message, or `null`) — with no personal data and no
+message content. It exists so the owner's notifier can tell when visitors
+arrive. Set **`OWNER_CHECK_TOKEN`** to a long random value to enable it and
+send that value as the `x-owner-token` header (preferred) or `?token=` query.
+If the variable is unset or the token is wrong (checked in constant time),
+the endpoint returns 404. Never commit the real token.
 
 ### Backup & restore
 

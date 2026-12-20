@@ -21,6 +21,11 @@ const TURNSTILE_SECRET = process.env.TURNSTILE_SECRET || '';
 // Owner-only admin dashboard. If ADMIN_PASSWORD is unset/empty, every
 // /api/admin/* endpoint is disabled (404) and nobody can sign in.
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+// Owner visitor-check: GET /api/owner-check returns aggregate counts only
+// (online/waiting/lifetime totals/last message time) for the owner's
+// notifier. Disabled (404) unless OWNER_CHECK_TOKEN is set; the caller
+// must present it via the x-owner-token header or ?token= query.
+const OWNER_CHECK_TOKEN = process.env.OWNER_CHECK_TOKEN || '';
 const ADMIN_SESSION_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours, sliding/rotating
 const ADMIN_COOKIE = 'hc_admin';
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -475,6 +480,14 @@ function adminPasswordOk(candidate) {
   if (!ADMIN_PASSWORD || typeof candidate !== 'string' || !candidate) return false;
   const a = crypto.createHash('sha256').update(candidate).digest();
   const b = crypto.createHash('sha256').update(ADMIN_PASSWORD).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+// Same constant-time digest compare for the owner-check token.
+function ownerCheckTokenOk(candidate) {
+  if (!OWNER_CHECK_TOKEN || typeof candidate !== 'string' || !candidate) return false;
+  const a = crypto.createHash('sha256').update(candidate).digest();
+  const b = crypto.createHash('sha256').update(OWNER_CHECK_TOKEN).digest();
   return crypto.timingSafeEqual(a, b);
 }
 
@@ -1391,6 +1404,33 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
   if (pathname === '/api/stats') {
     // Online/waiting counts are private to the owner: see /api/admin/stats.
     return sendJson(res, 404, { error: ERR.notFound });
+  }
+  if (pathname === '/api/owner-check' && req.method === 'GET') {
+    // Aggregate counts only for the owner's visitor notifier: no personal
+    // data, no message content. 404 when OWNER_CHECK_TOKEN is unset or
+    // the presented token (x-owner-token header or ?token=) is wrong, so
+    // the endpoint is indistinguishable from a missing route.
+    const candidate = req.headers['x-owner-token'] || query.get('token') || '';
+    if (!ownerCheckTokenOk(candidate)) {
+      return sendJson(res, 404, { error: ERR.notFound });
+    }
+    const lifetime = lifetimeStats();
+    let lastMessageAt = null;
+    for (const conv of Object.values(state.conversations)) {
+      for (const m of conv.messages) {
+        if (typeof m.ts === 'number' && (lastMessageAt === null || m.ts > lastMessageAt)) {
+          lastMessageAt = m.ts;
+        }
+      }
+    }
+    return sendJson(res, 200, {
+      online: onlineCount(),
+      waiting: state.queue.length,
+      totalMessagesEver: lifetime.totalMessagesEver,
+      totalUsersEver: lifetime.totalUsersEver,
+      totalChatsEver: lifetime.totalChatsEver,
+      lastMessageAt,
+    });
   }
   if (pathname === '/api/bootstrap' && req.method === 'GET') {
     // One round trip for first paint instead of config -> challenge ->
