@@ -765,6 +765,21 @@ async function main() {
       /\.partner-dot \{\s*position: absolute; top: 0; width: 28px; height: 28px;/.test(css) &&
       /body\.chatting \.chat-head \{[\s\S]{0,220}padding: calc\(6px \+ env\(safe-area-inset-top\)\) 10px 6px;/.test(css) &&
       /\.chat-head \.menu-btn \{ min-width: 36px; min-height: 36px;/.test(css));
+    // Safety tip card at chat start (screenshot): "You are now
+    // chatting with a stranger. Say hi!" + late-night tip box,
+    // ALWAYS at all times (no rotation/time check), bilingual,
+    // small, dismissible per chat (memory only), no online count.
+    check('safety tip card: stranger line + late-night tip always, bilingual, dismissible',
+      /sayHi: 'You are now chatting with a stranger\. Say hi!'/.test(appJs) &&
+      /sayHi: 'তুমি এখন একজন অপরিচিতের সঙ্গে চ্যাট করছো। হাই বলো!'/.test(appJs) &&
+      /lateNightTip: 'Late night tip: never share your phone number or home address, and never agree to meet a stranger alone\.'/.test(appJs) &&
+      /lateNightTip: 'গভীর রাতের টিপ: ফোন নম্বর বা বাসার ঠিকানা কখনো দিও না, আর অপরিচিত কারো সঙ্গে একা দেখা করতে রাজি হয়ো না।'/.test(appJs) &&
+      /function safetyTipText\(\) \{\s*return t\(\)\.lateNightTip;/.test(appJs) &&
+      !/safetyTips/.test(appJs) &&
+      /makeSafetyTipCard/.test(appJs) && /safety-tip-close/.test(appJs) &&
+      /dismissedSafetyTips\.add\(conv\.id\)/.test(appJs) &&
+      /!ended && !dismissedSafetyTips\.has\(conv\.id\)/.test(appJs) &&
+      /\.safety-tip \{/.test(css) && /\.chat-start-card \{/.test(css));
     // Reactions: tap/long-press partner message -> emoji picker,
     // badge on the bubble, bilingual aria, change/remove own.
     check('reaction picker + badge exist (bilingual)',
