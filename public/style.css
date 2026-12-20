@@ -252,6 +252,15 @@ body.chatting .chat-head {
   margin: 0; border-radius: 0; border-left: none; border-right: none; border-top: none;
   padding: calc(8px + env(safe-area-inset-top)) 12px 8px; gap: 8px; flex: none;
 }
+.partner-head-main { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.partner-avatar { position: relative; width: 52px; height: 36px; flex: none; }
+.partner-dot {
+  position: absolute; top: 0; width: 36px; height: 36px; border-radius: 50%;
+  border: 2px solid var(--card);
+}
+.partner-dot--green { left: 0; background: #14b8a6; }
+.partner-dot--red { right: 0; background: #22c55e; }
+.partner-avatar.is-left .partner-dot--red { background: #fb7185; }
 .partner-info { min-width: 0; flex: 1; }
 .partner-title { font-size: 16px; }
 .partner-title, #partnerSub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -264,6 +273,35 @@ body.chatting .messages {
 }
 body.chatting .typing { flex: none; padding: 2px 16px 4px; }
 .chat-error { margin: 0; padding: 6px 16px 0; flex: none; }
+/* Stranger left: red system line + in-chat ended card (screenshot).
+   Composer/reply preview go away; Home + New chat sit side by side,
+   mutual Save (when eligible) is the full-width button below. */
+.stranger-left-msg { color: var(--danger); font-weight: 600; font-size: 14px; }
+.chat-ended-card {
+  flex: none; margin: 8px 12px calc(12px + env(safe-area-inset-bottom));
+  padding: 22px 18px 18px; border-radius: 24px; text-align: center;
+  background: var(--card); border: 1px solid var(--border);
+  box-shadow: 0 14px 36px rgba(0,0,0,.35);
+  animation: menu-in .18s ease-out;
+}
+.chat-ended-card[hidden] { display: none !important; }
+.chat-ended-title { margin: 0 0 18px; font-size: 19px; font-weight: 700; line-height: 1.35; }
+.chat-ended-actions { display: flex; gap: 10px; }
+.chat-ended-btn {
+  border: none; border-radius: 999px; cursor: pointer; font-family: inherit;
+  min-height: 56px; padding: 14px 18px; font-size: 16px; font-weight: 700;
+}
+.chat-ended-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chat-ended-btn:disabled { opacity: .55; cursor: wait; }
+.chat-ended-btn--home { flex: 1; background: var(--card2); color: var(--text); }
+.chat-ended-btn--new { flex: 1.25; background: #10b981; color: #052e16; }
+.chat-ended-btn--new:hover { background: #34d399; }
+.chat-ended-btn--save {
+  width: 100%; margin-top: 10px; background: var(--card2); color: var(--text);
+}
+.chat-ended-btn--save[hidden] { display: none !important; }
+body.chat-ended #sendForm, body.chat-ended #replyPreview { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .chat-ended-card { animation: none; } }
 body.chatting .send-row {
   position: static; flex: none; align-items: center; gap: 8px;
   padding: 8px 10px calc(8px + env(safe-area-inset-bottom));

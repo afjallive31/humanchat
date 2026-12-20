@@ -225,9 +225,12 @@
   <!-- CHAT -->
   <section id="view-chat" class="view" hidden>
     <div class="chat-head card">
-      <div class="partner-info">
-        <div id="partnerTitle" class="partner-title"></div>
-        <div id="partnerSub" class="hint"></div>
+      <div class="partner-head-main">
+        <div id="partnerAvatar" class="partner-avatar" aria-hidden="true"><span class="partner-dot partner-dot--green"></span><span class="partner-dot partner-dot--red"></span></div>
+        <div class="partner-info">
+          <div id="partnerTitle" class="partner-title"></div>
+          <div id="partnerSub" class="hint"></div>
+        </div>
       </div>
       <div class="chat-actions">
         <div class="menu-wrap">
@@ -259,6 +262,17 @@
     </div>
     <div id="messages" class="messages"></div>
     <div id="typingRow" class="typing" hidden></div>
+    <!-- Stranger left: in-chat ended card. Save is the mutual 2-day
+         save only, shown only while it can still work (hidden once
+         the stranger has left); never a save-on-this-phone. -->
+    <div id="chatEndedCard" class="chat-ended-card" role="status" hidden>
+      <p id="chatEndedTitle" class="chat-ended-title">Chat over. Talk to someone new?</p>
+      <div class="chat-ended-actions">
+        <button id="endedHomeBtn" class="chat-ended-btn chat-ended-btn--home" type="button">Home</button>
+        <button id="endedNewChatBtn" class="chat-ended-btn chat-ended-btn--new" type="button">New chat</button>
+      </div>
+      <button id="endedSaveBtn" class="chat-ended-btn chat-ended-btn--save" type="button" hidden>🔖 Save chat for 2 days</button>
+    </div>
 
     <p id="chatError" class="error chat-error" hidden></p>
     <div id="replyPreview" class="reply-preview" hidden>

@@ -88,6 +88,10 @@ const I18N = {
     typing: 'typing…',
     sayHi: 'You are connected. Say hello! 👋',
     partnerLeft: 'Your partner left this chat.',
+    strangerLeft: 'Stranger left',
+    strangerLeftChat: 'Stranger left the chat.',
+    chatOverTitle: 'Chat over. Talk to someone new?',
+    newChat: 'New chat',
     youLeft: 'You left this chat.',
     confirmBlock: 'Block this person? They will not be able to chat with you again.',
     watchReel: 'Watch reel',
@@ -187,6 +191,10 @@ const I18N = {
     typing: 'লিখছেন…',
     sayHi: 'যুক্ত হয়েছেন। হ্যালো বলুন! 👋',
     partnerLeft: 'আপনার সঙ্গী চ্যাট ছেড়ে গেছেন।',
+    strangerLeft: 'অপরিচিত চলে গেছেন',
+    strangerLeftChat: 'অপরিচিত চ্যাট ছেড়ে গেছেন।',
+    chatOverTitle: 'চ্যাট শেষ। নতুন কারো সাথে কথা বলবে?',
+    newChat: 'নতুন চ্যাট',
     youLeft: 'আপনি চ্যাট ছেড়েছেন।',
     confirmBlock: 'এই ব্যক্তিকে ব্লক করবেন? এরপর তিনি আপনার সঙ্গে চ্যাট করতে পারবেন না।',
     watchReel: 'রিলস দেখুন',
@@ -222,6 +230,12 @@ let renderedCount = 0;
 let renderedLastId = null;
 let seenReceiptState = { id: null, seen: false }; // for seen pop animation
 let endedShownFor = null;
+let renderedEnded = false; // message list currently shows the ended card state
+// Stranger left: the server has already deleted the unsaved chat, so
+// this is only the copy already on this screen (memory only, never
+// stored) kept long enough to show "Stranger left" + Home / New chat.
+let endedChat = null;
+let suppressEndedCardFor = null; // chat I ended myself (leave/next/block…)
 let homeOverride = false; // viewing home while a chat is still active
 let bannedNoticeShown = false;
 let lastRenderSignature = null;
@@ -401,6 +415,8 @@ function setHumanVerified(verified) {
 }
 
 function expireSession() {
+  endedChat = null;
+  suppressEndedCardFor = null;
   token = null;
   localStorage.removeItem('hc_token');
   genderSyncedFromState = false;
@@ -467,6 +483,27 @@ function countryLabel(code, name) {
 }
 function partnerCountryLabel(partner) {
   return partner ? countryLabel(partner.countryCode, partner.countryName) : '';
+}
+// "🇧🇩 From Bangladesh" / "🇧🇩 Bangladesh থেকে" for the ended header.
+// Deliberately no online count here (counts stay owner-only).
+function partnerFromLabel(partner) {
+  if (!partner) return '';
+  const flag = flagEmoji(partner.countryCode);
+  if (!flag) return '';
+  const name = partner.countryName || String(partner.countryCode).toUpperCase();
+  return flag + ' ' + (lang === 'bn' ? name + ' থেকে' : 'From ' + name);
+}
+// The ended card's 💾 Save button is the existing MUTUAL 2-day save,
+// never a save-on-this-phone/download. It is only offered while that
+// flow can still work: the conversation must still exist on the
+// server as an active chat (partner still there to accept). Once the
+// stranger has left, the unsaved chat is deleted server-side and
+// mutual save is impossible, so the button stays hidden.
+function endedSaveEligible() {
+  const conv = currentState && currentState.conversation;
+  return !!(endedChat && conv && conv.id === endedChat.id &&
+    conv.status === 'active' &&
+    ((conv.save || {}).status || 'none') !== 'saved');
 }
 // Homepage ⋮ also carries Leave chat while a chat is still active
 // (Afjal: Home and Leave inside the three dots). The ongoing chat
@@ -539,7 +576,9 @@ function updateHomeMenuChatItems(state) {
   }
   const chatSaveBtn = $('saveChatBtn');
   if (chatSaveBtn) {
-    chatSaveBtn.hidden = false; // always visible in the chat ⋮ menu
+    // Always visible in the chat ⋮ menu — except on the ended card,
+    // where the stranger is gone and mutual save cannot work.
+    chatSaveBtn.hidden = !!endedChat && !endedSaveEligible();
     if (conv) {
       const status = (conv.save || {}).status || 'none';
       chatSaveBtn.dataset.saveStatus = status;
@@ -548,6 +587,11 @@ function updateHomeMenuChatItems(state) {
       if (label) label.textContent = saveLabelFor(status);
     }
   }
+  // Ended card: Report/Block/Leave have nobody left to act on.
+  ['reportBtn', 'blockBtn', 'leaveBtn'].forEach((id) => {
+    const el = $(id);
+    if (el) el.hidden = !!endedChat;
+  });
 }
 function renderSignature(state) {
   const conv = state.conversation;
@@ -556,6 +600,8 @@ function renderSignature(state) {
   return JSON.stringify([
     lang, state.status, homeOverride, state.bannedUntil || null,
     !!state.autoWaiting,
+    endedChat ? [endedChat.id, endedSaveEligible(),
+      (endedChat.save || {}).status || 'none'] : null,
     (state.people || []).map((p) => [p.key, p.gender, p.countryCode, p.busy, p.unread]),
     state.me ? state.me.countryCode : null,
     (state.lobby || []).map((m) => [m.id, m.mine, m.gender, m.countryCode, m.replyTo && m.replyTo.id,
@@ -691,7 +737,8 @@ function checkAppVersion(state) {
   let alreadyReloaded = false;
   try { alreadyReloaded = sessionStorage.getItem('hc_reloaded_for') === version; }
   catch (e) { /* private mode */ }
-  if (!alreadyReloaded && state.status !== 'chatting' && inputsEmpty() && !joining) {
+  if (!alreadyReloaded && state.status !== 'chatting' && !endedChat &&
+      inputsEmpty() && !joining) {
     reloadForUpdate(version);
     return;
   }
@@ -753,6 +800,30 @@ function render(state) {
       (currentState.friends || []).length) {
     state.friends = currentState.friends;
   }
+  // Stranger left / chat ended under me: the unsaved chat is already
+  // deleted on the server and this state is simply idle, so keep the
+  // copy already on screen (memory only) and show the ended card
+  // instead of silently dropping home. Chats I ended myself
+  // (leave/next/block/report/unsave-delete) are suppressed, and so is
+  // a partner leaving while I am visiting home mid-chat.
+  if (incoming && state.status === 'chatting') {
+    if (!endedChat || endedChat.id !== incoming.id) endedChat = null;
+  } else if (!incoming && existing && currentState &&
+      currentState.status === 'chatting' && existing.status === 'active' &&
+      !homeOverride && token && suppressEndedCardFor !== existing.id) {
+    endedChat = {
+      ...existing,
+      status: 'ended',
+      partnerLeft: true,
+      partner: { ...existing.partner, online: false, typing: false },
+      messages: existing.messages.filter((m) => !m.pending),
+    };
+    clearReplyingTo();
+  }
+  if (suppressEndedCardFor &&
+      (!incoming || incoming.id !== suppressEndedCardFor)) {
+    suppressEndedCardFor = null;
+  }
   if (state.status !== 'chatting') homeOverride = false;
   checkAppVersion(state);
   detectNotifications(currentState, state);
@@ -765,9 +836,10 @@ function render(state) {
   lastRenderSignature = signature;
   // Home can be viewed mid-chat without leaving it: the chat keeps
   // polling in the background and the banner leads back to it.
-  const showHome = state.status === 'idle' ||
+  const showHome = (state.status === 'idle' && !endedChat) ||
     (homeOverride && state.status === 'chatting');
-  const showChat = state.status === 'chatting' && !homeOverride;
+  const showChat = (state.status === 'chatting' && !homeOverride) ||
+    !!endedChat;
   $('view-home').hidden = !showHome;
   $('view-chat').hidden = !showChat;
   renderLobby(state);
@@ -779,6 +851,7 @@ function render(state) {
     bannedNoticeShown = false;
   }
   document.body.classList.toggle('chatting', showChat);
+  document.body.classList.toggle('chat-ended', !!endedChat);
   if (!showChat) closeChatMenu();
   const backBanner = $('backToChatBanner');
   backBanner.hidden = !(homeOverride && state.status === 'chatting' && state.conversation);
@@ -932,7 +1005,9 @@ function render(state) {
     else activeList.appendChild(item);
   });
 
-  if (showChat && state.conversation) renderChat(state.conversation);
+  if (showChat && endedChat) renderChat(endedChat, true);
+  else if (showChat && state.conversation) renderChat(state.conversation);
+  renderEndedCard();
 }
 
 // Reels/short-video links render as a tappable card (no embedded players or
@@ -1388,7 +1463,8 @@ function clearLobbyReplyingTo() {
 }
 
 function renderLobby(state) {
-  const show = !!token && state.status !== 'chatting' && Array.isArray(state.lobby);
+  const show = !!token && !endedChat && state.status !== 'chatting' &&
+    Array.isArray(state.lobby);
   $('lobbyCard').hidden = !show;
   if (!show) return;
   const box = $('lobbyMessages');
@@ -1457,23 +1533,71 @@ function renderSaveBanner(conv) {
     seeHomeBtn.textContent = '🏠 ' + t().seeOnHome;
   }
 }
-function renderChat(conv) {
-  renderSaveBanner(conv);
-  if (replyingTo && replyingTo.convId !== conv.id) clearReplyingTo();
-  else renderReplyPreview(); // keep label language current
-  const partnerCountry = partnerCountryLabel(conv.partner);
-  $('partnerTitle').textContent = genderIcon(conv.partner.gender) + ' ' +
-    t().partnerIs(genderLabel(conv.partner.gender)) +
-    (partnerCountry ? ' · ' + t().fromCountry(partnerCountry) : '');
-  $('partnerSub').textContent = t().chosenGender + ' · ' +
-    (conv.partner.online ? '🟢 ' + t().partnerOnline : '⚪ ' + t().partnerOffline);
+// In-chat ended card (screenshot): "Chat over. Talk to someone new?"
+// with Home + New chat side by side, and the mutual-save button
+// full-width below ONLY while mutual save can still work (see
+// endedSaveEligible) — after the stranger leaves it stays hidden;
+// there is no save-on-this-phone.
+function renderEndedCard() {
+  const card = $('chatEndedCard');
+  if (!card) return; // stale cached shell
+  card.hidden = !endedChat;
+  if (!endedChat) return;
+  const title = $('chatEndedTitle');
+  if (title) title.textContent = t().chatOverTitle;
+  const homeBtn = $('endedHomeBtn');
+  if (homeBtn) homeBtn.textContent = t().home;
+  const newBtn = $('endedNewChatBtn');
+  if (newBtn && !newBtn.disabled) newBtn.textContent = t().newChat;
+  const saveBtn = $('endedSaveBtn');
+  if (saveBtn) {
+    const eligible = endedSaveEligible();
+    saveBtn.hidden = !eligible;
+    if (eligible) {
+      const status = (currentState.conversation.save || {}).status || 'none';
+      saveBtn.dataset.convId = endedChat.id;
+      saveBtn.dataset.saveStatus = status;
+      saveBtn.textContent = '🔖 ' + (status === 'pending_mine'
+        ? t().saveWaiting
+        : status === 'pending_partner' ? t().saveChat + ' ✓' : t().saveChat);
+    } else {
+      delete saveBtn.dataset.convId;
+      delete saveBtn.dataset.saveStatus;
+    }
+  }
+}
+function renderChat(conv, ended = false) {
+  if (ended) {
+    const banner = $('saveBanner');
+    if (banner) banner.hidden = true;
+    clearReplyingTo();
+  } else {
+    renderSaveBanner(conv);
+    if (replyingTo && replyingTo.convId !== conv.id) clearReplyingTo();
+    else renderReplyPreview(); // keep label language current
+  }
+  const avatar = $('partnerAvatar');
+  if (avatar) avatar.classList.toggle('is-left', ended);
+  if (ended) {
+    // Screenshot header: red/green dots, "Stranger left", flag +
+    // From country — and no online count (owner-only).
+    $('partnerTitle').textContent = t().strangerLeft;
+    $('partnerSub').textContent = partnerFromLabel(conv.partner);
+  } else {
+    const partnerCountry = partnerCountryLabel(conv.partner);
+    $('partnerTitle').textContent = genderIcon(conv.partner.gender) + ' ' +
+      t().partnerIs(genderLabel(conv.partner.gender)) +
+      (partnerCountry ? ' · ' + t().fromCountry(partnerCountry) : '');
+    $('partnerSub').textContent = t().chosenGender + ' · ' +
+      (conv.partner.online ? '🟢 ' + t().partnerOnline : '⚪ ' + t().partnerOffline);
+  }
 
   const box = $('messages');
   const count = conv.messages.length;
   // Append-only rendering: a typing toggle or one new message must not
   // rebuild the whole message list (that was visible jank on phones).
   const canAppend = renderedConvId === conv.id && renderedLang === lang &&
-    count >= renderedCount &&
+    renderedEnded === ended && count >= renderedCount &&
     (renderedCount === 0 ||
       (conv.messages[renderedCount - 1] &&
         conv.messages[renderedCount - 1].id === renderedLastId));
@@ -1482,7 +1606,7 @@ function renderChat(conv) {
     renderedCount = 0;
     renderedLastId = null;
     endedShownFor = null;
-    if (count === 0) {
+    if (count === 0 && !ended) {
       const sys = document.createElement('div');
       sys.className = 'system-msg';
       sys.id = 'sayHiMsg';
@@ -1503,15 +1627,18 @@ function renderChat(conv) {
     appendMessageText(div, m.text);
     if (!m.pending) {
       stampReactionState(div, m);
-      const chatReact = m.mine ? null : makeReactionHandlers(
+      // Ended chat is read-only: badges stay, reply/react controls go.
+      const chatReact = ended || m.mine ? null : makeReactionHandlers(
         m, '/api/conversations/' + conv.id + '/react',
         () => setReplyingTo(m, conv.id));
       const badge = reactionBadge(m, chatReact && chatReact.open);
       if (badge) { div.appendChild(badge); div.classList.add('has-reaction'); }
-      div.appendChild(makeReplyButton(() => setReplyingTo(m, conv.id)));
-      if (chatReact) div.appendChild(makeReactButton(chatReact.open));
-      attachReplyGestures(div, () => setReplyingTo(m, conv.id),
-        chatReact && chatReact.open, chatReact && chatReact.heart);
+      if (!ended) {
+        div.appendChild(makeReplyButton(() => setReplyingTo(m, conv.id)));
+        if (chatReact) div.appendChild(makeReactButton(chatReact.open));
+        attachReplyGestures(div, () => setReplyingTo(m, conv.id),
+          chatReact && chatReact.open, chatReact && chatReact.heart);
+      }
     }
     const time = document.createElement('span');
     time.className = 'time';
@@ -1566,24 +1693,29 @@ function renderChat(conv) {
     seenReceiptState = { id: null, seen: false };
   }
   // Reactions on older bubbles (append-only list): refresh badges.
-  syncReactionBadges(box, conv.messages, (m) => (m.mine || m.pending ? null
-    : makeReactionHandlers(m, '/api/conversations/' + conv.id + '/react',
-      () => setReplyingTo(m, conv.id)).open));
-  markChatRead(conv);
+  if (!ended) {
+    syncReactionBadges(box, conv.messages, (m) => (m.mine || m.pending ? null
+      : makeReactionHandlers(m, '/api/conversations/' + conv.id + '/react',
+        () => setReplyingTo(m, conv.id)).open));
+    markChatRead(conv);
+  }
   renderedConvId = conv.id;
   renderedLang = lang;
+  renderedEnded = ended;
   renderedCount = count;
   renderedLastId = count ? conv.messages[count - 1].id : null;
   if (conv.status === 'ended' && endedShownFor !== conv.id) {
     endedShownFor = conv.id;
     const sys = document.createElement('div');
-    sys.className = 'system-msg';
-    sys.textContent = conv.partnerLeft ? t().partnerLeft : t().youLeft;
+    sys.className = 'system-msg' + (ended ? ' stranger-left-msg' : '');
+    sys.setAttribute('role', 'status');
+    sys.textContent = ended ? t().strangerLeftChat
+      : conv.partnerLeft ? t().partnerLeft : t().youLeft;
     box.appendChild(sys);
   }
-  $('typingRow').hidden = !conv.partner.typing;
-  $('typingRow').textContent = conv.partner.typing ? t().typing : '';
-  if (count !== lastMessageCount) {
+  $('typingRow').hidden = ended || !conv.partner.typing;
+  $('typingRow').textContent = !ended && conv.partner.typing ? t().typing : '';
+  if (ended || count !== lastMessageCount) {
     lastMessageCount = count;
     box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
   }
@@ -1910,12 +2042,32 @@ function convId() { return currentState && currentState.conversation && currentS
 async function convAction(action, body = {}) {
   const id = convId();
   if (!id) return;
+  // I ended it myself: no "Stranger left" card for my own action.
+  if (action === 'leave' || action === 'next' || action === 'block' ||
+      (action === 'report' && body.block)) {
+    suppressEndedCardFor = id;
+  }
   try {
     showError('chatError', '');
     render(await api('/api/conversations/' + id + '/' + action,
       { body: { ...msgCursor(), ...body } }));
     return true;
-  } catch (e) { showError('chatError', e.message); return false; }
+  } catch (e) {
+    if (suppressEndedCardFor === id) suppressEndedCardFor = null;
+    showError('chatError', e.message);
+    return false;
+  }
+}
+
+// Ended card -> Home: drop the on-screen copy and show the idle
+// home state the server already sent (people, lobby, Saved friends).
+function dismissEndedChat() {
+  endedChat = null;
+  endedShownFor = null;
+  renderedEnded = false;
+  lastRenderSignature = null;
+  if (currentState) render(currentState);
+  window.scrollTo(0, 0);
 }
 
 // Home: switch to the home view WITHOUT leaving any chat, then fetch
@@ -1924,6 +2076,7 @@ async function convAction(action, body = {}) {
 // homepage menu it returns to the top of home and refreshes the lists.
 async function goHome() {
   closeAllMenus();
+  if (endedChat) { dismissEndedChat(); return; }
   // Already on home (idle, or home mid-chat): just back to the top —
   // SSE/polling already keep the lists fresh, no extra round trip.
   if (!currentState || currentState.status !== 'chatting' || homeOverride) {
@@ -1954,6 +2107,7 @@ if (homeMenuHomeBtnEl) homeMenuHomeBtnEl.onclick = goHome;
 // leaves the active chat named in the item, without reopening it.
 async function leaveChatById(id, errorId) {
   if (!id) return;
+  suppressEndedCardFor = id; // my own leave: no ended card
   closeAllMenus();
   try {
     showError(errorId, '');
@@ -1962,7 +2116,10 @@ async function leaveChatById(id, errorId) {
     render(await api('/api/conversations/' + id + '/leave',
       { body: { ...msgCursor() } }));
     window.scrollTo(0, 0);
-  } catch (e) { showError(errorId, e.message); }
+  } catch (e) {
+    if (suppressEndedCardFor === id) suppressEndedCardFor = null;
+    showError(errorId, e.message);
+  }
 }
 $('backToChatBtn').onclick = () => {
   homeOverride = false;
@@ -2178,6 +2335,48 @@ $('nextBtn').onclick = async () => {
       window.scrollTo(0, 0); // online-people list
     }
   } finally { btn.disabled = false; }
+};
+// Ended card buttons: Home dismisses to the home screen; New chat
+// auto-connects with someone new (never the stranger who just left —
+// their opaque person key is excluded server-side). Nobody else
+// online -> home in auto-waiting, next Start joins automatically.
+// Save (only rendered while mutual save can still work) reuses the
+// existing mutual 2-day save flow; it is never a local download.
+const endedHomeBtnEl = $('endedHomeBtn');
+if (endedHomeBtnEl) endedHomeBtnEl.onclick = () => dismissEndedChat();
+const endedNewChatBtnEl = $('endedNewChatBtn');
+if (endedNewChatBtnEl) endedNewChatBtnEl.onclick = async () => {
+  if (endedNewChatBtnEl.disabled || !endedChat) return;
+  endedNewChatBtnEl.disabled = true;
+  endedNewChatBtnEl.textContent = t().joining;
+  showError('chatError', '');
+  try {
+    const excludePersonKey = endedChat.partner && endedChat.partner.key;
+    const state = await api('/api/auto-chat', {
+      body: excludePersonKey ? { excludePersonKey } : {},
+    });
+    endedChat = null;
+    endedShownFor = null;
+    renderedEnded = false;
+    homeOverride = false;
+    lastRenderSignature = null;
+    render(state);
+    if (state.status === 'chatting') {
+      $('messageInput').focus({ preventScroll: true });
+    } else {
+      window.scrollTo(0, 0); // waiting / online-people list
+    }
+  } catch (e) { showError('chatError', e.message); }
+  finally {
+    endedNewChatBtnEl.disabled = false;
+    endedNewChatBtnEl.textContent = t().newChat;
+  }
+};
+const endedSaveBtnEl = $('endedSaveBtn');
+if (endedSaveBtnEl) endedSaveBtnEl.onclick = () => {
+  if (!endedSaveEligible()) { renderEndedCard(); return; }
+  handleSaveTap(endedSaveBtnEl.dataset.convId,
+    endedSaveBtnEl.dataset.saveStatus, 'chatError');
 };
 const blockBtnEl = $('blockBtn');
 if (blockBtnEl) blockBtnEl.onclick = () => {
