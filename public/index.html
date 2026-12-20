@@ -60,6 +60,10 @@
   </div>
 </header>
 
+<div id="updateBanner" class="update-banner" role="status" hidden>
+  <span id="updateBannerText">A new version of HumanChat is ready.</span>
+  <button id="updateBtn" class="ghost-btn" type="button">Refresh now</button>
+</div>
 <main id="app">
   <!-- HOME / JOIN -->
   <section id="view-home" class="view">
@@ -124,10 +128,10 @@
 
     <div class="card" id="peopleCard" hidden>
       <h2 data-i18n="peopleTitle">Who will you say hello to?</h2>
-      <p class="hint" data-i18n="peopleHint">Tap anyone and say hello — your private chat starts instantly. No waiting, no matching.</p>
+      <p class="hint" data-i18n="peopleHint">Start Chatting connects you automatically with someone online. You can also tap anyone here to chat with them directly.</p>
       <p id="peopleError" class="error" hidden></p>
       <div id="peopleList"></div>
-      <p id="peopleEmpty" class="hint" data-i18n="peopleEmpty" hidden>No one else is online right now. Talk in the lobby below, or check back in a moment.</p>
+      <p id="peopleEmpty" class="hint" data-i18n="peopleEmpty" hidden>No one else is online right now. Stay here — as soon as someone comes, your chat starts automatically. Or talk in the lobby below.</p>
     </div>
 
 
@@ -178,7 +182,7 @@
       <h2 class="section-title" id="howTitle" data-i18n="howTitle">How it works</h2>
       <ol class="steps">
         <li><span class="step-num">1</span><div><h3 data-i18n="step1T">Choose &amp; confirm</h3><p data-i18n="step1D">Pick your gender and prove you are human — just once, never again on this device.</p></div></li>
-        <li><span class="step-num">2</span><div><h3 data-i18n="step2T">Say hello to someone</h3><p data-i18n="step2D">See who is online — gender and country flag — tap anyone, and your private chat starts instantly.</p></div></li>
+        <li><span class="step-num">2</span><div><h3 data-i18n="step2T">Start chatting</h3><p data-i18n="step2D">Press Start Chatting and you are connected automatically with someone online. Nobody online? Wait here — the next person joins you.</p></div></li>
         <li><span class="step-num">3</span><div><h3 data-i18n="step3T">Chat freely</h3><p data-i18n="step3D">Enjoy the conversation — when you leave, the chat is deleted, unless you both agree to save it for 2 days as Saved friends.</p></div></li>
       </ol>
     </section>
@@ -222,7 +226,7 @@
             <button id="chatSoundToggle" class="menu-item sound-toggle" type="button" role="menuitem" aria-label="Message sound on or off / ম্যাসেজের সাউন্ড চালু বা বন্ধ" title="Message sound on or off / ম্যাসেজের সাউন্ড চালু বা বন্ধ" aria-pressed="true">🔊 <span id="chatSoundToggleLabel">Sound on</span></button>
             <button id="chatLangToggle" class="menu-item lang-toggle" type="button" role="menuitem" aria-label="Change language / ভাষা বদলান" title="Change language / ভাষা বদলান">🌐 <span id="chatLangToggleLabel">বাংলা</span></button>
             <div class="menu-sep" role="separator" aria-hidden="true"></div>
-            <button id="saveChatBtn" class="menu-item" type="button" role="menuitem" aria-label="Save chat for 2 days / ২ দিনের জন্য চ্যাট সেভ করুন" title="Save chat for 2 days / ২ দিনের জন্য চ্যাট সেভ করুন" hidden>💾 <span data-i18n="saveChat">Save chat for 2 days</span></button>
+            <button id="saveChatBtn" class="menu-item" type="button" role="menuitem" aria-label="Save chat for 2 days / ২ দিনের জন্য চ্যাট সেভ করুন" title="Save chat for 2 days / ২ দিনের জন্য চ্যাট সেভ করুন">💾 <span data-i18n="saveChat">Save chat for 2 days</span></button>
             <button id="reportBtn" class="menu-item menu-item--warn" type="button" role="menuitem">🚩 <span data-i18n="report">Report</span></button>
             <button id="blockBtn" class="menu-item menu-item--danger" type="button" role="menuitem">🚫 <span data-i18n="block">Block</span></button>
             <button id="leaveBtn" class="menu-item menu-item--leave" type="button" role="menuitem" aria-label="Leave chat / চ্যাট ছাড়ুন" title="Leave chat / চ্যাট ছাড়ুন">🚪 <span data-i18n="leave">Leave chat</span></button>

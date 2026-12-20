@@ -15,7 +15,7 @@ const I18N = {
     featSeenT: 'Instant + seen', featSeenD: 'Messages arrive instantly, with ✓✓ seen receipts.',
     howTitle: 'How it works',
     step1T: 'Choose & confirm', step1D: 'Pick your gender and prove you are human — just once, never again on this device.',
-    step2T: 'Say hello to someone', step2D: 'See who is online — gender and country flag — tap anyone, and your private chat starts instantly.',
+    step2T: 'Start chatting', step2D: 'Press Start Chatting and you are connected automatically with someone online. Nobody online? Wait here — the next person joins you.',
     step3T: 'Chat freely', step3D: 'Enjoy the conversation — when you leave, the chat is deleted, unless you both agree to save it for 2 days as Saved friends.',
     sub: 'No login. No ads. Someone, somewhere, is one hello away — choose your gender, prove you are human, and say it.',
     yourGender: 'Your gender', female: 'Woman', male: 'Man', nonbinary: 'Non-binary', other: 'Other',
@@ -25,8 +25,9 @@ const I18N = {
     humanVerifiedNote: '✓ Welcome back — you already proved you are human, so no check this time.',
     start: 'Start Chatting', joining: 'Joining…', loadingPeople: 'Finding people online…',
     peopleTitle: 'Who will you say hello to?',
-    peopleHint: 'Tap anyone and say hello — your private chat starts instantly. No waiting, no matching.',
-    peopleEmpty: 'No one else is online right now. Talk in the lobby below, or check back in a moment.',
+    peopleHint: 'Start Chatting connects you automatically with someone online. You can also tap anyone here to chat with them directly.',
+    peopleEmpty: 'No one else is online right now. Stay here — as soon as someone comes, your chat starts automatically. Or talk in the lobby below.',
+    autoWaiting: '⏳ Waiting for someone to come online — your chat will start automatically.',
     personOnline: 'Online', personBusy: 'Chatting now', tapToChat: 'Tap to chat',
     safetyHint: 'You can share Reels links, but phone numbers and photos are not allowed. Never share your address, passwords or money with a stranger. You can block and report anyone at any time.',
     privacyNote: 'Privacy: your country flag is shown to your chat partner. Chats are not end-to-end encrypted. Chats are deleted when you leave them — unless you both agree to save: then the chat is kept on HumanChat for only 2 days, in your Saved friends list, and either of you can unsave/delete it anytime. Only a reported chat is kept longer, for safety review. You must be 18 or older to use this site. Action may be taken against anyone found guilty.',
@@ -89,6 +90,7 @@ const I18N = {
     needHuman: 'Please answer the human check.',
     reportThanks: 'Thank you. Your report was sent.',
     unread: 'new',
+    updateAvailable: 'A new version of HumanChat is ready.', updateNow: 'Refresh now',
   },
   bn: {
     tagline: 'একজন অপরিচিতই হতে পারে তোমার পরের বন্ধু।',
@@ -105,7 +107,7 @@ const I18N = {
     featSeenT: 'সাথে সাথে + দেখেছেন', featSeenD: 'ম্যাসেজ পৌঁছায় সাথে সাথে, ✓✓ দেখেছেন চিহ্নসহ।',
     howTitle: 'কীভাবে কাজ করে',
     step1T: 'বেছে নিন ও নিশ্চিত করুন', step1D: 'নিজের জেন্ডার বেছে নিন, মানুষ কিনা প্রমাণ করুন — মাত্র একবার, এই ডিভাইসে আর কখনো নয়।',
-    step2T: 'কাউকে হ্যালো বলো', step2D: 'কে কে অনলাইনে আছে দেখো — জেন্ডার ও দেশের পতাকাসহ — যেকোনো একজনকে চাপ দিলেই সাথে সাথে প্রাইভেট চ্যাট।',
+    step2T: 'কথা শুরু করো', step2D: 'Start Chatting চাপলেই অনলাইনে থাকা কারো সঙ্গে অটোমেটিক যুক্ত হয়ে যাবে। কেউ অনলাইনে না থাকলে এখানে অপেক্ষা করো — পরের জনই তোমার সঙ্গে যুক্ত হবে।',
     step3T: 'নিশ্চিন্তে চ্যাট করুন', step3D: 'গল্প জমুক — চ্যাট ছাড়লেই চ্যাটটা মুছে যাবে, তবে দুজনে রাজি হলে ২ দিনের জন্য বন্ধু তালিকায় সেভ রাখতে পারবেন।',
     sub: 'লগিন নেই। বিজ্ঞাপন নেই। পৃথিবীর কোথাও একজন মানুষ তোমার একটা হ্যালোর দূরত্বে — জেন্ডার বেছে নাও, মানুষ কিনা প্রমাণ করো, আর হ্যালো বলো।',
     yourGender: 'আপনার জেন্ডার', female: 'নারী', male: 'পুরুষ', nonbinary: 'নন-বাইনারি', other: 'অন্যান্য',
@@ -115,8 +117,9 @@ const I18N = {
     humanVerifiedNote: '✓ আবার স্বাগতম — আপনি আগেই প্রমাণ করেছেন আপনি মানুষ, তাই এবার আর যাচাই লাগবে না।',
     start: 'কথা শুরু করো', joining: 'যোগ দিচ্ছি…', loadingPeople: 'অনলাইনে কারা আছে খুঁজছি…',
     peopleTitle: 'কাকে হ্যালো বলবে?',
-    peopleHint: 'যেকোনো একজনকে চাপ দিয়ে হ্যালো বলো — সাথে সাথে প্রাইভেট চ্যাট শুরু। অপেক্ষা নেই, ম্যাচিং নেই।',
-    peopleEmpty: 'এখন আর কেউ অনলাইনে নেই। নিচের লবিতে কথা বলুন, অথবা একটু পরে আবার দেখুন।',
+    peopleHint: 'Start Chatting চাপলেই অনলাইনে থাকা কারো সঙ্গে অটোমেটিক যুক্ত হয়ে যাবে। চাইলে এখান থেকে যেকোনো একজনকে চাপ দিয়ে সরাসরিও কথা বলতে পারো।',
+    peopleEmpty: 'এখন আর কেউ অনলাইনে নেই। এখানেই থাকুন — কেউ এলেই আপনার চ্যাট অটোমেটিক শুরু হয়ে যাবে। অথবা নিচের লবিতে কথা বলুন।',
+    autoWaiting: '⏳ কেউ অনলাইনে আসার অপেক্ষা — এলেই আপনার চ্যাট অটোমেটিক শুরু হয়ে যাবে।',
     personOnline: 'অনলাইনে আছেন', personBusy: 'এখন চ্যাটে আছেন', tapToChat: 'চ্যাট করতে চাপ দিন',
     safetyHint: 'রিলসের লিংক শেয়ার করতে পারবেন, কিন্তু ফোন নম্বর ও ছবি দেওয়া যাবে না। অপরিচিত কাউকে ঠিকানা, পাসওয়ার্ড বা টাকা দেবেন না। যেকোনো সময় ব্লক ও রিপোর্ট করতে পারবেন।',
     privacyNote: 'গোপনীয়তা: আপনার দেশের পতাকা চ্যাট সঙ্গীকে দেখানো হয়। চ্যাট এন্ড-টু-এন্ড এনক্রিপ্টেড নয়। চ্যাট ছাড়লেই চ্যাট মুছে যায় — তবে দুজনে রাজি হয়ে সেভ করলে চ্যাটটা HumanChat-এ শুধু ২ দিনের জন্য থাকে, আপনার বন্ধু তালিকায়, আর যেকোনো একজন যেকোনো সময় আনসেভ/মুছে দিতে পারবেন। শুধু রিপোর্ট করা চ্যাট নিরাপত্তা পর্যালোচনার জন্য এর বেশি রাখা হয়। এই সাইট ব্যবহার করতে আপনার বয়স ১৮ বছর বা তার বেশি হতে হবে। দোষী হলে ব্যবস্থা নেওয়া হবে।',
@@ -180,6 +183,7 @@ const I18N = {
     needHuman: 'অনুগ্রহ করে মানুষ-যাচাইয়ের উত্তর দিন।',
     reportThanks: 'ধন্যবাদ। আপনার রিপোর্ট পাঠানো হয়েছে।',
     unread: 'নতুন',
+    updateAvailable: 'HumanChat-এর নতুন সংস্করণ তৈরি।', updateNow: 'এখনই রিফ্রেশ করুন',
   },
 };
 
@@ -224,6 +228,16 @@ let joining = false; // Start Chatting in flight: optimistic loading UI shown
 let bootState = null; // state from bootstrap (returning user), for instant Start
 let bootStateAt = 0;
 let prefetchedTicket = null; // SSE ticket from bootstrap/join (skips a POST)
+let autoCancelInFlight = false; // lobby typing cancels auto-wait once
+// Own client version, from the versioned /app.js?v=<hash> script URL.
+// The server sends its current version in every state; a mismatch
+// means this tab/PWA is stuck on an old cached shell (old menu!).
+const ownAppVersion = (() => {
+  const el = document.querySelector('script[src*="/app.js"]');
+  const m = el && el.getAttribute('src').match(/[?&]v=([a-f0-9]+)/);
+  return m ? m[1] : null;
+})();
+let updateBannerShownFor = null;
 let prefetchedTicketAt = 0;
 function rememberTicket(ticket) {
   prefetchedTicket = ticket || null;
@@ -328,7 +342,8 @@ function applyLang() {
     if (typeof t()[key] === 'string') el.textContent = t()[key];
   });
   const langLabel = lang === 'en' ? 'বাংলা' : 'English';
-  $('langToggleLabel').textContent = langLabel;
+  const langLabelEl = $('langToggleLabel');
+  if (langLabelEl) langLabelEl.textContent = langLabel;
   const chatLangLabel = $('chatLangToggleLabel');
   if (chatLangLabel) chatLangLabel.textContent = langLabel;
   applyTheme();
@@ -512,7 +527,7 @@ function updateHomeMenuChatItems(state) {
   }
   const chatSaveBtn = $('saveChatBtn');
   if (chatSaveBtn) {
-    chatSaveBtn.hidden = !conv;
+    chatSaveBtn.hidden = false; // always visible in the chat ⋮ menu
     if (conv) {
       const status = (conv.save || {}).status || 'none';
       chatSaveBtn.dataset.saveStatus = status;
@@ -528,6 +543,7 @@ function renderSignature(state) {
   const last = msgs[msgs.length - 1];
   return JSON.stringify([
     lang, state.status, homeOverride, state.bannedUntil || null,
+    !!state.autoWaiting,
     (state.people || []).map((p) => [p.key, p.gender, p.countryCode, p.busy, p.unread]),
     state.me ? state.me.countryCode : null,
     (state.lobby || []).map((m) => [m.id, m.mine, m.gender, m.countryCode, m.replyTo && m.replyTo.id]),
@@ -629,6 +645,44 @@ function detectNotifications(prev, next) {
   }
 }
 
+// Stale-shell guard: if the server is serving a newer app.js than the
+// one this tab loaded (old cached HTML/SW shell — e.g. a chat menu
+// missing its newer items), refresh to the new version. Auto-refresh
+// only when it cannot lose anything (idle/home, nothing typed);
+// mid-chat or mid-sentence, show a bilingual refresh banner instead.
+// A sessionStorage guard prevents reload loops if the shell somehow
+// still comes back old after refreshing.
+function inputsEmpty() {
+  const msg = $('messageInput');
+  const lobby = $('lobbyInput');
+  return !(msg && msg.value.trim()) && !(lobby && lobby.value.trim());
+}
+function showUpdateBanner(version) {
+  if (updateBannerShownFor === version) return;
+  updateBannerShownFor = version;
+  const banner = $('updateBanner');
+  if (!banner) return;
+  $('updateBannerText').textContent = t().updateAvailable;
+  $('updateBtn').textContent = t().updateNow;
+  banner.hidden = false;
+}
+function reloadForUpdate(version) {
+  try { sessionStorage.setItem('hc_reloaded_for', version); } catch (e) { /* private mode */ }
+  location.reload();
+}
+function checkAppVersion(state) {
+  const version = state && state.appVersion;
+  if (!version || !ownAppVersion || version === ownAppVersion) return;
+  let alreadyReloaded = false;
+  try { alreadyReloaded = sessionStorage.getItem('hc_reloaded_for') === version; }
+  catch (e) { /* private mode */ }
+  if (!alreadyReloaded && state.status !== 'chatting' && inputsEmpty() && !joining) {
+    reloadForUpdate(version);
+    return;
+  }
+  showUpdateBanner(version);
+}
+
 function render(state) {
   // Any authenticated state proves the human check was passed once:
   // keep it hidden and restore the chosen gender on refresh/rejoin.
@@ -678,6 +732,7 @@ function render(state) {
     state.friends = currentState.friends;
   }
   if (state.status !== 'chatting') homeOverride = false;
+  checkAppVersion(state);
   detectNotifications(currentState, state);
   currentState = state;
   // Before the signature shortcut: the homepage ⋮ Leave item must
@@ -716,7 +771,9 @@ function render(state) {
   const peopleCard = $('peopleCard');
   if (peopleCard) {
     peopleCard.hidden = !token || !showHome;
-    $('peopleEmpty').hidden = people.length > 0;
+    const peopleEmptyEl = $('peopleEmpty');
+    peopleEmptyEl.textContent = state.autoWaiting ? t().autoWaiting : t().peopleEmpty;
+    peopleEmptyEl.hidden = people.length > 0 && !state.autoWaiting;
     const peopleList = $('peopleList');
     peopleList.textContent = '';
     people.forEach((person) => {
@@ -1332,8 +1389,10 @@ function toggleTheme() {
   localStorage.setItem('hc_theme', themePref);
   applyTheme();
 }
-$('themeToggle').onclick = () => { closeHomeMenu(); toggleTheme(); };
-$('chatThemeToggle').onclick = () => { closeChatMenu(); toggleTheme(); };
+const themeToggleEl = $('themeToggle');
+if (themeToggleEl) themeToggleEl.onclick = () => { closeHomeMenu(); toggleTheme(); };
+const chatThemeToggleEl = $('chatThemeToggle');
+if (chatThemeToggleEl) chatThemeToggleEl.onclick = () => { closeChatMenu(); toggleTheme(); };
 const soundToggleEl = $('soundToggle');
 if (soundToggleEl) soundToggleEl.onclick = () => { closeHomeMenu(); toggleSound(); };
 const chatSoundToggleEl = $('chatSoundToggle');
@@ -1348,8 +1407,10 @@ function toggleLang() {
   localStorage.setItem('hc_lang', lang);
   applyLang();
 }
-$('langToggle').onclick = () => { closeHomeMenu(); toggleLang(); };
-$('chatLangToggle').onclick = () => { closeChatMenu(); toggleLang(); };
+const langToggleEl = $('langToggle');
+if (langToggleEl) langToggleEl.onclick = () => { closeHomeMenu(); toggleLang(); };
+const chatLangToggleEl = $('chatLangToggle');
+if (chatLangToggleEl) chatLangToggleEl.onclick = () => { closeChatMenu(); toggleLang(); };
 
 function validateJoin() {
   if (!selectedGender) throw new Error(t().pickGender);
@@ -1411,21 +1472,34 @@ $('startBtn').onclick = async () => {
       lastRenderSignature = null;
       render(bootState);
       connectEvents();
-      const peopleCard = $('peopleCard');
-      if (peopleCard) peopleCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      if (Date.now() - bootStateAt > 15000) {
-        api('/api/join', { body: { gender: selectedGender, adult: true } })
-          .then((joined) => {
-            rememberTicket(joined.eventsTicket);
-            bootState = joined.state; bootStateAt = Date.now();
-            lastRenderSignature = null; render(joined.state);
-          }).catch(() => { /* SSE/poll will catch up */ });
+      if (bootState.status === 'chatting') return; // already in a chat
+      // Auto-connect: Start directly opens a chat with someone online
+      // (or waits, and the next Start joins us). One request, in
+      // parallel with the instant home paint above.
+      setJoiningUi(true);
+      try {
+        const autoState = await api('/api/auto-chat', { body: {} });
+        bootState = autoState; bootStateAt = Date.now();
+        lastRenderSignature = null;
+        render(autoState);
+        if (autoState.status === 'chatting') {
+          $('messageInput').focus({ preventScroll: true });
+        } else {
+          const peopleCard = $('peopleCard');
+          if (peopleCard) peopleCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      } catch (e) { showError('joinError', e.message); }
+      finally {
+        setJoiningUi(false);
+        if (currentState) { lastRenderSignature = null; render(currentState); }
       }
       return;
     }
     setJoiningUi(true);
     const joined = await api('/api/join', {
-      body: { gender: selectedGender, adult: true, ...humanBody() },
+      // auto: Start Chatting directly connects with someone online
+      // (or waits for the next person if nobody is around).
+      body: { gender: selectedGender, adult: true, auto: true, ...humanBody() },
     });
     if (joined.token) { token = joined.token; localStorage.setItem('hc_token', token); }
     rememberTicket(joined.eventsTicket);
@@ -1435,6 +1509,9 @@ $('startBtn').onclick = async () => {
     lastRenderSignature = null; // replace the skeleton even if state matches
     render(joined.state);
     connectEvents(); // parallel: never blocks the first paint
+    if (joined.state.status === 'chatting') {
+      $('messageInput').focus({ preventScroll: true });
+    }
   } catch (e) {
     await handleJoinError('joinError', e);
   } finally {
@@ -1448,6 +1525,19 @@ const replyCancelEl = $('replyCancel');
 if (replyCancelEl) replyCancelEl.onclick = () => clearReplyingTo();
 const lobbyReplyCancelEl = $('lobbyReplyCancel');
 if (lobbyReplyCancelEl) lobbyReplyCancelEl.onclick = () => clearLobbyReplyingTo();
+const lobbyInputEl = $('lobbyInput');
+if (lobbyInputEl) {
+  lobbyInputEl.addEventListener('input', () => {
+    if (!currentState || !currentState.autoWaiting ||
+        !lobbyInputEl.value.trim() || autoCancelInFlight) return;
+    autoCancelInFlight = true;
+    currentState.autoWaiting = false; // optimistic: stop the waiting note
+    api('/api/auto-chat/cancel', { body: {} })
+      .then((state) => { lastRenderSignature = null; render(state); })
+      .catch(() => { /* server also clears it on lobby send */ })
+      .finally(() => { autoCancelInFlight = false; });
+  });
+}
 $('lobbyForm').onsubmit = async (e) => {
   e.preventDefault();
   const input = $('lobbyInput');
@@ -1508,7 +1598,7 @@ async function goHome() {
     render(await api('/api/state?' + params.toString()));
   } catch (e) { /* next poll retries with home=1 */ }
 }
-$('homeBtn').onclick = goHome;
+if ($('homeBtn')) $('homeBtn').onclick = goHome;
 const homeMenuHomeBtnEl = $('homeMenuHomeBtn');
 if (homeMenuHomeBtnEl) homeMenuHomeBtnEl.onclick = goHome;
 // Leave chat: unsaved chats are deleted for both sides; a mutually
@@ -1567,6 +1657,7 @@ function toggleMenu(btnId, menuId) {
   if (first) first.focus({ preventScroll: true });
 }
 DROPDOWN_MENUS.forEach(({ btnId, menuId }) => {
+  if (!$(btnId) || !$(menuId)) return; // stale cached shell: skip, never crash
   $(btnId).onclick = (e) => { e.stopPropagation(); toggleMenu(btnId, menuId); };
   $(menuId).addEventListener('keydown', (e) => {
     const items = menuItems($(menuId));
@@ -1588,7 +1679,8 @@ DROPDOWN_MENUS.forEach(({ btnId, menuId }) => {
 });
 document.addEventListener('click', (e) => {
   DROPDOWN_MENUS.forEach(({ btnId, menuId }) => {
-    if (!$(menuId).contains(e.target) && !$(btnId).contains(e.target)) {
+    if ($(menuId) && $(btnId) &&
+        !$(menuId).contains(e.target) && !$(btnId).contains(e.target)) {
       closeMenu(btnId, menuId);
     }
   });
@@ -1596,7 +1688,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   DROPDOWN_MENUS.forEach(({ btnId, menuId }) => {
-    if (!$(menuId).hidden) {
+    if ($(menuId) && !$(menuId).hidden) {
       closeMenu(btnId, menuId);
       $(btnId).focus({ preventScroll: true });
     }
@@ -1655,7 +1747,8 @@ const saveDeclineBtnEl = $('saveDeclineBtn');
 if (saveDeclineBtnEl) {
   saveDeclineBtnEl.onclick = () => saveActionById(convId(), 'save-decline', 'chatError');
 }
-$('leaveBtn').onclick = () => leaveChatById(convId(), 'chatError');
+const leaveBtnEl = $('leaveBtn');
+if (leaveBtnEl) leaveBtnEl.onclick = () => leaveChatById(convId(), 'chatError');
 const homeLeaveBtnEl = $('homeLeaveBtn');
 if (homeLeaveBtnEl) {
   homeLeaveBtnEl.onclick = () =>
@@ -1681,12 +1774,14 @@ $('nextBtn').onclick = async () => {
     }
   } finally { btn.disabled = false; }
 };
-$('blockBtn').onclick = () => {
+const blockBtnEl = $('blockBtn');
+if (blockBtnEl) blockBtnEl.onclick = () => {
   closeChatMenu();
   if (confirm(t().confirmBlock)) convAction('block');
 };
 
-$('reportBtn').onclick = () => { closeChatMenu(); $('reportModal').hidden = false; };
+const reportBtnEl = $('reportBtn');
+if (reportBtnEl) reportBtnEl.onclick = () => { closeChatMenu(); $('reportModal').hidden = false; };
 $('reportCancel').onclick = () => { $('reportModal').hidden = true; };
 document.querySelectorAll('#reportReasons .choice').forEach((btn) => {
   btn.onclick = () => {
@@ -1771,13 +1866,16 @@ let deferredInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
-  $('installBtn').hidden = false;
+  const installBtn = $('installBtn');
+  if (installBtn) installBtn.hidden = false;
 });
 window.addEventListener('appinstalled', () => {
   deferredInstallPrompt = null;
-  $('installBtn').hidden = true;
+  const installBtn = $('installBtn');
+  if (installBtn) installBtn.hidden = true;
 });
-$('installBtn').onclick = async () => {
+const installBtnEl2 = $('installBtn');
+if (installBtnEl2) installBtnEl2.onclick = async () => {
   closeHomeMenu();
   if (!deferredInstallPrompt) return;
   deferredInstallPrompt.prompt();
@@ -1786,10 +1884,38 @@ $('installBtn').onclick = async () => {
   $('installBtn').hidden = true;
 };
 if ('serviceWorker' in navigator) {
+  // updateViaCache 'none': the SW script itself is never served from
+  // HTTP cache, so a deploy is noticed on the next check instead of
+  // the tab/PWA staying on an old shell (old menu) indefinitely.
+  let swRegistration = null;
+  const checkForSwUpdate = () => {
+    if (swRegistration) swRegistration.update().catch(() => { /* optional */ });
+  };
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js')
-      .then((reg) => reg.update()).catch(() => { /* optional */ });
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+      .then((reg) => { swRegistration = reg; checkForSwUpdate(); })
+      .catch(() => { /* optional */ });
   });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkForSwUpdate();
+  });
+  setInterval(checkForSwUpdate, 30 * 60 * 1000);
+  // A new SW took over (deploy): refresh to the new shell when it
+  // cannot lose typed text; otherwise the version banner handles it.
+  let swControllerSeen = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!swControllerSeen) { swControllerSeen = true; return; } // first install
+    if (inputsEmpty() && !(currentState && currentState.status === 'chatting')) {
+      location.reload();
+    } else if (currentState) {
+      checkAppVersion({ ...currentState, appVersion: 'sw-updated' });
+    }
+  });
+}
+// Update banner button (shown when a newer shell is ready mid-chat).
+const updateBtnEl = $('updateBtn');
+if (updateBtnEl) {
+  updateBtnEl.onclick = () => reloadForUpdate(updateBannerShownFor || 'manual');
 }
 
 // --------------------------------------------------------------- init ------
