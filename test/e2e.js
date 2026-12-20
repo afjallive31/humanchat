@@ -103,6 +103,18 @@ async function main() {
     check('home page shows no online/waiting counts',
       !/id="stats"/.test(homeHtml) && !/online now/.test(homeHtml));
 
+    // Chat menu: anchored dropdown under the ⋮ button, hidden by default.
+    // (Regression: display:flex on .chat-menu used to override [hidden],
+    // leaving Report/Block/Leave floating over the messages.)
+    check('chat menu is a hidden dropdown anchored to the menu button',
+      /class="menu-wrap"[\s\S]*id="menuBtn"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"[\s\S]*id="chatMenu"[^>]*role="menu"[^>]*hidden/.test(homeHtml));
+    res = await fetch(BASE + '/style.css');
+    const css = await res.text();
+    check('chat menu [hidden] wins and menu anchors under the button',
+      /\.chat-menu\[hidden\] \{ display: none !important; \}/.test(css) &&
+      /\.menu-wrap \{ position: relative;/.test(css) &&
+      /\.chat-menu \{[^}]*position: absolute; right: 0; top: calc\(100% \+ 8px\);/.test(css));
+
     // Human check + 18+ gate reject bad joins.
     let human = await solveChallenge();
     r = await api('/api/join', { body: { gender: 'female', adult: false, ...human } });
