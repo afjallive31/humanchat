@@ -2,12 +2,18 @@
   --bg: #0f172a; --card: #1e293b; --card2: #273549; --text: #f1f5f9;
   --muted: #94a3b8; --accent: #22c55e; --accent-dark: #16a34a;
   --danger: #f87171; --border: #334155; --mine: #166534; --theirs: #334155;
+  /* Visible app height. JS (visualViewport) overrides this with the real
+     visible height in px; dvh/vh are the no-JS fallbacks. Some phone
+     browsers report 100dvh taller than the visible screen, which pushed
+     the composer below the fold where Afjal could not find it. */
+  --app-height: 100vh;
 }
+@supports (height: 100dvh) { :root { --app-height: 100dvh; } }
 * { box-sizing: border-box; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif;
-  min-height: 100vh; display: flex; flex-direction: column;
+  min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
 }
 .topbar {
   display: flex; justify-content: space-between; align-items: center;
@@ -154,43 +160,67 @@ main.admin-main { max-width: 860px; }
   .chat-actions .ghost-btn { padding: 7px 9px; font-size: 13px; }
 }
 
-/* Chat screen: clean full-height layout. Nothing floats over the messages —
-   the site topbar/footer are hidden while chatting, the partner header is a
-   compact bar at the top, messages scroll in the middle, and the composer
-   is pinned to the bottom above the mobile safe area. */
-body.chatting { height: 100dvh; overflow: hidden; }
+/* Chat screen: Messenger/WhatsApp-style layout. The chat fills exactly the
+   VISIBLE viewport — compact header at the top, messages scroll in the
+   middle, composer always visible at the bottom, just above the phone's
+   bottom bar / safe area (and above the keyboard when it opens).
+   Height comes from --app-height: JS sets it from visualViewport.height
+   (the real visible height); 100dvh/100vh are fallbacks. Pinning the body
+   with position:fixed also stops the page itself scrolling the composer
+   out of sight. Nothing floats over the messages: topbar/footer hidden.
+   Fit check at 360x640: header ~57px + messages (flex, ~518px) +
+   composer ~65px = 640px exactly; no page scroll. */
+body.chatting {
+  position: fixed; inset: 0; width: 100%;
+  height: 100vh; height: 100dvh; height: var(--app-height, 100dvh);
+  min-height: 0; overflow: hidden; overscroll-behavior: none;
+}
 body.chatting .topbar, body.chatting .footer { display: none; }
-body.chatting main { padding: 0; min-height: 0; display: flex; flex-direction: column; }
+body.chatting main {
+  padding: 0; margin: 0 auto; width: 100%; max-width: 640px;
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+}
 body.chatting #view-chat { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 body.chatting #view-chat[hidden] { display: none; }
 body.chatting .chat-head {
   margin: 0; border-radius: 0; border-left: none; border-right: none; border-top: none;
-  padding: calc(10px + env(safe-area-inset-top)) 14px 10px; gap: 10px; flex: none;
+  padding: calc(8px + env(safe-area-inset-top)) 12px 8px; gap: 8px; flex: none;
 }
 .partner-info { min-width: 0; flex: 1; }
+.partner-title { font-size: 16px; }
 .partner-title, #partnerSub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#partnerSub { margin: 2px 0 0; font-size: 12px; }
+#partnerSub { margin: 1px 0 0; font-size: 12px; }
 .chat-actions { flex: none; align-items: center; }
-body.chatting .banner { margin: 10px 14px 0; flex: none; }
+body.chatting .banner { margin: 8px 12px 0; flex: none; max-height: 30%; overflow-y: auto; }
 body.chatting .messages {
   flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
-  padding: 14px 14px 10px;
+  overscroll-behavior: contain; padding: 12px 12px 8px;
 }
-body.chatting .typing { flex: none; padding: 2px 16px 6px; min-height: 20px; }
+body.chatting .typing { flex: none; padding: 2px 16px 4px; }
 .chat-error { margin: 0; padding: 6px 16px 0; flex: none; }
 body.chatting .send-row {
-  position: static; flex: none; align-items: center; gap: 10px;
-  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
-  background: var(--bg); border-top: 1px solid var(--border);
+  position: static; flex: none; align-items: center; gap: 8px;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  background: var(--card); border-top: 1px solid var(--border);
+  box-shadow: 0 -4px 16px rgba(0,0,0,.35);
 }
+/* Clearly visible white pill, like Messenger/WhatsApp. 16px font also
+   stops iOS auto-zooming when the box is tapped. */
 .send-row #messageInput {
   flex: 1; min-width: 0; height: 48px; border-radius: 999px;
-  padding: 0 18px; background: var(--card);
+  padding: 0 18px; font-size: 16px;
+  background: #f8fafc; color: #0f172a;
+  border: 2px solid #cbd5e1; box-shadow: 0 2px 8px rgba(0,0,0,.35);
 }
-.send-row #messageInput:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
-.send-btn { height: 48px; padding: 0 24px; flex: none; }
+.send-row #messageInput::placeholder { color: #64748b; opacity: 1; }
+.send-row #messageInput:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+.send-btn {
+  width: 48px; height: 48px; min-width: 48px; padding: 0; flex: none;
+  border-radius: 50%; font-size: 20px; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 8px rgba(0,0,0,.35);
+}
 @media (max-width: 480px) {
   .chat-actions .ghost-btn span { display: none; } /* icon-only Save/Next on phones */
   .chat-actions .ghost-btn { padding: 8px 11px; font-size: 15px; }
-  .send-btn { padding: 0 20px; }
 }

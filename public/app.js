@@ -122,6 +122,39 @@ let reportReason = 'Harassment or abuse';
 const $ = (id) => document.getElementById(id);
 const t = () => I18N[lang];
 
+// Keep --app-height equal to the REAL visible height. On some phone
+// browsers 100dvh is taller than the visible screen, which pushed the
+// composer below the fold; visualViewport.height is what the user can
+// actually see, and it shrinks when the keyboard opens, so the composer
+// stays visible above the keyboard like Messenger/WhatsApp.
+let appHeightRaf = null;
+function syncAppHeight() {
+  appHeightRaf = null;
+  const vv = window.visualViewport;
+  const h = Math.round(vv ? vv.height : window.innerHeight);
+  if (!h) return;
+  const root = document.documentElement;
+  const prev = parseFloat(root.style.getPropertyValue('--app-height')) || 0;
+  if (Math.abs(h - prev) < 2) return; // ignore sub-pixel jitter: no jumpiness
+  const box = $('messages');
+  const wasNearBottom = box &&
+    box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  root.style.setProperty('--app-height', h + 'px');
+  if (wasNearBottom && document.body.classList.contains('chatting')) {
+    box.scrollTop = box.scrollHeight;
+  }
+}
+function queueSyncAppHeight() {
+  if (appHeightRaf === null) appHeightRaf = requestAnimationFrame(syncAppHeight);
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', queueSyncAppHeight);
+  window.visualViewport.addEventListener('scroll', queueSyncAppHeight);
+}
+window.addEventListener('resize', queueSyncAppHeight);
+window.addEventListener('orientationchange', queueSyncAppHeight);
+syncAppHeight();
+
 function applyLang() {
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-i18n]').forEach((el) => {
@@ -130,6 +163,8 @@ function applyLang() {
   });
   $('langToggle').textContent = lang === 'en' ? 'বাংলা' : 'English';
   $('messageInput').placeholder = t().typeMessage;
+  $('sendBtn').setAttribute('aria-label', t().send);
+  $('sendBtn').title = t().send;
   renderedConvId = null; // force message list rebuild in the new language
   if (currentState) render(currentState);
 }
@@ -561,6 +596,16 @@ $('reportSend').onclick = async () => {
 };
 
 let typingSentAt = 0;
+// When the keyboard opens, re-measure the visible height (visualViewport
+// resize also fires) and keep the latest messages in view above it.
+$('messageInput').addEventListener('focus', () => {
+  queueSyncAppHeight();
+  setTimeout(() => {
+    queueSyncAppHeight();
+    const box = $('messages');
+    if (box) box.scrollTop = box.scrollHeight;
+  }, 300);
+});
 $('messageInput').addEventListener('input', () => {
   const id = convId();
   if (id && Date.now() - typingSentAt > 3000) {

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>HumanChat — talk to a real human, no login, no ads</title>
 <meta name="description" content="HumanChat connects you with another person anywhere in the world. No login, no ads. Choose your gender, prove you are human, and start chatting. Save a chat together and resume it later with a secret code.">
 <link rel="stylesheet" href="/style.css">
@@ -126,8 +126,8 @@
 
     <p id="chatError" class="error chat-error" hidden></p>
     <form id="sendForm" class="send-row">
-      <input id="messageInput" autocomplete="off" maxlength="1000" enterkeyhint="send">
-      <button class="primary-btn send-btn" type="submit" data-i18n="send">Send</button>
+      <input id="messageInput" autocomplete="off" maxlength="1000" enterkeyhint="send" placeholder="Type a message… / ম্যাসেজ লিখুন…" aria-label="Type a message / ম্যাসেজ লিখুন">
+      <button id="sendBtn" class="primary-btn send-btn" type="submit" aria-label="Send" title="Send">➤</button>
     </form>
   </section>
 </main>
