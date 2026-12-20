@@ -187,6 +187,7 @@ let lastMessageCount = -1;
 let renderedConvId = null;
 let renderedCount = 0;
 let renderedLastId = null;
+let seenReceiptState = { id: null, seen: false }; // for seen pop animation
 let endedShownFor = null;
 let homeOverride = false; // viewing home while a chat is still active
 let dismissedQueueExpiredAt = null; // expiry notice the user dismissed
@@ -707,23 +708,50 @@ function renderChat(conv) {
     div.appendChild(time);
     box.appendChild(div);
   }
-  // Seen receipt: clear small text under my last message, e.g.
-  // "✓ পাঠানো হয়েছে" -> "✓✓ দেখেছেন" when the partner reads it.
-  // partnerReadAt is in the render signature and pushed via SSE, so
-  // this flips instantly without rebuilding the message list. The row
-  // is removed/re-appended each render so it always sits at the end.
+  // Seen receipt: stylish pill badge under my last message — grey
+  // single-check SVG + "পাঠানো হয়েছে / Sent", flipping to a blue
+  // gradient double-check + "দেখেছেন / Seen" when the partner reads
+  // it. partnerReadAt is in the render signature and pushed via SSE,
+  // so this flips instantly without rebuilding the message list. The
+  // row is removed/re-appended each render so it always sits at the
+  // end; the pop animation only plays on the sent -> seen flip (or a
+  // brand-new receipt), not on every re-render.
   const oldSeenRow = box.querySelector('#seenRow');
   if (oldSeenRow) oldSeenRow.remove();
   const lastMsg = conv.messages[conv.messages.length - 1];
   if (lastMsg && lastMsg.mine && !lastMsg.pending) {
     const isSeen = !!lastMsg.seen ||
       (conv.partnerReadAt && conv.partnerReadAt >= lastMsg.ts);
+    const label = isSeen ? t().seenLabel : t().sentLabel;
     const seenRow = document.createElement('div');
     seenRow.id = 'seenRow';
     seenRow.className = 'seen-row' + (isSeen ? ' is-seen' : '');
-    seenRow.textContent = (isSeen ? '✓✓ ' : '✓ ') +
-      (isSeen ? t().seenLabel : t().sentLabel);
+    seenRow.setAttribute('role', 'status');
+    seenRow.setAttribute('aria-label', (isSeen ? '✓✓ ' : '✓ ') + label);
+    const justFlipped = seenReceiptState.id === lastMsg.id &&
+      !seenReceiptState.seen && isSeen;
+    const isNewReceipt = seenReceiptState.id !== lastMsg.id;
+    if (justFlipped) seenRow.classList.add('just-seen');
+    else if (isNewReceipt) seenRow.classList.add('seen-enter');
+    seenReceiptState = { id: lastMsg.id, seen: isSeen };
+    seenRow.innerHTML = isSeen
+      ? '<svg class="seen-icon" viewBox="0 0 22 14" fill="none" aria-hidden="true">' +
+        '<defs><linearGradient id="seenCheckGrad" x1="0" y1="0" x2="22" y2="14" gradientUnits="userSpaceOnUse">' +
+        '<stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#2563eb"/>' +
+        '</linearGradient></defs>' +
+        '<path class="check-path check-first" d="M1.5 7.5 5 11 12 2.5" stroke="url(#seenCheckGrad)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<path class="check-path check-second" d="M8.5 7.5 12 11 19 2.5" stroke="url(#seenCheckGrad)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '</svg>'
+      : '<svg class="seen-icon" viewBox="0 0 22 14" fill="none" aria-hidden="true">' +
+        '<path class="check-path" d="M5 7.5 8.5 11 15.5 2.5" stroke="#94a3b8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '</svg>';
+    const seenText = document.createElement('span');
+    seenText.className = 'seen-text';
+    seenText.textContent = label;
+    seenRow.appendChild(seenText);
     box.appendChild(seenRow);
+  } else {
+    seenReceiptState = { id: null, seen: false };
   }
   markChatRead(conv);
   renderedConvId = conv.id;
