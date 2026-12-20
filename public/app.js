@@ -10,7 +10,8 @@ const I18N = {
     humanLabel: 'Prove you are human',
     start: 'Start chatting',
     safetyHint: 'You can share Reels links, but phone numbers and photos are not allowed. Never share your address, passwords or money with a stranger. You can block and report anyone at any time.',
-    privacyNote: 'Privacy: chats are not end-to-end encrypted. For safety and moderation, chats may be reviewed by the site owner.',
+    privacyNote: 'Privacy: your country flag is shown to your chat partner. Chats are not end-to-end encrypted. For safety and moderation, chats may be reviewed by the site owner.',
+    fromCountry: (c) => 'from ' + c,
     savedChats: 'Your saved chats',
     home: 'Home', backToChat: 'Back to chat',
     backToChatWith: (g) => '💬 You have an ongoing chat with a ' + g + '.',
@@ -78,7 +79,8 @@ const I18N = {
     humanLabel: 'প্রমাণ করুন আপনি মানুষ',
     start: 'চ্যাট শুরু করুন',
     safetyHint: 'রিলসের লিংক শেয়ার করতে পারবেন, কিন্তু ফোন নম্বর ও ছবি দেওয়া যাবে না। অপরিচিত কাউকে ঠিকানা, পাসওয়ার্ড বা টাকা দেবেন না। যেকোনো সময় ব্লক ও রিপোর্ট করতে পারবেন।',
-    privacyNote: 'গোপনীয়তা: চ্যাট এন্ড-টু-এন্ড এনক্রিপ্টেড নয়। নিরাপত্তা ও মডারেশনের জন্য সাইট মালিক চ্যাট পর্যালোচনা করতে পারেন।',
+    privacyNote: 'গোপনীয়তা: আপনার দেশের পতাকা চ্যাট সঙ্গীকে দেখানো হয়। চ্যাট এন্ড-টু-এন্ড এনক্রিপ্টেড নয়। নিরাপত্তা ও মডারেশনের জন্য সাইট মালিক চ্যাট পর্যালোচনা করতে পারেন।',
+    fromCountry: (c) => c + ' থেকে',
     savedChats: 'আপনার সেভ করা চ্যাট',
     home: 'হোম', backToChat: 'চ্যাটে ফিরুন',
     backToChatWith: (g) => '💬 একজন ' + g + '-এর সঙ্গে আপনার চ্যাট চলছে।',
@@ -274,6 +276,22 @@ function genderIcon(g) {
   return { female: '♀', male: '♂', nonbinary: '⚧', other: '●' }[g] || '●';
 }
 
+// Country flag from the ISO code (regional indicator symbols), e.g.
+// BD -> 🇧🇩, AE -> 🇦🇪. Country name is shown as the server returns it.
+function flagEmoji(code) {
+  const c = String(code || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(c)) return '';
+  return String.fromCodePoint(...[...c].map((ch) => 0x1F1E6 + ch.charCodeAt(0) - 65));
+}
+function countryLabel(code, name) {
+  const flag = flagEmoji(code);
+  if (!flag) return '';
+  return flag + ' ' + (name || String(code).toUpperCase());
+}
+function partnerCountryLabel(partner) {
+  return partner ? countryLabel(partner.countryCode, partner.countryName) : '';
+}
+
 function renderSignature(state) {
   const conv = state.conversation;
   const msgs = conv ? conv.messages : [];
@@ -281,12 +299,15 @@ function renderSignature(state) {
   return JSON.stringify([
     lang, state.status, homeOverride, state.queueExpiredAt || null,
     dismissedQueueExpiredAt, state.bannedUntil || null,
-    (state.savedChats || []).map((c) => [c.id, c.unread, c.lastActivity, c.lastMessage]),
+    state.me ? state.me.countryCode : null,
+    (state.savedChats || []).map((c) => [c.id, c.unread, c.lastActivity, c.lastMessage,
+      c.partnerCountryCode]),
     (state.friends || []).map((f) => [f.id, f.saved, f.status, f.messageCount,
-      f.lastActivity, f.unread, f.partnerOnline]),
+      f.lastActivity, f.unread, f.partnerOnline, f.partnerCountryCode]),
     conv ? [conv.id, conv.status, conv.saved, conv.iRequestedSave,
       conv.partnerRequestedSave, conv.myResumeCode, conv.partner.gender,
-      conv.partner.online, conv.partner.typing, conv.partnerReadAt || 0, msgs.length,
+      conv.partner.online, conv.partner.typing, conv.partner.countryCode,
+      conv.partnerReadAt || 0, msgs.length,
       last ? last.id : null, last ? !!last.pending : false] : null,
   ]);
 }
@@ -440,13 +461,18 @@ function render(state) {
   document.body.classList.toggle('chatting', showChat);
   if (!showChat) closeChatMenu();
   if (state.status === 'waiting') {
-    $('waitingInfo').textContent = t().waitingHint;
+    const myCountry = state.me
+      ? countryLabel(state.me.countryCode, state.me.countryName) : '';
+    $('waitingInfo').textContent = t().waitingHint +
+      (myCountry ? ' ' + myCountry : '');
   }
   const backBanner = $('backToChatBanner');
   backBanner.hidden = !(homeOverride && state.status === 'chatting' && state.conversation);
   if (!backBanner.hidden) {
+    const backCountry = partnerCountryLabel(state.conversation.partner);
     $('backToChatText').textContent =
-      t().backToChatWith(genderLabel(state.conversation.partner.gender));
+      t().backToChatWith(genderLabel(state.conversation.partner.gender)) +
+      (backCountry ? ' ' + t().fromCountry(backCountry) : '');
   }
   // saved chats on home
   const saved = state.savedChats || [];
@@ -457,7 +483,9 @@ function render(state) {
     const btn = document.createElement('button');
     btn.className = 'saved-item';
     const left = document.createElement('span');
+    const savedCountry = countryLabel(chat.partnerCountryCode, chat.partnerCountryName);
     left.textContent = genderIcon(chat.partnerGender) + ' ' + genderLabel(chat.partnerGender) +
+      (savedCountry ? ' · ' + savedCountry : '') +
       (chat.lastMessage ? ' — ' + chat.lastMessage : '');
     const right = document.createElement('span');
     if (chat.unread > 0) {
@@ -489,8 +517,10 @@ function render(state) {
     const main = document.createElement('span');
     main.className = 'friend-main';
     const title = document.createElement('span');
+    const friendCountry = countryLabel(friend.partnerCountryCode, friend.partnerCountryName);
     title.textContent = genderIcon(friend.partnerGender) + ' ' +
       genderLabel(friend.partnerGender) +
+      (friendCountry ? ' · ' + friendCountry : '') +
       (friend.partnerOnline ? ' 🟢' : '');
     const meta = document.createElement('span');
     meta.className = 'friend-meta';
@@ -586,7 +616,10 @@ function markChatRead(conv) {
 }
 
 function renderChat(conv) {
-  $('partnerTitle').textContent = genderIcon(conv.partner.gender) + ' ' + t().partnerIs(genderLabel(conv.partner.gender));
+  const partnerCountry = partnerCountryLabel(conv.partner);
+  $('partnerTitle').textContent = genderIcon(conv.partner.gender) + ' ' +
+    t().partnerIs(genderLabel(conv.partner.gender)) +
+    (partnerCountry ? ' · ' + t().fromCountry(partnerCountry) : '');
   $('partnerSub').textContent = t().chosenGender + ' · ' +
     (conv.partner.online ? '🟢 ' + t().partnerOnline : '⚪ ' + t().partnerOffline) +
     (conv.saved ? ' · 💾 ' + t().lastSeenSaved : '');

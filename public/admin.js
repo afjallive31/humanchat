@@ -26,6 +26,17 @@ function el(tag, className, text) {
   return node;
 }
 
+// Country flag from ISO code (regional indicators), e.g. BD -> 🇧🇩.
+function flagEmoji(code) {
+  const c = String(code || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(c)) return '';
+  return String.fromCodePoint(...[...c].map((ch) => 0x1F1E6 + ch.charCodeAt(0) - 65));
+}
+function countryLabel(code, name) {
+  const flag = flagEmoji(code);
+  return flag ? flag + ' ' + (name || String(code).toUpperCase()) : '';
+}
+
 function fmtTime(ts) {
   return ts ? new Date(ts).toLocaleString() : '—';
 }
@@ -90,8 +101,11 @@ function renderConversations(conversations) {
   conversations.forEach((conv) => {
     const btn = el('button', 'saved-item admin-conv-item');
     btn.type = 'button';
+    const countries = (conv.participantCountries || [])
+      .map((c) => countryLabel(c.countryCode, c.countryName)).filter(Boolean);
     const left = el('span', null,
       conv.participantGenders.join(' ↔ ') +
+      (countries.length ? ' · ' + countries.join(' ↔ ') : '') +
       ' · ' + conv.messageCount + ' ম্যাসেজ/messages' +
       ' · ' + conv.status + (conv.saved ? ' · 💾 saved' : ''));
     const right = el('span', 'hint', fmtTime(conv.createdAt));
@@ -106,7 +120,10 @@ async function loadConversation(id) {
   $('convDetailCard').hidden = false;
   $('convDetailTitle').textContent = 'চ্যাটের ম্যাসেজ / Chat messages';
   $('convDetailMeta').textContent =
-    conversation.participants.map((p) => p.gender + (p.online ? ' 🟢' : ' ⚪')).join(' ↔ ') +
+    conversation.participants.map((p) => p.gender +
+      (countryLabel(p.countryCode, p.countryName)
+        ? ' ' + countryLabel(p.countryCode, p.countryName) : '') +
+      (p.online ? ' 🟢' : ' ⚪')).join(' ↔ ') +
     ' · ' + conversation.status + (conversation.saved ? ' · 💾 saved' : '') +
     ' · শুরু/started ' + fmtTime(conversation.createdAt) +
     ' · শেষ/last ' + fmtTime(conversation.lastActivity);
@@ -118,7 +135,9 @@ async function loadConversation(id) {
   const firstSender = conversation.participants[0] && conversation.participants[0].id;
   conversation.messages.forEach((m) => {
     const div = el('div', 'msg ' + (m.senderId === firstSender ? 'mine' : 'theirs'));
-    div.appendChild(document.createTextNode(m.senderGender + ': ' + m.text));
+    const senderCountry = countryLabel(m.senderCountryCode, m.senderCountryName);
+    div.appendChild(document.createTextNode(
+      m.senderGender + (senderCountry ? ' ' + senderCountry : '') + ': ' + m.text));
     div.appendChild(el('span', 'time', fmtTime(m.ts)));
     box.appendChild(div);
   });
