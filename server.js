@@ -31,19 +31,13 @@ const ADMIN_COOKIE = 'hc_admin';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 const GENDERS = ['female', 'male', 'nonbinary', 'other'];
-const WANTS = ['anyone', 'female', 'male', 'nonbinary', 'other'];
 const MAX_MESSAGE_LEN = 1000;
 const MAX_MESSAGES_PER_CHAT = 2000;
 const LOBBY_MAX_MESSAGES = 200; // stored lobby history cap
 const LOBBY_SHOW_MESSAGES = 50; // recent lobby messages sent to clients
 const CHALLENGE_TTL_MS = 10 * 60 * 1000; // signed challenges stay valid 10 minutes
-// How long a person may wait in the queue before the search expires and
-// they are told (with a one-tap "search again"). Env override is mainly
-// for tests; production default is 5 minutes.
-const QUEUE_STALE_MS = Math.max(1000,
-  parseInt(process.env.QUEUE_STALE_MS, 10) || 5 * 60 * 1000);
 // Auto-ban: reports from this many DISTINCT partners temporarily ban an
-// identity from joining the queue.
+// identity from starting chats / messaging.
 const REPORT_BAN_THRESHOLD = 3;
 const REPORT_BAN_MS = 24 * 60 * 60 * 1000; // 24 hours
 
@@ -85,7 +79,7 @@ const ERR = {
 let state = {
   identities: {},    // id -> {id, tokenHash, gender, wantGender, countryCode, countryName, createdAt, lastSeen, blocked:[], currentConversationId}
   challengeSecret: null, // generated once, persisted; signs human-check challenges
-  queue: [],         // [{identityId, ts}]
+  queue: [],         // legacy matching queue, cleared on startup (no matching anymore)
   conversations: {}, // id -> {id, participants:[a,b], messages:[], saved, saveRequests:{}, codes:{id:{hash,plain}}, status, endedBy, createdAt, lastActivity, readAt:{}, typingAt:{}}
   reports: [],       // [{id, reporterId, reportedId, conversationId, reason, recentMessages, ts}]
   lobby: [],         // public waiting-room messages [{id, senderId, gender, countryCode, countryName, text, ts}]
@@ -316,6 +310,7 @@ function applyCountryFromRequest(identity, req) {
     if (!current || !setIdentityCountry(current, country)) return;
     persist();
     notifyIdentity(current.id);
+    notifyPeopleChanged();
     const conv = current.currentConversationId
       ? state.conversations[current.currentConversationId] : null;
     if (conv) notifyConversation(conv); // partner sees the flag appear
@@ -664,7 +659,7 @@ function adminStats() {
   const lifetime = lifetimeStats();
   return {
     online: onlineCount(),
-    waiting: state.queue.length,
+    waiting: 0, // matching removed; kept for admin/owner-check compatibility
     // Currently-stored counts (can go down as old chats expire)…
     totalIdentities: Object.keys(state.identities).length,
     totalConversations: conversations.length,
@@ -784,89 +779,82 @@ async function verifyHuman(body, ip) {
   return verifyChallenge(body.challengeId, body.answer);
 }
 
-// -------------------------------------------------------------- matching ---
-function compatible(a, b) {
-  const wantOk = (x, y) => x.wantGender === 'anyone' || x.wantGender === y.gender;
-  return wantOk(a, b) && wantOk(b, a);
-}
-
+// ------------------------------------------------------- direct chat ---
+// No matching/queue: after joining, home lists people who are online
+// (gender + country flag + online/busy status) and tapping a person
+// starts a private chat with them directly. No accept step: an idle
+// recipient is taken into the chat; a busy recipient sees it in their
+// old-friends list (unread badge) and can open it when ready.
+// Block/report/leave remain available in every chat.
 function isBanned(identity) {
   return !!identity && !!identity.bannedUntil && identity.bannedUntil > now();
 }
-
-// Queue entries carry queuedAt (when the search started) separately
-// from ts (last sign of life, refreshed by polls). A search expires
-// QUEUE_STALE_MS after queuedAt even if the client is still polling —
-// previously the poll refresh meant a waiting search never expired and
-// then silently reset. On expiry the identity is flagged
-// (queueExpiredAt) so the client can show a clear notice with a
-// one-tap "search again" instead of silently dropping to home.
-const queueTimers = new Map(); // identityId -> expiry timeout
-function clearQueueTimer(identityId) {
-  const timer = queueTimers.get(identityId);
-  if (timer) { clearTimeout(timer); queueTimers.delete(identityId); }
+function isOnline(identity) {
+  return !!identity && now() - identity.lastSeen < 90 * 1000;
 }
-function queueEntryExpired(q, t = now()) {
-  return t - (q.queuedAt || q.ts) >= QUEUE_STALE_MS || t - q.ts >= QUEUE_STALE_MS;
+// Opaque public handle for the people list: derived from the identity
+// id, never the id itself and never anything secret.
+function personKey(identityId) {
+  return sha256('humanchat-person:' + identityId).slice(0, 32);
 }
-function expireQueueEntry(identityId) {
-  clearQueueTimer(identityId);
-  const entry = state.queue.find((q) => q.identityId === identityId);
-  if (!entry) return false;
-  if (!queueEntryExpired(entry)) { scheduleQueueExpiry(entry); return false; }
-  state.queue = state.queue.filter((q) => q.identityId !== identityId);
-  const identity = state.identities[identityId];
-  if (identity && !identity.currentConversationId) {
-    identity.queueExpiredAt = now(); // client shows notice + search again
+function identityByPersonKey(key) {
+  if (typeof key !== 'string' || !/^[a-f0-9]{32}$/.test(key)) return null;
+  return Object.values(state.identities)
+    .find((i) => personKey(i.id) === key) || null;
+}
+function isBusy(identity) {
+  if (!identity || !identity.currentConversationId) return false;
+  const conv = state.conversations[identity.currentConversationId];
+  return !!conv && conv.status === 'active';
+}
+function notifyPeopleChanged() {
+  // Presence / busy / unread changed: refresh everyone with a stream.
+  notifyIdentities(Object.keys(state.identities));
+}
+function peopleFor(identity) {
+  const unreadByPartner = new Map();
+  for (const c of Object.values(state.conversations)) {
+    if (!c.participants.includes(identity.id)) continue;
+    const pid = c.participants.find((x) => x !== identity.id);
+    const n = countUnread(c, identity.id, c.readAt[identity.id] || 0);
+    if (n) unreadByPartner.set(pid, (unreadByPartner.get(pid) || 0) + n);
   }
-  persist();
-  notifyIdentity(identityId); // instant via SSE; pollers see it next poll
-  return true;
+  return Object.values(state.identities)
+    .filter((other) => other.id !== identity.id && isOnline(other) &&
+      !isBanned(other) &&
+      !identity.blocked.includes(other.id) &&
+      !(other.blocked || []).includes(identity.id))
+    .sort((a, b) => b.lastSeen - a.lastSeen)
+    .slice(0, 100)
+    .map((other) => ({
+      key: personKey(other.id),
+      gender: other.gender, // chosen by them; not verified
+      ...publicCountry(other), // flag + country name; never the IP
+      online: true,
+      busy: isBusy(other),
+      unread: unreadByPartner.get(other.id) || 0,
+    }));
 }
-function scheduleQueueExpiry(entry) {
-  if (queueTimers.has(entry.identityId)) return;
-  const delay = Math.max(0, (entry.queuedAt || entry.ts) + QUEUE_STALE_MS - now());
-  const timer = setTimeout(() => expireQueueEntry(entry.identityId), delay);
-  if (timer.unref) timer.unref();
-  queueTimers.set(entry.identityId, timer);
+function conversationBetween(aId, bId) {
+  const pair = Object.values(state.conversations)
+    .filter((c) => c.participants.includes(aId) && c.participants.includes(bId))
+    .sort((x, y) => y.lastActivity - x.lastActivity);
+  return pair.find((c) => c.status === 'active') ||
+    pair.find((c) => c.saved) || null;
 }
-
-function tryMatch(identity) {
-  if (isBanned(identity)) { leaveQueue(identity); return null; }
-  // Remove stale / invalid queue entries first. This runs on every waiting
-  // poll, so it must only persist when something actually changed —
-  // otherwise each waiting user writes the whole state to Postgres
-  // every couple of seconds.
-  const queueBefore = state.queue.length;
-  const expiredIds = [];
-  state.queue = state.queue.filter((q) => {
-    const other = state.identities[q.identityId];
-    if (!other || isBanned(other)) { clearQueueTimer(q.identityId); return false; }
-    if (q.identityId === identity.id) return true; // handled below
-    if (other.currentConversationId) { clearQueueTimer(q.identityId); return false; }
-    if (queueEntryExpired(q)) {
-      clearQueueTimer(q.identityId);
-      other.queueExpiredAt = now();
-      expiredIds.push(q.identityId);
-      return false;
-    }
-    return true;
-  });
-  let changed = state.queue.length !== queueBefore;
-  for (let i = 0; i < state.queue.length; i++) {
-    const other = state.identities[state.queue[i].identityId];
-    if (!other || other.id === identity.id) continue;
-    if (identity.blocked.includes(other.id) || other.blocked.includes(identity.id)) continue;
-    if (!compatible(identity, other)) continue;
-    clearQueueTimer(other.id);
-    clearQueueTimer(identity.id);
-    identity.queueExpiredAt = null;
-    other.queueExpiredAt = null;
-    state.queue.splice(i, 1);
-    state.queue = state.queue.filter((q) => q.identityId !== identity.id);
-    const conv = {
+// Start (or reopen) a direct private chat. Returns {conv} or {error,code}.
+function startDirectChat(identity, other) {
+  if (!other || other.id === identity.id) return { error: ERR.invalid, code: 400 };
+  if (isBanned(identity)) return { error: ERR.banned(identity), code: 403 };
+  if (identity.blocked.includes(other.id) ||
+      (other.blocked || []).includes(identity.id)) {
+    return { error: ERR.cannotMessage, code: 403 };
+  }
+  let conv = conversationBetween(identity.id, other.id);
+  if (!conv) {
+    conv = {
       id: uid(),
-      participants: [other.id, identity.id],
+      participants: [identity.id, other.id],
       messages: [],
       saved: false,
       saveRequests: {},
@@ -880,39 +868,20 @@ function tryMatch(identity) {
     };
     state.conversations[conv.id] = conv;
     bumpLifetime('chats');
+  } else if (conv.status === 'ended') {
+    conv.status = 'active'; // reopening a saved chat by tapping the person
+    conv.endedBy = null;
+  }
+  identity.currentConversationId = conv.id;
+  // No accept step: an idle recipient goes straight into the chat. A
+  // busy recipient keeps their current chat and finds this one waiting
+  // in old friends / the people list unread badge.
+  if (!isBusy(other) || other.currentConversationId === conv.id) {
     other.currentConversationId = conv.id;
-    identity.currentConversationId = conv.id;
-    persist();
-    notifyIdentities([other.id, identity.id, ...expiredIds]); // instant via SSE
-    return conv;
   }
-  const mine = state.queue.find((q) => q.identityId === identity.id);
-  if (!mine) {
-    const entry = { identityId: identity.id, ts: now(), queuedAt: now() };
-    state.queue.push(entry);
-    scheduleQueueExpiry(entry);
-    changed = true;
-  } else if (queueEntryExpired(mine)) {
-    // Search ran its full time with no match: expire with a notice
-    // (queueExpiredAt) instead of silently resetting to home.
-    clearQueueTimer(identity.id);
-    state.queue = state.queue.filter((q) => q.identityId !== identity.id);
-    identity.queueExpiredAt = now();
-    changed = true;
-    expiredIds.push(identity.id);
-  } else {
-    if (!mine.queuedAt) mine.queuedAt = mine.ts; // pre-existing entries
-    mine.ts = now(); // still waiting: refresh in memory only, no DB write
-    scheduleQueueExpiry(mine);
-  }
-  if (changed) persist();
-  if (expiredIds.length) notifyIdentities(expiredIds);
-  return null;
-}
-
-function leaveQueue(identity) {
-  clearQueueTimer(identity.id);
-  state.queue = state.queue.filter((q) => q.identityId !== identity.id);
+  persist();
+  notifyPeopleChanged();
+  return { conv };
 }
 
 // Auto-ban after reports from REPORT_BAN_THRESHOLD distinct partners
@@ -929,7 +898,6 @@ function applyReportBan(reported) {
   reported.bannedUntil = now() + REPORT_BAN_MS;
   reported.lastBannedAt = now();
   reported.banCount = (reported.banCount || 0) + 1;
-  leaveQueue(reported);
   return true;
 }
 
@@ -943,25 +911,13 @@ function endConversation(conv, byId) {
   if (me && me.currentConversationId === conv.id) me.currentConversationId = null;
   persist();
   notifyConversation(conv);
+  notifyPeopleChanged();
 }
 
 // ------------------------------------------------------------ cleanup ------
 setInterval(() => {
   const t = now();
   let changed = false;
-  const notifyIds = new Set();
-  const queueBefore = state.queue.length;
-  state.queue = state.queue.filter((q) => {
-    const keep = !queueEntryExpired(q, t);
-    if (!keep) {
-      clearQueueTimer(q.identityId);
-      const ident = state.identities[q.identityId];
-      if (ident && !ident.currentConversationId) ident.queueExpiredAt = t;
-      notifyIds.add(q.identityId); // tell them their search expired
-    }
-    return keep;
-  });
-  if (state.queue.length !== queueBefore) changed = true;
   // All conversations are retained (owner's decision): ended unsaved
   // chats are NOT auto-deleted, so the admin can open any past chat.
   // Users still cannot reopen an unsaved ended chat.
@@ -980,7 +936,6 @@ setInterval(() => {
     }
   }
   if (changed) persist();
-  if (notifyIds.size) notifyIdentities([...notifyIds]);
 }, 60 * 1000).unref();
 
 // --------------------------------------------------------- serialization ---
@@ -1072,6 +1027,7 @@ function savedChatsFor(identity) {
       const readAt = c.readAt[identity.id] || 0;
       return {
         id: c.id,
+        partnerKey: personKey(partner.id),
         partnerGender: partner.gender,
         partnerCountryCode: publicCountry(partner).countryCode,
         partnerCountryName: publicCountry(partner).countryName,
@@ -1095,6 +1051,7 @@ function friendsFor(identity) {
     const prev = byPartner.get(partner.id);
     const entry = prev || {
       id: c.id,
+      partnerKey: personKey(partner.id),
       partnerGender: partner.gender,
       partnerCountryCode: publicCountry(partner).countryCode,
       partnerCountryName: publicCountry(partner).countryName,
@@ -1102,6 +1059,7 @@ function friendsFor(identity) {
       lastActivity: c.lastActivity,
       messageCount: 0,
       saved: false,
+      canOpen: false,
       status: c.status,
       unread: 0,
       _savedAt: 0,
@@ -1112,11 +1070,12 @@ function friendsFor(identity) {
     entry.messageCount += c.messages.length;
     entry.lastActivity = Math.max(entry.lastActivity, c.lastActivity);
     entry.unread += countUnread(c, identity.id, c.readAt[identity.id] || 0);
-    if (c.status === 'active') entry.status = 'active';
+    if (c.status === 'active') { entry.status = 'active'; entry.canOpen = true; }
     // A saved conversation is the one tapping the friend should reopen.
     if (c.saved && c.lastActivity >= entry._savedAt) {
       entry.id = c.id;
       entry.saved = true;
+      entry.canOpen = true;
       entry._savedAt = c.lastActivity;
       if (entry.status !== 'active') entry.status = c.status;
     } else if (!entry.saved && c.lastActivity >= entry.lastActivity) {
@@ -1132,11 +1091,9 @@ function friendsFor(identity) {
 }
 
 // -------------------------------------------------------------- lobby ----
-// Public waiting-room chat: while waiting for a match (or idle on the
-// home screen after joining), people can still talk to everyone else
-// who is around, so nobody sits in silence when no match is available.
-// Same content rules as private chat. When a private match starts the
-// lobby is hidden and private chat takes over.
+// Public lobby chat: on the home screen after joining, people can
+// talk to everyone else who is around. Same content rules as private
+// chat. During a private chat the lobby is hidden.
 function ensureLobby() {
   if (!Array.isArray(state.lobby)) state.lobby = [];
   return state.lobby;
@@ -1163,34 +1120,35 @@ function stateFor(identity, opts = {}) {
   identity.lastSeen = now(); // in memory only; never persisted on its own
   const conv = identity.currentConversationId
     ? state.conversations[identity.currentConversationId] : null;
-  const waiting = state.queue.some((q) => q.identityId === identity.id);
-  const status = conv ? 'chatting' : waiting ? 'waiting' : 'idle';
+  const status = conv ? 'chatting' : 'idle';
   const since = conv && opts.convId === conv.id ? opts.sinceMsgId : null;
-  // Saved chats + old friends are only shown on the home screen. The
-  // client asks for them with ?home=1 when it goes home mid-chat, so
-  // ordinary chat polls stay light.
+  // People online + saved chats + old friends are shown on the home
+  // screen. The client asks for them with ?home=1 when it goes home
+  // mid-chat, so ordinary chat polls stay light.
   const showHomeLists = status === 'idle' || opts.home === true;
   return {
-    me: { gender: identity.gender, wantGender: identity.wantGender, ...publicCountry(identity) },
+    me: {
+      key: personKey(identity.id),
+      gender: identity.gender,
+      wantGender: identity.wantGender || 'anyone', // legacy, unused
+      ...publicCountry(identity),
+    },
     status,
-    // Set when a waiting search expired: client shows a notice with a
-    // one-tap "search again" instead of silently resetting to home.
-    queueExpiredAt: status === 'idle' && identity.queueExpiredAt &&
-      now() - identity.queueExpiredAt < 24 * 3600 * 1000
-      ? identity.queueExpiredAt : null,
+    queueExpiredAt: null, // legacy matching field, kept for old clients
     bannedUntil: isBanned(identity) ? identity.bannedUntil : null,
     conversation: conv ? publicConversation(conv, identity, since) : null,
-    // Lobby is for waiting/idle users; a private match takes over.
+    // Online people to tap and chat with directly (home screen only).
+    people: showHomeLists ? peopleFor(identity) : [],
+    // Lobby is for the home screen; a private chat takes over.
     lobby: status === 'chatting' ? [] : publicLobby(identity),
     savedChats: showHomeLists ? savedChatsFor(identity) : [],
     friends: showHomeLists ? friendsFor(identity) : [],
-    // Online/waiting counts are owner-only (admin dashboard); never public.
   };
 }
 
 // ------------------------------------------------------ real-time (SSE) --
 // Server-Sent Events push the same incremental state the poll returns,
-// the moment something happens (match, message, typing, save, leave...),
+// the moment something happens (direct chat, message, typing, save, leave...),
 // so replies arrive instantly instead of on the next ~1.5s poll. The
 // client falls back to adaptive polling whenever SSE is unavailable.
 //
@@ -1311,13 +1269,7 @@ function handleEvents(req, res, query, identity) {
   res.on('error', () => closeSseClient(client));
   res.write('retry: 3000\n\n');
   res.write('event: ready\ndata: {"ok":true}\n\n');
-  // A waiting user may have become matchable while disconnected.
-  let matched = null;
-  if (!identity.currentConversationId &&
-      state.queue.some((q) => q.identityId === identity.id)) {
-    matched = tryMatch(identity); // notifies both sides, including us
-  }
-  if (!matched) pushStateToClient(client);
+  pushStateToClient(client);
 }
 
 // ---------------------------------------------------------------- http -----
@@ -1485,7 +1437,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     }
     return sendJson(res, 200, {
       online: onlineCount(),
-      waiting: state.queue.length,
+      waiting: 0, // matching removed; kept for compatibility
       totalMessagesEver: lifetime.totalMessagesEver,
       totalUsersEver: lifetime.totalUsersEver,
       totalChatsEver: lifetime.totalChatsEver,
@@ -1630,7 +1582,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     }
     if (body.adult !== true) return sendJson(res, 400, { error: ERR.needAdult });
     if (!GENDERS.includes(body.gender)) return sendJson(res, 400, { error: ERR.pickGender });
-    const wantGender = WANTS.includes(body.wantGender) ? body.wantGender : 'anyone';
+    const wantGender = 'anyone'; // preferred-gender matching removed
     if (!(await verifyHuman(body, ip))) {
       return sendJson(res, 400, { error: ERR.humanFailed });
     }
@@ -1651,15 +1603,10 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       identity.lastSeen = now();
     }
     applyCountryFromRequest(identity, req); // flag shown to partner
-    if (body.queue === true && isBanned(identity)) {
-      return sendJson(res, 403, { error: ERR.banned(identity) });
-    }
-    if (body.queue === true && !identity.currentConversationId) {
-      identity.queueExpiredAt = null; // fresh search
-      tryMatch(identity);
-    }
+    // body.queue / body.wantGender from old clients are ignored:
+    // joining lands on home with the online-people list + lobby.
     persist();
-    notifyIdentity(identity.id); // sync any other tabs instantly
+    notifyPeopleChanged(); // appear in everyone's people list instantly
     return sendJson(res, 200, { token, state: stateFor(identity) });
   }
 
@@ -1683,12 +1630,12 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
           setIdentityToken(identity, token);
           identity.lastSeen = now();
           applyCountryFromRequest(identity, req); // update flag if moved
-          leaveQueue(identity);
           identity.currentConversationId = conv.id;
           if (conv.status === 'ended') { conv.status = 'active'; conv.endedBy = null; }
           conv.readAt[identity.id] = now();
           persist();
           notifyConversation(conv);
+          notifyPeopleChanged();
           return sendJson(res, 200, { token, state: stateFor(identity) });
         }
       }
@@ -1709,37 +1656,28 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
   }
 
   if (pathname === '/api/state' && req.method === 'GET') {
-    // A waiting user may have become matchable (e.g. partner just joined).
-    if (!identity.currentConversationId &&
-        state.queue.some((q) => q.identityId === identity.id)) {
-      tryMatch(identity);
-    }
     return sendJson(res, 200, stateFor(identity, {
       convId: query.get('conv'), sinceMsgId: query.get('since'),
       home: query.get('home') === '1',
     }));
   }
 
-  if (pathname === '/api/queue' && req.method === 'POST') {
-    if (isBanned(identity)) {
-      leaveQueue(identity);
-      return sendJson(res, 403, { error: ERR.banned(identity) });
-    }
-    if (identity.currentConversationId) {
-      const conv = state.conversations[identity.currentConversationId];
-      if (conv && conv.status === 'active') return sendJson(res, 200, stateFor(identity));
-      identity.currentConversationId = null;
-    }
-    identity.queueExpiredAt = null; // fresh search (incl. "search again")
-    tryMatch(identity);
+  // Legacy matching endpoints: old clients get plain home state.
+  if ((pathname === '/api/queue' || pathname === '/api/queue/leave') &&
+      req.method === 'POST') {
     return sendJson(res, 200, stateFor(identity));
   }
 
-  if (pathname === '/api/queue/leave' && req.method === 'POST') {
-    leaveQueue(identity);
-    identity.queueExpiredAt = null; // deliberate cancel/dismiss, no notice
-    persist();
-    notifyIdentity(identity.id);
+  // Direct chat: tap a person in the online list to talk to them.
+  const personMatch = pathname.match(/^\/api\/people\/([a-f0-9]{32})\/chat$/);
+  if (personMatch && req.method === 'POST') {
+    if (rateLimited('direct:' + identity.id, 30, 60 * 1000)) {
+      return sendJson(res, 429, { error: ERR.tooFast });
+    }
+    const other = identityByPersonKey(personMatch[1]);
+    if (!other) return sendJson(res, 404, { error: ERR.notFound });
+    const started = startDirectChat(identity, other);
+    if (started.error) return sendJson(res, started.code, { error: started.error });
     return sendJson(res, 200, stateFor(identity));
   }
 
@@ -1796,17 +1734,25 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     }));
 
     if (action === 'open') {
-      if (!conv.saved) return sendJson(res, 400, { error: ERR.onlySavedReopen });
-      leaveQueue(identity);
+      // Saved chats reopen anytime; a direct chat someone started with
+      // you (still active) opens from old friends too. Ended unsaved
+      // chats stay closed.
+      if (!conv.saved && conv.status !== 'active') {
+        return sendJson(res, 400, { error: ERR.onlySavedReopen });
+      }
       identity.currentConversationId = conv.id;
       if (conv.status === 'ended') { conv.status = 'active'; conv.endedBy = null; }
       conv.readAt[identity.id] = now();
       persist();
       notifyConversation(conv);
+      notifyPeopleChanged();
       return replyState();
     }
 
     if (action === 'messages') {
+      if (isBanned(identity)) {
+        return sendJson(res, 403, { error: ERR.banned(identity) });
+      }
       if (conv.status !== 'active' && !conv.saved) {
         return sendJson(res, 400, { error: ERR.chatEnded });
       }
@@ -1841,6 +1787,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       delete conv.typingAt[identity.id];
       persist();
       notifyConversation(conv); // partner sees it instantly, no poll wait
+      notifyPeopleChanged(); // unread badges in people/friends lists
       return replyState();
     }
 
@@ -1907,8 +1854,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     }
 
     if (action === 'leave') {
-      endConversation(conv, identity.id);
-      if (body.next === true) tryMatch(identity);
+      endConversation(conv, identity.id); // body.next legacy: no matching
       return replyState();
     }
 
@@ -1955,6 +1901,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       }
       persist();
       notifyIdentities([identity.id, partner.id]);
+      notifyPeopleChanged();
       return replyState();
     }
 
@@ -1968,6 +1915,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       delete state.conversations[conv.id];
       persist();
       notifyIdentities(participants);
+      notifyPeopleChanged();
       return replyState();
     }
   }
@@ -1999,8 +1947,7 @@ server.headersTimeout = 80000;
 loadState().then(() => {
   rebuildTokenIndex();
   if (ensureLifetime()) persist(); // seed all-time counters from stored data
-  // Re-arm queue-expiry timers for searches persisted across a restart.
-  state.queue.forEach((q) => scheduleQueueExpiry(q));
+  state.queue = []; // matching removed: drop any legacy queue entries
   server.listen(PORT, () => console.log('HumanChat listening on port ' + PORT));
 }).catch((e) => {
   console.error('HumanChat failed to start:', e);

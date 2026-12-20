@@ -2,17 +2,18 @@
 
 Talk to a real human, anywhere in the world. **No login. No ads.**
 
-- Pick your gender and who you want to chat with
+- Pick your gender
 - Pass a quick human-vs-bot check (math question + honeypot, or Cloudflare Turnstile if configured)
 - Confirm you are 18+
-- Get matched with another person who is waiting
+- See who is online (gender + country flag) and tap anyone to start a
+  private chat instantly — no matching, no waiting, no accept step
 - If **both** of you agree, the chat is saved and each of you gets a **secret resume code**
   (`HC-XXXX-XXXX-XXXX`) to reopen the same chat later, on any device, right where you left off
 - Tap **🏠 Home** while chatting to visit the home page without leaving the chat;
   a "Back to chat" banner returns you. Home lists your saved chats and **old friends**
   (past partners on this device: gender, last talked, message count, saved/ended) —
   tapping a saved friend reopens that chat
-- Next partner, block, and report are built in
+- Block and report are built in; anyone can join with anyone automatically
 - English / বাংলা interface toggle
 - Stylish product landing page: gradient/glass hero with live badge, trust
   chips and a chat preview, feature cards (no login, no ads, country flag,
@@ -29,12 +30,11 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   The server validates `replyToId` against the same conversation/lobby
   (invalid ids are ignored) and stores a snippet snapshot, so the quote
   survives history caps; sender identity ids are never exposed
-- Lobby / লবি: a public waiting-room chat, so if no match is available yet
-  people can still talk with everyone who is waiting (also shown on the home
-  screen after joining). Latest 50 messages shown, gender + country flag per
-  message, same phone/photo/email/profanity/spam filters and rate limit as
-  private chat, realtime via SSE/polling. A private match hides the lobby;
-  it returns when waiting again. Stored lobby history is capped at 200
+- Lobby / লবি: a public chat on the home screen after joining, so people
+  can talk with everyone who is online. Latest 50 messages shown, gender +
+  country flag per message, same phone/photo/email/profanity/spam filters
+  and rate limit as private chat, realtime via SSE/polling. A private chat
+  hides the lobby; it returns on the home screen. Stored lobby history is capped at 200
   messages and the admin dashboard shows the lobby message count
 - Country flag: each person sees which country their partner is messaging
   from (flag + country name in the chat header, saved chats and old-friends
@@ -52,7 +52,7 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 ## How it works
 
 - One Node.js file (`server.js`), no framework, no build step. The web page is in `public/`.
-- Replies are instant: the server pushes match/message/typing/save/leave
+- Replies are instant: the server pushes direct-chat/message/typing/save/leave
   events over Server-Sent Events (`GET /api/events`) the moment they happen,
   with a 25-second heartbeat so proxies keep the stream open and multiple
   tabs per person supported. EventSource cannot send an Authorization
@@ -60,20 +60,21 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   ticket (`POST /api/events/ticket`, Bearer-authenticated) — the long-lived
   identity token never appears in a URL. If SSE fails or disconnects, the
   client automatically falls back to adaptive polling (about every 1.5
-  seconds while chatting, 2 seconds while waiting, slower when idle) and
+  seconds while chatting, slower when idle) and
   reconnects SSE with backoff; while SSE is live, polling relaxes to a
   30-second safety net. Pushed/poll payloads send only messages newer than
   the last one seen (incremental), new messages are appended to the DOM
   instead of re-rendering the whole list, and your own message appears
   instantly as a pending (🕐) bubble that is reconciled with the confirmed
   message (echoed `clientId`) instead of duplicating. First paint needs one `/api/bootstrap`
-  round trip; joining and queueing are a single request. Static files are
+  round trip; joining is a single request. Static files are
   gzip-compressed and served under versioned URLs (`/app.js?v=<hash>`) with
   one-year immutable caching, so repeat visits load almost instantly.
   Polling/typing never write to the database — persistence is coalesced to
   at most one snapshot per second and only on real changes. How many people
-  are online/waiting is **not public** — only the owner sees those counts,
-  in the admin dashboard.
+  counts are **not public** — only the owner sees those counts, in the
+  admin dashboard. (Joined users do see the online-people list itself:
+  gender, country flag and online/busy status, so they can tap to chat.)
 - Identity = a random token kept in the browser's local storage. No name, email or password.
 - Storage: if `DATABASE_URL` is set, state is kept in Postgres (one JSONB document —
   simple and fine for a small site). Otherwise a local `data.json` file is used (testing only).
@@ -84,7 +85,8 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   2,000 messages. Note storage grows over time — state is one JSONB document, so for a
   busy site plan a move to proper tables / archiving.
 - Safety built in: 18+ confirmation, report (stores the last 10 messages for review),
-  block (blocked pairs are never re-matched), rate limits on joining/resuming/messaging,
+  block (blocked pairs cannot start a chat again and are hidden from each
+  other's online list), rate limits on joining/resuming/messaging,
   1,000-character message limit. Reels/short-video links (Facebook, Instagram, YouTube
   Shorts, TikTok) may be shared and render as a tappable card; phone numbers (including
   Bengali digits), email addresses, and photos (image links/data URLs — there is no
@@ -93,12 +95,9 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   links, many links at once, money/giveaway pitches with a link) are also blocked
   server-side with a bilingual message; ordinary conversation and reels links are
   unaffected. Reports from **3 distinct partners** temporarily ban that identity from
-  joining the queue for **24 hours** (duplicate reports from one person never stack;
+  starting chats / messaging for **24 hours** (duplicate reports from one person never stack;
   after a served ban, fresh reports are needed to re-trigger). The admin dashboard
   shows how many people are banned now.
-- If nobody is found within about 5 minutes of waiting, the search expires with a
-  clear bilingual notice (beep + title flash if the tab is hidden) and a one-tap
-  **আবার খুঁজুন / Search again** button instead of silently resetting to home.
 - Seen receipts: a stylish pill badge under your last message — grey single
   check + "পাঠানো হয়েছে / Sent", flipping with a pop animation to a blue
   gradient double check + "দেখেছেন / Seen" once your partner has read it,
@@ -120,7 +119,6 @@ npm test      # end-to-end test with two simulated users
 
 Environment variables (see `.env.example`): `PORT`, `DATABASE_URL`, `TRUST_PROXY`,
 `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET`, `ADMIN_PASSWORD`, `CHALLENGE_SECRET` (optional),
-`QUEUE_STALE_MS` (optional waiting-search expiry, default 5 minutes),
 `OWNER_CHECK_TOKEN` (optional, enables `GET /api/owner-check`).
 
 ## Owner admin dashboard
@@ -132,7 +130,7 @@ Only the site owner can see site totals and moderation details:
    Never commit the password to GitHub or put it in `render.yaml`.
 2. Open **`/admin`** on your site (e.g. `https://your-site.example/admin`) and sign in
    with that password.
-3. The dashboard (বাংলা + English) shows: how many people are **online** and **waiting**,
+3. The dashboard (বাংলা + English) shows: how many people are **online**,
    total users, total chats, **total messages**, saved chats, and reports. It also lists
    every conversation (created time, status, participant genders, message count,
    saved or not) and lets the owner open a conversation's messages for moderation,
@@ -149,7 +147,7 @@ Security notes:
   invalidates all existing admin sessions; logging out revokes that session.
 - The dashboard shows all-time lifetime counters (messages, people, chats, saved chats,
   reports, plus a last-30-days daily breakdown) that only ever increase — deleting a
-  chat never lowers them — alongside currently-stored counts and online/waiting.
+  chat never lowers them — alongside currently-stored counts and online count.
 - Because the owner can review chats, the public home page carries a privacy note
   saying chats are not end-to-end encrypted and the owner may review chats and
   reports for safety/moderation. Keep that note if you change the home page.
@@ -266,7 +264,7 @@ Cloudflare Turnstile is free and much stronger:
 - The math human check is a stateless HMAC-signed challenge (10-minute TTL),
   so correct answers stay valid across restarts/redeploys. The signing secret
   is generated once and kept in the persisted state, or set `CHALLENGE_SECRET`.
-- On a match / new message there is a gentle beep (after the first tap, per
+- On a new direct chat / new message there is a gentle beep (after the first tap, per
   browser autoplay rules) and the tab title flashes while the tab is hidden.
 - Share preview: Open Graph/Twitter meta tags with `/og.svg` (some platforms
   prefer PNG previews; the SVG works where supported) and `theme-color`.
@@ -293,7 +291,7 @@ Cloudflare Turnstile is free and much stronger:
 ## Project layout
 
 ```
-server.js        the whole backend (API, matching, storage, admin API)
+server.js        the whole backend (API, direct chat, storage, admin API)
 public/          index.html, style.css, app.js (EN/বাংলা UI); privacy.html, terms.html, robots.txt, sitemap.xml, og.svg; manifest.webmanifest, sw.js, icon-192.png, icon-512.png (PWA); admin.html + admin.js (owner dashboard at /admin)
 test/e2e.js      end-to-end test: two users, save, resume, report, block, restart, admin dashboard
 render.yaml      Render Blueprint (free web service + free Postgres)
