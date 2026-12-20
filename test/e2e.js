@@ -405,7 +405,7 @@ async function main() {
     check('home button, back-to-chat banner and current-chats card exist',
       /id="homeBtn"[^>]*aria-label="Home \/ হোম"[^>]*>🏠/.test(homeHtml) &&
       /id="backToChatBanner"[^>]*hidden[\s\S]*id="backToChatBtn"/.test(homeHtml) &&
-      /id="friendsCard"[^>]*hidden[\s\S]*data-i18n="oldFriends"[\s\S]*id="friendsList"/.test(homeHtml));
+      /id="friendsCard"[^>]*hidden[\s\S]*id="friendsTitle"[\s\S]*id="savedFriendsEmpty"[\s\S]*id="friendsList"[\s\S]*data-i18n="oldFriends"[\s\S]*id="activeChatsList"/.test(homeHtml));
     check('app.js has home navigation and Bengali friends labels',
       /homeOverride/.test(appJs) &&
       /আপনার চ্যাট/.test(appJs) && /চ্যাটে ফিরুন/.test(appJs) &&
@@ -526,6 +526,36 @@ async function main() {
       /দুজনে রাজি হয়ে সেভ করলে/.test(privacyHtml) &&
       /both agree to save/.test(termsHtml) &&
       !/own device/.test(privacyHtml) && !/own device/.test(termsHtml));
+    // Saved friends must be impossible to miss (Afjal: saved chat not
+    // visible on home): FIRST card on home (before hero/join/people/
+    // lobby), always shown to a joined user with count even at 0,
+    // empty-state guidance, tap-to-reopen + expiry, and a
+    // "See on home / হোমে দেখুন" button in the saved banner.
+    check('saved friends is first on home, always shown with count (bilingual)',
+      homeHtml.indexOf('id="friendsCard"') > -1 &&
+      homeHtml.indexOf('id="friendsCard"') < homeHtml.indexOf('class="home-top"') &&
+      homeHtml.indexOf('id="friendsCard"') < homeHtml.indexOf('id="peopleCard"') &&
+      homeHtml.indexOf('id="friendsCard"') < homeHtml.indexOf('id="lobbyCard"') &&
+      /class="card saved-friends-card" id="friendsCard"/.test(homeHtml) &&
+      /id="friendsTitle">💾 Saved friends \(0\)<\/h2>/.test(homeHtml) &&
+      /id="savedFriendsCountBadge"/.test(homeHtml) &&
+      /id="savedFriendsEmpty"[^>]*data-i18n="savedFriendsEmpty"/.test(homeHtml) &&
+      /id="saveSeeHomeBtn"[^>]*hidden>🏠 See on home<\/button>/.test(homeHtml) &&
+      /friendsCard\.hidden = !token \|\| !showHome/.test(appJs) &&
+      !/friendsCard.*friends\.length === 0/.test(appJs) &&
+      /friendsTitle\.textContent = t\(\)\.savedFriends\(savedCount\)/.test(appJs) &&
+      /savedEmpty\.hidden = savedFriends\.length > 0/.test(appJs) &&
+      /savedFriendsEmpty: 'No saved friends yet/.test(appJs) &&
+      /এখনো কোনো বন্ধু সেভ করা নেই/.test(appJs) &&
+      /tapToReopen: 'Tap to reopen'/.test(appJs) &&
+      /আবার খুলতে চাপ দিন/.test(appJs) &&
+      /seeOnHome: 'See on home'/.test(appJs) &&
+      /seeOnHome: 'হোমে দেখুন'/.test(appJs) &&
+      /seeHomeBtn\.hidden = save\.status !== 'saved'/.test(appJs) &&
+      /saveSeeHomeBtnEl\.onclick/.test(appJs) &&
+      /saved-friends-highlight/.test(appJs) &&
+      /\.saved-friends-card \{/.test(css) &&
+      /\.saved-count-badge \{/.test(css));
     check('app.js human-check failure auto-fetches a fresh question',
       /handleJoinError/.test(appJs) &&
       /মানুষ-যাচাই/.test(appJs) && /newQuestion/.test(appJs) &&
@@ -1613,6 +1643,10 @@ async function main() {
     const beforeAccept = Date.now();
     r = await api('/api/conversations/' + savedConvId + '/save-accept',
       { token: tokenS2, body: {} });
+    check('save-accept response already lists it in Saved friends (home shows it)',
+      r.data.savedFriendsCount === 1 &&
+      r.data.friends.some((f) => f.id === savedConvId && f.saved === true &&
+        typeof f.savedUntil === 'number'));
     check('both agreed: saved for only 2 days from agreement',
       r.data.conversation.save.status === 'saved' &&
       r.data.conversation.save.savedUntil >= beforeAccept + 2 * 24 * 3600 * 1000 - 5000 &&
