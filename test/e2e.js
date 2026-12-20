@@ -188,6 +188,16 @@ async function main() {
       /\.chat-menu\[hidden\] \{ display: none !important; \}/.test(css) &&
       /\.menu-wrap \{ position: relative;/.test(css) &&
       /\.chat-menu \{[^}]*position: absolute; right: 0; top: calc\(100% \+ 8px\);/.test(css));
+    // Home navigation + old friends: Home button in the chat header,
+    // back-to-chat banner and friends card on the home screen.
+    check('home button, back-to-chat banner and old-friends card exist',
+      /id="homeBtn"[^>]*aria-label="Home \/ হোম"[^>]*>🏠/.test(homeHtml) &&
+      /id="backToChatBanner"[^>]*hidden[\s\S]*id="backToChatBtn"/.test(homeHtml) &&
+      /id="friendsCard"[^>]*hidden[\s\S]*data-i18n="oldFriends"[\s\S]*id="friendsList"/.test(homeHtml));
+    check('app.js has home navigation and Bengali friends labels',
+      /homeOverride/.test(appJs) &&
+      /পুরান বন্ধু/.test(appJs) && /চ্যাটে ফিরুন/.test(appJs) &&
+      /params\.set\('home', '1'\)/.test(appJs));
 
     // Human check + 18+ gate reject bad joins.
     let human = await solveChallenge();
@@ -226,6 +236,18 @@ async function main() {
     r = await api('/api/state', { token: tokenA });
     check('A receives B\u2019s message',
       r.data.conversation.messages.some((m) => m.text === 'Hi A, this is B' && !m.mine));
+    check('ordinary chat poll carries no friends list (stays light)',
+      Array.isArray(r.data.friends) && r.data.friends.length === 0);
+    // Going home mid-chat (?home=1) lists old friends without leaving.
+    r = await api('/api/state?home=1', { token: tokenA });
+    check('home state mid-chat lists the current partner as a friend',
+      r.data.status === 'chatting' &&
+      r.data.friends.length === 1 &&
+      r.data.friends[0].partnerGender === 'male' &&
+      r.data.friends[0].messageCount === 2 &&
+      r.data.friends[0].saved === false &&
+      r.data.friends[0].status === 'active' &&
+      typeof r.data.friends[0].lastActivity === 'number');
 
     // Performance: incremental poll sends only messages after the cursor.
     const lastMsgId = r.data.conversation.messages[r.data.conversation.messages.length - 1].id;
@@ -306,6 +328,12 @@ async function main() {
     r = await api('/api/conversations/' + convId + '/leave', { token: tokenA, body: {} });
     check('A leaves, saved chat listed on home',
       r.data.status === 'idle' && r.data.savedChats.length === 1);
+    check('old friends list shows the saved, ended chat on home',
+      r.data.friends.length === 1 &&
+      r.data.friends[0].id === convId &&
+      r.data.friends[0].saved === true &&
+      r.data.friends[0].status === 'ended' &&
+      r.data.friends[0].messageCount === 8);
 
     // Resume on a "new device" (no token) with code + human check.
     human = await solveChallenge();
