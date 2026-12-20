@@ -129,6 +129,8 @@ async function main() {
     check('admin login disabled without ADMIN_PASSWORD', r.status === 404);
     r = await api('/api/admin/stats');
     check('admin stats disabled without ADMIN_PASSWORD', r.status === 404);
+    r = await api('/api/admin/backup');
+    check('admin backup disabled without ADMIN_PASSWORD', r.status === 404);
 
     // Online/waiting counts are private: no public stats endpoint.
     r = await api('/api/stats');
@@ -327,6 +329,60 @@ async function main() {
       /handleJoinError/.test(appJs) &&
       /মানুষ-যাচাই/.test(appJs) && /newQuestion/.test(appJs) &&
       /নতুন প্রশ্ন দেওয়া হয়েছে/.test(appJs));
+    // Queue expiry notice + one-tap search again (bilingual).
+    check('queue-expired view with search-again button exists',
+      /id="view-queue-expired"[^>]*hidden[\s\S]*id="searchAgainBtn"[^>]*data-i18n="searchAgain"/.test(homeHtml) &&
+      /queueExpiredAt/.test(appJs) && /আবার খুঁজুন/.test(appJs) &&
+      /Search again/.test(appJs) && /খোঁজার সময় শেষ/.test(appJs) &&
+      /notify\('expired'\)/.test(appJs));
+    // Emoji picker + seen receipts in the client.
+    check('emoji picker button/grid and seen receipts exist',
+      /id="emojiBtn"[^>]*aria-haspopup="true"/.test(homeHtml) &&
+      /id="emojiPicker" class="emoji-picker" hidden/.test(homeHtml) &&
+      /EMOJIS/.test(appJs) && /setRangeText\(emoji/.test(appJs) &&
+      /closeEmojiPicker/.test(appJs) &&
+      /✓✓/.test(appJs) && /seenLabel/.test(appJs) && /দেখেছেন/.test(appJs) &&
+      /\/read'/.test(appJs) && /markChatRead/.test(appJs));
+    // PWA: manifest, icons, service worker (shell only, never API/admin).
+    check('home page has PWA manifest/meta/install button',
+      /rel="manifest" href="\/manifest\.webmanifest"/.test(homeHtml) &&
+      /name="mobile-web-app-capable" content="yes"/.test(homeHtml) &&
+      /rel="apple-touch-icon" href="\/icon-192\.png"/.test(homeHtml) &&
+      /id="installBtn"[^>]*hidden/.test(homeHtml) &&
+      /beforeinstallprompt/.test(appJs) &&
+      /serviceWorker\.register\('\/sw\.js'\)/.test(appJs));
+    res = await fetch(BASE + '/manifest.webmanifest');
+    const manifest = await res.json().catch(() => ({}));
+    check('manifest.webmanifest: HumanChat, standalone, logo icons',
+      res.status === 200 &&
+      /application\/manifest\+json/.test(res.headers.get('content-type') || '') &&
+      manifest.short_name === 'HumanChat' && manifest.display === 'standalone' &&
+      manifest.start_url === '/' && manifest.theme_color === '#0f172a' &&
+      manifest.icons.some((i) => i.src === '/icon-192.png' && i.sizes === '192x192') &&
+      manifest.icons.some((i) => i.src === '/icon-512.png' && i.sizes === '512x512'));
+    for (const iconPath of ['/icon-192.png', '/icon-512.png']) {
+      res = await fetch(BASE + iconPath);
+      const bytes = Buffer.from(await res.arrayBuffer());
+      check(iconPath + ' served as PNG logo',
+        res.status === 200 && /image\/png/.test(res.headers.get('content-type') || '') &&
+        bytes[0] === 0x89 && bytes[1] === 0x50 && bytes.length > 1000);
+    }
+    res = await fetch(BASE + '/sw.js');
+    const swJs = await res.text();
+    check('service worker caches shell only, never API/admin/chat data',
+      res.status === 200 && /no-cache/.test(res.headers.get('cache-control') || '') &&
+      /humanchat-shell/.test(swJs) &&
+      /url\.pathname\.startsWith\('\/api\/'\)/.test(swJs) &&
+      /url\.pathname === '\/admin'/.test(swJs) &&
+      /event\.request\.mode === 'navigate'/.test(swJs) &&
+      !/caches\.match\(event\.request\)[\s\S]*api/.test(swJs.split('isStaticAsset')[0]));
+    // Admin backup button + banned count label in the dashboard client.
+    res = await fetch(BASE + '/admin.js');
+    const adminJs = await res.text();
+    check('admin dashboard has backup download + banned count',
+      /id="backupBtn"[^>]*>⬇️ ব্যাকআপ ডাউনলোড \/ Download backup/.test(adminHtml) &&
+      /\/api\/admin\/backup/.test(adminJs) && /bannedNow/.test(adminJs) &&
+      /এখন ব্যান/.test(adminJs));
 
     // Human check + 18+ gate reject bad joins.
     let human = await solveChallenge();
@@ -421,6 +477,14 @@ async function main() {
       ['image file link blocked', 'dekho https://example.com/photo.jpg'],
       ['image-hosting link blocked', 'https://i.imgur.com/abc123'],
       ['data URL image blocked', 'data:image/png;base64,iVBORw0KGgo='],
+      ['English profanity blocked', 'fuck you'],
+      ['spaced-out profanity blocked', 'm a d a r c h o d'],
+      ['Bengali transliteration profanity blocked', 'tui ekta khankir pola'],
+      ['Bengali script profanity blocked', 'তুই মাদারচোদ'],
+      ['spam shortener link blocked', 'click here https://bit.ly/abc123'],
+      ['repeated link spam blocked', 'https://example.com/offer https://example.com/offer'],
+      ['many links spam blocked', 'https://a.example.com https://b.example.com https://c.example.com https://d.example.com'],
+      ['money pitch with link blocked', 'earn money fast https://example.com/join'],
     ];
     for (const [name, text] of blocked) {
       r = await api('/api/conversations/' + convId + '/messages',
@@ -657,6 +721,130 @@ async function main() {
       r.data.totalChatsEver === lifetimeBefore.totalChatsEver &&
       r.data.totalSavedChatsEver === lifetimeBefore.totalSavedChatsEver &&
       r.data.totalReportsEver === lifetimeBefore.totalReportsEver);
+
+    // --- Queue expiry, auto-ban, seen receipts, backup ---
+    // Restart with a short queue expiry so the 5-minute search timeout
+    // can be exercised in seconds (admin session survives: it is signed
+    // with ADMIN_PASSWORD, not stored server-side).
+    server.kill();
+    await new Promise((r2) => setTimeout(r2, 600));
+    server = startServer({ ADMIN_PASSWORD: 'test-admin-password', QUEUE_STALE_MS: '1500' });
+    await waitHealth();
+
+    const tokenE = await joinUser('female', 'anyone');
+    r = await api('/api/queue', { token: tokenE, body: {} });
+    check('queue expiry: user waits first', r.data.status === 'waiting');
+    const expiryStream = await openSse(tokenE);
+    await expiryStream.waitFor('"status":"waiting"');
+    await expiryStream.waitFor('"status":"idle"', 6000);
+    check('queue expiry pushed via SSE instead of silently resetting', true);
+    expiryStream.close();
+    r = await api('/api/state', { token: tokenE });
+    check('expired search state carries queueExpiredAt notice flag',
+      r.data.status === 'idle' && typeof r.data.queueExpiredAt === 'number');
+    r = await api('/api/queue', { token: tokenE, body: {} });
+    check('search again requeues and clears the expiry notice',
+      r.data.status === 'waiting' && r.data.queueExpiredAt === null);
+    r = await api('/api/queue/leave', { token: tokenE, body: {} });
+    check('cancelling after search again shows no expiry notice',
+      r.data.status === 'idle' && r.data.queueExpiredAt === null);
+
+    // Auto-ban: reports from 3 distinct partners ban for 24h; duplicate
+    // reports from one person do not stack.
+    const tokenX = await joinUser('male', 'anyone');
+    const reporterTokens = [];
+    for (let i = 0; i < 3; i++) reporterTokens.push(await joinUser('female', 'anyone'));
+    async function matchWithReporter(i) {
+      await api('/api/queue', { token: tokenX, body: {} });
+      const matched = await api('/api/queue', { token: reporterTokens[i], body: {} });
+      if (matched.data.status !== 'chatting') throw new Error('reporter match failed');
+      return matched.data.conversation.id;
+    }
+    let banConvId = await matchWithReporter(0);
+    r = await api('/api/conversations/' + banConvId + '/messages',
+      { token: tokenX, body: { text: 'class e bondhu der sathe adda dilam, balo acho to?' } });
+    check('normal Bengali transliteration not blocked by profanity filter',
+      r.status === 200);
+    await api('/api/conversations/' + banConvId + '/report',
+      { token: reporterTokens[0], body: { reason: 'Harassment or abuse' } });
+    await api('/api/conversations/' + banConvId + '/report',
+      { token: reporterTokens[0], body: { reason: 'Harassment or abuse' } });
+    await api('/api/conversations/' + banConvId + '/leave',
+      { token: reporterTokens[0], body: {} });
+    r = await api('/api/queue', { token: tokenX, body: {} });
+    check('duplicate reports from one person do not ban', r.data.status === 'waiting');
+    await api('/api/queue/leave', { token: tokenX, body: {} });
+    banConvId = await matchWithReporter(1);
+    await api('/api/conversations/' + banConvId + '/report',
+      { token: reporterTokens[1], body: { reason: 'Spam or scam' } });
+    await api('/api/conversations/' + banConvId + '/leave',
+      { token: reporterTokens[1], body: {} });
+    banConvId = await matchWithReporter(2);
+    r = await api('/api/conversations/' + banConvId + '/report',
+      { token: reporterTokens[2], body: { reason: 'Harassment or abuse' } });
+    check('third distinct report ends the chat (auto-ban)',
+      r.status === 200 && r.data.status === 'idle');
+    r = await api('/api/queue', { token: tokenX, body: {} });
+    check('banned identity cannot join the queue (bilingual error)',
+      r.status === 403 && /ব্যান/.test(r.data.error) && /temporarily banned/.test(r.data.error));
+    human = await solveChallenge();
+    r = await api('/api/join', {
+      token: tokenX,
+      body: { gender: 'male', wantGender: 'anyone', adult: true, queue: true, ...human },
+    });
+    check('banned identity cannot rejoin via /api/join queue either', r.status === 403);
+    r = await api('/api/admin/stats', { cookie: adminCookie });
+    check('admin stats show banned count', r.status === 200 && r.data.bannedNow >= 1);
+
+    // Seen receipts over SSE: S sends (✓), T reads, S is pushed ✓✓.
+    const tokenS = await joinUser('female', 'anyone');
+    const tokenT = await joinUser('male', 'anyone');
+    await api('/api/queue', { token: tokenS, body: {} });
+    r = await api('/api/queue', { token: tokenT, body: {} });
+    const seenConvId = r.data.conversation.id;
+    const seenStream = await openSse(tokenS, { conv: seenConvId });
+    await seenStream.waitFor('event: ready');
+    r = await api('/api/conversations/' + seenConvId + '/messages',
+      { token: tokenS, body: { text: 'Seen test hello' } });
+    check('own message starts as sent, not seen (✓)',
+      r.data.conversation.messages.some((m) => m.text === 'Seen test hello' &&
+        m.mine && m.seen === false));
+    const seenMark = seenStream.text().length;
+    await api('/api/conversations/' + seenConvId + '/read', { token: tokenT, body: {} });
+    // Incremental SSE payload carries partnerReadAt; the client flips
+    // ✓ to ✓✓ in place from that (full state below carries seen:true).
+    for (let i = 0; i < 50 &&
+        !/"partnerReadAt":[1-9]/.test(seenStream.text().slice(seenMark)); i++) {
+      await new Promise((r2) => setTimeout(r2, 100));
+    }
+    check('seen receipt pushed instantly via SSE (✓✓)',
+      /"partnerReadAt":[1-9]/.test(seenStream.text().slice(seenMark)));
+    seenStream.close();
+    r = await api('/api/state', { token: tokenS });
+    check('seen state persists in poll state with partnerReadAt',
+      r.data.conversation.partnerReadAt > 0 &&
+      r.data.conversation.messages.some((m) => m.text === 'Seen test hello' && m.seen === true));
+    await api('/api/conversations/' + seenConvId + '/leave', { token: tokenS, body: {} });
+    await api('/api/conversations/' + seenConvId + '/leave', { token: tokenT, body: {} });
+
+    // Backup export: owner-only, full state, dated attachment filename.
+    r = await api('/api/admin/backup');
+    check('admin backup requires login', r.status === 401);
+    res = await fetch(BASE + '/api/admin/backup', { headers: { Cookie: adminCookie } });
+    const backupText = await res.text();
+    const backup = JSON.parse(backupText);
+    check('admin backup downloads full state with date filename',
+      res.status === 200 &&
+      /attachment; filename="humanchat-backup-\d{4}-\d{2}-\d{2}\.json"/.test(
+        res.headers.get('content-disposition') || '') &&
+      /no-store/.test(res.headers.get('cache-control') || '') &&
+      backup.app === 'HumanChat' && !!backup.exportedAt &&
+      !!backup.state && !!backup.state.identities &&
+      !!backup.state.conversations && Array.isArray(backup.state.reports) &&
+      backup.state.lifetime.totalMessagesEver >= 13 &&
+      Object.values(backup.state.identities).every((i) => !i.token) &&
+      Object.values(backup.state.identities).some((i) => typeof i.tokenHash === 'string') &&
+      !backupText.includes(tokenX));
 
     r = await api('/api/admin/logout', { cookie: adminCookie, body: {} });
     check('admin logout', r.status === 200);
