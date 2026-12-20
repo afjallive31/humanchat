@@ -251,10 +251,17 @@ async function main() {
       /country/.test(privacyHtml) && /flag/.test(privacyHtml) &&
       /দেশের নাম পতাকাসহ/.test(privacyHtml) &&
       /IP address are <strong>not shown<\/strong>/.test(privacyHtml) &&
-      /Reels/.test(privacyHtml) && /kept until it is deleted/.test(privacyHtml) &&
+      /Reels/.test(privacyHtml) &&
+      /When a chat ends, its history is automatically removed/.test(privacyHtml) &&
+      /চ্যাট শেষ হলেই হিস্ট্রি অটোমেটিক মুছে যাবে/.test(privacyHtml) &&
+      /kept for 2 days only/.test(privacyHtml) &&
+      /শুধু ২ দিন রাখা হয়/.test(privacyHtml) &&
+      /automatically deleted/.test(privacyHtml) &&
+      /Lobby messages are automatically removed after 2 days/.test(privacyHtml) &&
+      /লবির ম্যাসেজ ২ দিন পর অটোমেটিক মুছে যায়/.test(privacyHtml) &&
+      !/kept until it is deleted/.test(privacyHtml) &&
       !/All chats.*retained/.test(privacyHtml) &&
       !/সব চ্যাটই.*সেভ থাকে/.test(privacyHtml) &&
-      !/Unsaved chats are deleted/.test(privacyHtml) &&
       /do not sell your data/.test(privacyHtml) &&
       /id="hc-logo"/.test(privacyHtml) &&
       /\/style\.css\?v=[a-f0-9]+/.test(privacyHtml));
@@ -267,6 +274,11 @@ async function main() {
       /block and report anyone at any time/.test(termsHtml) &&
       /For safety and moderation, chats may be reviewed by the site owner\./.test(termsHtml) &&
       /নিরাপত্তা ও মডারেশনের জন্য সাইট মালিক চ্যাট পর্যালোচনা করতে পারেন।/.test(termsHtml) &&
+      /kept for 2 days only/.test(termsHtml) &&
+      /শুধু ২ দিন রাখা হয়/.test(termsHtml) &&
+      /When an unsaved chat ends, its history is automatically removed/.test(termsHtml) &&
+      /সেভ না করা চ্যাট শেষ হলেই হিস্ট্রি অটোমেটিক মুছে যাবে/.test(termsHtml) &&
+      !/kept until deleted/.test(termsHtml) &&
       !/All chats.*retained/.test(termsHtml) &&
       !/সব চ্যাটই.*সেভ থাকে/.test(termsHtml) &&
       /remove access/.test(termsHtml) && /18 or older/.test(termsHtml));
@@ -305,8 +317,12 @@ async function main() {
     check('home footer links to privacy and terms',
       /href="\/privacy" data-i18n="privacyLink"/.test(homeHtml) &&
       /href="\/terms" data-i18n="termsLink"/.test(homeHtml));
-    check('home privacy note uses the short moderation line',
+    check('home privacy note: moderation line + auto-remove / 2-day saved',
       /For safety and moderation, chats may be reviewed by the site owner\./.test(homeHtml) &&
+      /When a chat ends, its history is automatically removed/.test(homeHtml) &&
+      /kept for 2 days only/.test(homeHtml) &&
+      /Save for 2 days/.test(homeHtml) &&
+      !/pick up the chat anytime/.test(homeHtml) &&
       !/All chats.*retained/.test(homeHtml));
     check('share preview: OG + Twitter meta, theme-color, versioned og image',
       /property="og:title"/.test(homeHtml) &&
@@ -666,6 +682,11 @@ async function main() {
     check('B sees partner wants to save', r.data.conversation.partnerRequestedSave === true);
     r = await api('/api/conversations/' + convId + '/save', { token: tokenB, body: {} });
     check('save completes when B also agrees', r.data.conversation.saved === true);
+    check('saved chat expires 2 days from saving (savedAt/expiresAt exposed)',
+      typeof r.data.conversation.savedAt === 'number' &&
+      Math.abs(r.data.conversation.savedAt - Date.now()) < 60000 &&
+      r.data.conversation.expiresAt ===
+        r.data.conversation.savedAt + 2 * 24 * 3600 * 1000);
     const codeB = r.data.conversation.myResumeCode;
     check('B receives a resume code', /^HC-/.test(codeB || ''));
     r = await api('/api/state', { token: tokenA });
@@ -677,8 +698,10 @@ async function main() {
 
     // A leaves; chat stays saved and listed.
     r = await api('/api/conversations/' + convId + '/leave', { token: tokenA, body: {} });
-    check('A leaves, saved chat listed on home',
-      r.data.status === 'idle' && r.data.savedChats.length === 1);
+    check('A leaves, saved chat listed on home with expiry',
+      r.data.status === 'idle' && r.data.savedChats.length === 1 &&
+      r.data.savedChats[0].expiresAt > Date.now() + 47 * 3600 * 1000 &&
+      r.data.savedChats[0].expiresAt < Date.now() + 49 * 3600 * 1000);
     check('old friends list shows the saved, ended chat on home',
       r.data.friends.length === 1 &&
       r.data.friends[0].id === convId &&
@@ -824,7 +847,7 @@ async function main() {
 
     r = await api('/api/admin/stats', { cookie: adminCookie });
     check('admin stats include totals (messages, chats, saved, reports)',
-      r.status === 200 && r.data.totalMessages === 13 &&
+      r.status === 200 && r.data.totalMessages === 9 &&
       r.data.totalConversations >= 1 && r.data.savedChats === 1 &&
       r.data.reportsCount === 1 && r.data.totalIdentities >= 2 &&
       typeof r.data.online === 'number' && typeof r.data.waiting === 'number');
@@ -890,13 +913,15 @@ async function main() {
     check('admin reports list', r.status === 200 && r.data.reportsCount === 1 &&
       r.data.reports[0].reason === 'Spam or scam');
 
-    // All chats are retained: the ended, unsaved SSE chat is still
-    // listed and openable by the admin (no 30-minute auto-delete).
+    // Retention: the ended, unsaved SSE chat's history was removed
+    // automatically when it ended — even the admin cannot open it.
+    // (Lifetime counters above still counted its messages.)
     r = await api('/api/admin/conversations/' + conv2Id, { cookie: adminCookie });
-    check('ended unsaved chat is retained and openable in admin',
-      r.status === 200 && r.data.conversation.saved === false &&
-      r.data.conversation.status === 'ended' &&
-      r.data.conversation.messages.some((m) => m.text === 'Fallback poll hello'));
+    check('ended unsaved chat history auto-removed (admin gets 404)',
+      r.status === 404);
+    r = await api('/api/admin/conversations', { cookie: adminCookie });
+    check('ended unsaved chat absent from admin conversation list',
+      !(r.data.conversations || []).some((c) => c.id === conv2Id));
 
     // Lifetime counters must survive chat deletion: delete the saved
     // chat, stored counts drop, all-time totals stay exactly the same.
@@ -1112,6 +1137,12 @@ async function main() {
     const lobbyJs = await res.text();
     check('client has bilingual lobby labels', lobbyJs.includes("lobbyTitle: 'Lobby'") &&
       lobbyJs.includes("lobbyTitle: 'লবি'") && lobbyJs.includes('/api/lobby/messages'));
+    check('client privacy/save text is bilingual 2-day retention',
+      lobbyJs.includes('kept for 2 days only') &&
+      lobbyJs.includes('শুধু ২ দিন রাখা হবে') &&
+      lobbyJs.includes('history is automatically removed') &&
+      lobbyJs.includes('হিস্ট্রি অটোমেটিক মুছে যাবে') &&
+      lobbyJs.includes('expiresOn') && lobbyJs.includes('expiryDateLabel'));
     // A direct private chat takes over: lobby hidden and sending blocked.
     const tokenL3 = await joinUser('female', 'anyone');
     r = await startDirect(tokenL3, tokenL1);
@@ -1210,6 +1241,132 @@ async function main() {
     check('lobby storage capped at 200 messages',
       afterCap.lobby.length === 200 &&
       afterCap.lobby[afterCap.lobby.length - 1].text === 'lobby cap trim check');
+
+    // --- Retention: unsaved deleted on end, saved kept 2 days ---
+    r = await api('/api/admin/login', { body: { password: 'test-admin-password' } });
+    const retentionAdminCookie = (r.headers.get('set-cookie') || '').split(';')[0];
+    check('admin re-login for retention checks', r.status === 200);
+
+    // Unsaved: leave removes history for both sides immediately.
+    const tokenR1 = await joinUser('female', 'anyone');
+    const tokenR2 = await joinUser('male', 'anyone');
+    r = await startDirect(tokenR1, tokenR2);
+    const unsavedConvId = r.data.conversation.id;
+    await api('/api/conversations/' + unsavedConvId + '/messages',
+      { token: tokenR1, body: { text: 'Unsaved secret hello' } });
+    r = await api('/api/conversations/' + unsavedConvId + '/leave',
+      { token: tokenR1, body: {} });
+    check('leaving an unsaved chat returns home, nothing saved/listed',
+      r.data.status === 'idle' && r.data.savedChats.length === 0 &&
+      r.data.friends.length === 0 &&
+      !JSON.stringify(r.data).includes('Unsaved secret hello'));
+    r = await api('/api/state', { token: tokenR2 });
+    check('partner also loses unsaved history when chat ends',
+      r.data.status === 'idle' && !r.data.conversation &&
+      r.data.friends.length === 0 &&
+      !JSON.stringify(r.data).includes('Unsaved secret hello'));
+    r = await api('/api/admin/conversations/' + unsavedConvId,
+      { cookie: retentionAdminCookie });
+    check('unsaved ended chat deleted server-side (admin 404)', r.status === 404);
+    r = await api('/api/conversations/' + unsavedConvId + '/open',
+      { token: tokenR1, body: {} });
+    check('unsaved ended chat cannot be reopened', r.status === 404);
+
+    // Report+block an unsaved chat: history removed, but the report
+    // snapshot (last messages) is kept for safety review.
+    const tokenR3 = await joinUser('female', 'anyone');
+    const tokenR4 = await joinUser('male', 'anyone');
+    r = await startDirect(tokenR3, tokenR4);
+    const reportedConvId = r.data.conversation.id;
+    await api('/api/conversations/' + reportedConvId + '/messages',
+      { token: tokenR4, body: { text: 'Reported unsaved message' } });
+    r = await api('/api/conversations/' + reportedConvId + '/report',
+      { token: tokenR3, body: { reason: 'Harassment or abuse', block: true } });
+    check('report+block ends unsaved chat and returns home',
+      r.status === 200 && r.data.status === 'idle');
+    r = await api('/api/admin/conversations/' + reportedConvId,
+      { cookie: retentionAdminCookie });
+    check('reported unsaved chat history removed (admin 404)', r.status === 404);
+    r = await api('/api/admin/reports', { cookie: retentionAdminCookie });
+    check('report snapshot kept after unsaved history removal',
+      (r.data.reports || []).some((rep2) =>
+        rep2.conversationId === reportedConvId &&
+        (rep2.recentMessages || []).some((m) => m.text === 'Reported unsaved message')));
+
+    // Saved by both: kept, listed with expiry, code works — until
+    // 2 days after saving, then deleted and the code stops working.
+    const tokenV1 = await joinUser('female', 'anyone');
+    const tokenV2 = await joinUser('male', 'anyone');
+    r = await startDirect(tokenV1, tokenV2);
+    const savedConvId = r.data.conversation.id;
+    await api('/api/conversations/' + savedConvId + '/messages',
+      { token: tokenV1, body: { text: 'Saved for two days hello' } });
+    await api('/api/conversations/' + savedConvId + '/save', { token: tokenV1, body: {} });
+    r = await api('/api/conversations/' + savedConvId + '/save', { token: tokenV2, body: {} });
+    const savedCode = r.data.conversation.myResumeCode;
+    check('retention saved chat has code + 2-day expiry',
+      /^HC-/.test(savedCode || '') &&
+      r.data.conversation.expiresAt ===
+        r.data.conversation.savedAt + 2 * 24 * 3600 * 1000);
+    r = await api('/api/conversations/' + savedConvId + '/leave',
+      { token: tokenV1, body: {} });
+    check('saved chat survives leaving (kept, listed with expiry)',
+      r.data.status === 'idle' && r.data.savedChats.length === 1 &&
+      r.data.savedChats[0].id === savedConvId &&
+      typeof r.data.savedChats[0].expiresAt === 'number');
+
+    // Simulate 2 days passing: backdate savedAt in stored state, add
+    // an old + a fresh lobby message and legacy ended/active unsaved
+    // chats, then restart (startup + on-access prune must enforce).
+    server.kill();
+    await new Promise((r2) => setTimeout(r2, 500));
+    const aged = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    const agedSaved = aged.conversations[savedConvId];
+    agedSaved.savedAt = Date.now() - 2 * 24 * 3600 * 1000 - 1000;
+    aged.lobby.push(
+      { id: 'oldlobby1', senderId: 'seed', gender: 'other', countryCode: null,
+        countryName: null, text: 'old lobby message', ts: Date.now() - 3 * 24 * 3600 * 1000 },
+      { id: 'freshlobby1', senderId: 'seed', gender: 'other', countryCode: null,
+        countryName: null, text: 'fresh lobby message', ts: Date.now() });
+    aged.conversations.legacyended1 = {
+      id: 'legacyended1', participants: ['seed-a', 'seed-b'],
+      messages: [{ id: 'legacymsg1', senderId: 'seed-a', text: 'legacy ended', ts: Date.now() }],
+      saved: false, saveRequests: {}, codes: {}, status: 'ended', endedBy: 'seed-a',
+      createdAt: Date.now(), lastActivity: Date.now(), readAt: {}, typingAt: {},
+    };
+    aged.conversations.legacyactive1 = {
+      id: 'legacyactive1', participants: ['seed-a', 'seed-b'],
+      messages: [{ id: 'legacymsg2', senderId: 'seed-a', text: 'legacy stale', ts: Date.now() - 3 * 24 * 3600 * 1000 }],
+      saved: false, saveRequests: {}, codes: {}, status: 'active', endedBy: null,
+      createdAt: Date.now() - 3 * 24 * 3600 * 1000,
+      lastActivity: Date.now() - 3 * 24 * 3600 * 1000, readAt: {}, typingAt: {},
+    };
+    fs.writeFileSync(DATA_FILE, JSON.stringify(aged));
+    server = startServer({ ADMIN_PASSWORD: 'test-admin-password' });
+    await waitHealth();
+    r = await api('/api/state', { token: tokenV1 });
+    check('saved chat deleted after 2 days (no longer listed)',
+      r.data.savedChats.length === 0 &&
+      !JSON.stringify(r.data).includes('Saved for two days hello'));
+    check('lobby messages auto-expire after 2 days, fresh ones stay',
+      !r.data.lobby.some((m) => m.text === 'old lobby message') &&
+      r.data.lobby.some((m) => m.text === 'fresh lobby message'));
+    human = await solveChallenge();
+    r = await api('/api/resume', { body: { code: savedCode, adult: true, ...human } });
+    check('resume code stops working after saved chat expires', r.status === 404);
+    r = await api('/api/admin/login', { body: { password: 'test-admin-password' } });
+    const expiryAdminCookie = (r.headers.get('set-cookie') || '').split(';')[0];
+    r = await api('/api/admin/conversations/' + savedConvId,
+      { cookie: expiryAdminCookie });
+    check('expired saved chat deleted server-side (admin 404)', r.status === 404);
+    r = await api('/api/admin/conversations', { cookie: expiryAdminCookie });
+    check('legacy ended/stale unsaved chats pruned on startup/access',
+      !(r.data.conversations || []).some((c) =>
+        c.id === 'legacyended1' || c.id === 'legacyactive1' || c.id === savedConvId));
+    r = await api('/api/admin/stats', { cookie: expiryAdminCookie });
+    check('lifetime counters stay after retention deletions (counts only)',
+      r.status === 200 && r.data.totalMessagesEver >= 13 &&
+      r.data.totalSavedChatsEver >= 2 && r.data.savedChats === 0);
 
     console.log('\nAll ' + passed + ' checks passed.');
   } finally {
