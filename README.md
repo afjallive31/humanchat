@@ -80,14 +80,24 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - Installable as an app (PWA): add it to the home screen; the service
   worker caches the static shell only, never chat/API data
 - ✓ sent / ✓✓ seen receipts
-- Quote-reply / কোট-রিপ্লাই: tap, long-press, swipe right, or use the ↩
-  button on a specific message to reply to it (Messenger style). The
+- Quote-reply / কোট-রিপ্লাই: swipe right, use the ↩ button, or the ↩
+  in the reaction picker to reply to a specific message (Messenger style). The
   composer shows the quoted message with a cancel ✕; the sent bubble
   shows the quote above the reply text, and tapping the quote scrolls
   to and highlights the original. Works in private chat and the lobby.
   The server validates `replyToId` against the same conversation/lobby
   (invalid ids are ignored) and stores a snippet snapshot, so the quote
   survives history caps; sender identity ids are never exposed
+- Reactions / রিএকশন: tap or long-press a partner's message (or its
+  ☺ button) and pick ❤️ 😂 😮 😢 👍 — the badge shows on the bubble
+  corner and both sides see it instantly via SSE. Picking another
+  emoji changes your reaction; picking the same one again (or ✕)
+  removes it. Works in private chat and the lobby (others' messages).
+  Stored on the message itself (one per person, aggregated
+  `{emoji, count, mine}` to clients, never who reacted), so reactions
+  are deleted together with the chat on leave/block/report, or with
+  the lobby message after 1 day. Swipe-right / ↩ still quote-replies,
+  and the picker carries a ↩ reply option too
 - Lobby / লবি: a public chat on the home screen after joining, so people
   can talk with everyone who is online. Latest 30 messages shown, gender +
   country flag per message, same phone/photo/email/profanity/spam filters

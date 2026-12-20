@@ -78,6 +78,8 @@ const ERR = {
   lobbyChatting: 'প্রাইভেট চ্যাট চলার সময় লবিতে ম্যাসেজ পাঠানো যাবে না। / You cannot message the lobby during a private chat.',
   saveNotRequested: 'সেভের কোনো অনুরোধ নেই। / There is no save request to answer.',
   saveExpired: 'সেভের অনুরোধের সময় শেষ হয়ে গেছে। / The save request has expired.',
+  invalidReaction: 'এই রিএকশন দেওয়া যাবে না। / That reaction is not allowed.',
+  messageNotFound: 'ম্যাসেজ পাওয়া যায়নি। / Message not found.',
   banned: (identity) => {
     const hours = Math.max(1, Math.ceil(((identity && identity.bannedUntil) - Date.now()) / 3600000));
     return 'অনেক রিপোর্ট পাওয়ায় আপনি সাময়িকভাবে ব্যান হয়েছেন। প্রায় ' + hours +
@@ -1380,6 +1382,47 @@ function publicReplyTo(replyTo, identityId) {
   };
 }
 
+// Message reactions: tap / long-press a partner's message and pick
+// ❤️ 😂 😮 😢 👍. Stored on the message as {identityId: emoji} (one
+// per person; picking another changes it, picking the same again or
+// sending emoji:null removes it), so reactions are deleted together
+// with the chat (leave/block/report) or the lobby message (1-day
+// expiry) — no separate history. Clients only ever see aggregated
+// {emoji, count, mine}; never who reacted.
+const REACTION_EMOJIS = ['❤️', '😂', '😮', '😢', '👍'];
+function publicReactions(message, identityId) {
+  const byEmoji = new Map();
+  for (const [who, emoji] of Object.entries(message.reactions || {})) {
+    if (!REACTION_EMOJIS.includes(emoji)) continue;
+    const entry = byEmoji.get(emoji) || { emoji, count: 0, mine: false };
+    entry.count++;
+    if (who === identityId) entry.mine = true;
+    byEmoji.set(emoji, entry);
+  }
+  // Stable picker order, so badges don't jump around between polls.
+  return REACTION_EMOJIS.filter((e) => byEmoji.has(e)).map((e) => byEmoji.get(e));
+}
+// Returns false for a disallowed emoji; true when applied (including
+// toggle-off / removal, which are idempotent).
+function applyReaction(message, identityId, emoji) {
+  if (emoji === null || emoji === '') {
+    if (message.reactions) delete message.reactions[identityId];
+  } else if (REACTION_EMOJIS.includes(emoji)) {
+    if (!message.reactions) message.reactions = {};
+    if (message.reactions[identityId] === emoji) {
+      delete message.reactions[identityId]; // same again = remove
+    } else {
+      message.reactions[identityId] = emoji; // set or change
+    }
+  } else {
+    return false;
+  }
+  if (message.reactions && !Object.keys(message.reactions).length) {
+    delete message.reactions;
+  }
+  return true;
+}
+
 function publicConversation(conv, identity, sinceMsgId) {
   const partner = partnerOf(conv, identity.id);
   // Incremental polls: when the client already has messages up to
@@ -1413,7 +1456,14 @@ function publicConversation(conv, identity, sinceMsgId) {
       // reconciled with the confirmed message instead of duplicating.
       ...(m.clientId ? { clientId: m.clientId } : {}),
       ...(m.replyTo ? { replyTo: publicReplyTo(m.replyTo, identity.id) } : {}),
+      reactions: publicReactions(m, identity.id),
     })),
+    // Reactions can land on an older message while incremental polls
+    // only carry newer ones, so the full (small) reaction map rides
+    // along every time and the client merges it into loaded history.
+    reactions: Object.fromEntries(conv.messages
+      .filter((m) => m.reactions && Object.keys(m.reactions).length)
+      .map((m) => [m.id, publicReactions(m, identity.id)])),
     messagesPartial: partial,
     messageCount: conv.messages.length,
     createdAt: conv.createdAt,
@@ -1503,6 +1553,7 @@ function publicLobby(identity) {
       ts: m.ts,
       ...(m.clientId ? { clientId: m.clientId } : {}),
       ...(m.replyTo ? { replyTo: publicReplyTo(m.replyTo, identity.id) } : {}),
+      reactions: publicReactions(m, identity.id),
     };
   });
 }
@@ -2002,6 +2053,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
             senderCountryName: (countryOf[m.senderId] || {}).countryName || null,
             text: m.text, ts: m.ts,
             ...(m.replyTo ? { replyTo: { id: m.replyTo.id, text: m.replyTo.text } } : {}),
+            reactions: publicReactions(m, null),
           })),
         },
       });
@@ -2162,7 +2214,23 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     return sendJson(res, 200, stateFor(identity));
   }
 
-  const convMatch = pathname.match(/^\/api\/conversations\/([a-f0-9]+)\/(messages|typing|read|leave|block|report|open|next|save-request|save-accept|save-decline|unsave)$/);
+  if (pathname === '/api/lobby/react' && req.method === 'POST') {
+    if (isBanned(identity)) return sendJson(res, 403, { error: ERR.banned(identity) });
+    if (rateLimited('react:' + identity.id, 60, 60 * 1000)) {
+      return sendJson(res, 429, { error: ERR.tooFast });
+    }
+    const target = ensureLobby().find((m) => m.id === body.messageId);
+    if (!target) return sendJson(res, 404, { error: ERR.messageNotFound });
+    if (!applyReaction(target, identity.id, body.emoji ?? null)) {
+      return sendJson(res, 400, { error: ERR.invalidReaction });
+    }
+    persist();
+    notifyIdentities(Object.values(state.identities)
+      .filter((i) => !i.currentConversationId).map((i) => i.id));
+    return sendJson(res, 200, stateFor(identity));
+  }
+
+  const convMatch = pathname.match(/^\/api\/conversations\/([a-f0-9]+)\/(messages|typing|read|leave|block|report|open|next|save-request|save-accept|save-decline|unsave|react)$/);
   if (convMatch && req.method === 'POST') {
     const conv = state.conversations[convMatch[1]];
     const action = convMatch[2];
@@ -2234,6 +2302,29 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       persist();
       notifyConversation(conv); // partner sees it instantly, no poll wait
       notifyPeopleChanged(); // unread badges in people/friends lists
+      return replyState();
+    }
+
+    if (action === 'react') {
+      if (isBanned(identity)) {
+        return sendJson(res, 403, { error: ERR.banned(identity) });
+      }
+      if (conv.status !== 'active') {
+        return sendJson(res, 400, { error: ERR.chatEnded });
+      }
+      if (identity.blocked.includes(partner.id) || partner.blocked?.includes(identity.id)) {
+        return sendJson(res, 403, { error: ERR.cannotMessage });
+      }
+      if (rateLimited('react:' + identity.id, 60, 60 * 1000)) {
+        return sendJson(res, 429, { error: ERR.tooFast });
+      }
+      const target = conv.messages.find((m) => m.id === body.messageId);
+      if (!target) return sendJson(res, 404, { error: ERR.messageNotFound });
+      if (!applyReaction(target, identity.id, body.emoji ?? null)) {
+        return sendJson(res, 400, { error: ERR.invalidReaction });
+      }
+      persist();
+      notifyConversation(conv); // partner sees the reaction instantly
       return replyState();
     }
 
