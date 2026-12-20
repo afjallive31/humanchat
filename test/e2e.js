@@ -118,6 +118,7 @@ async function main() {
     // exactly that mix).
     check('home HTML has no unversioned asset references',
       !/href="\/style\.css"/.test(homeHtml) && !/src="\/app\.js"/.test(homeHtml) &&
+      !/href="\/favicon\.svg"/.test(homeHtml) &&
       /\/style\.css\?v=[a-f0-9]+/.test(homeHtml));
     res = await fetch(BASE + '/admin', { headers: { 'Accept-Encoding': 'gzip' } });
     const adminHtml = await res.text();
@@ -126,6 +127,24 @@ async function main() {
       /\/admin\.js\?v=[a-f0-9]+/.test(adminHtml) &&
       !/href="\/style\.css"/.test(adminHtml) && !/src="\/admin\.js"/.test(adminHtml) &&
       /no-cache, must-revalidate/.test(res.headers.get('cache-control') || ''));
+    // Worldwide logo: globe inside a chat bubble in header + hero,
+    // and a versioned SVG favicon served with the right type/cache.
+    check('home page has worldwide globe-chat logo in header and hero',
+      /id="hc-logo"/.test(homeHtml) &&
+      /class="brand-logo"[\s\S]*<use href="#hc-logo"\/>/.test(homeHtml) &&
+      /class="hero-logo"[\s\S]*<use href="#hc-logo"\/>/.test(homeHtml) &&
+      !/💬 HumanChat/.test(homeHtml));
+    const favicon = homeHtml.match(/\/favicon\.svg\?v=([a-f0-9]+)/);
+    check('home page references versioned SVG favicon', !!favicon);
+    if (favicon) {
+      res = await fetch(BASE + '/favicon.svg?v=' + favicon[1]);
+      const faviconSvg = await res.text();
+      check('favicon.svg is an SVG globe-chat logo, immutable-cached',
+        res.status === 200 &&
+        /image\/svg\+xml/.test(res.headers.get('content-type') || '') &&
+        /max-age=31536000, immutable/.test(res.headers.get('cache-control') || '') &&
+        /<circle/.test(faviconSvg) && /<ellipse/.test(faviconSvg));
+    }
     // Performance: bootstrap returns config + challenge (+ state) at once.
     r = await api('/api/bootstrap');
     check('bootstrap returns challenge in one round trip',
