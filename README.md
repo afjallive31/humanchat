@@ -38,7 +38,37 @@ npm test      # end-to-end test with two simulated users
 ```
 
 Environment variables (see `.env.example`): `PORT`, `DATABASE_URL`, `TRUST_PROXY`,
-`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET`.
+`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET`, `ADMIN_PASSWORD`.
+
+## Owner admin dashboard
+
+Only the site owner can see site totals and moderation details:
+
+1. Set a long, unique **`ADMIN_PASSWORD`** environment variable on the web service
+   (Railway/Render dashboard → service → Variables/Environment), then redeploy/restart.
+   Never commit the password to GitHub or put it in `render.yaml`.
+2. Open **`/admin`** on your site (e.g. `https://your-site.example/admin`) and sign in
+   with that password.
+3. The dashboard (বাংলা + English) shows: how many people are **online** and **waiting**,
+   total users, total chats, **total messages**, saved chats, and reports. It also lists
+   every conversation (created time, status, participant genders, message count,
+   saved or not) and lets the owner open a conversation's messages for moderation,
+   plus the reports list.
+
+Security notes:
+
+- If `ADMIN_PASSWORD` is **not set, the admin API is completely disabled** (`/api/admin/*`
+  returns 404) — nobody can sign in.
+- The password is checked in constant time. Login attempts are rate-limited
+  (5 per 15 minutes per IP).
+- Sign-in sets a signed, expiring (2-hour, rotating/sliding) session token in an
+  **HttpOnly, SameSite=Strict** cookie (`Secure` on HTTPS). Changing `ADMIN_PASSWORD`
+  invalidates all existing admin sessions; logging out revokes that session.
+- Totals count what is currently stored: unsaved chats are deleted 30 minutes after
+  they end, and each chat keeps at most the latest 2,000 messages.
+- Because the owner can review chats, the public home page carries a privacy note
+  saying chats are not end-to-end encrypted and the owner may review chats and
+  reports for safety/moderation. Keep that note if you change the home page.
 
 ## Launch it publicly on Render (free)
 
@@ -102,8 +132,9 @@ Cloudflare Turnstile is free and much stronger:
 
 ## Moderation & responsibilities
 
-- Reports are stored in the database but there is **no admin dashboard yet**. To read them,
-  open the database in Render (or `psql`) and run:
+- Reports and all conversations are visible to the owner in the **admin dashboard**
+  at `/admin` (set `ADMIN_PASSWORD` first — see "Owner admin dashboard" above).
+  Direct database access also works if ever needed:
   ```sql
   SELECT jsonb_pretty(data->'reports') FROM humanchat_state WHERE id = 1;
   ```
@@ -117,9 +148,9 @@ Cloudflare Turnstile is free and much stronger:
 ## Project layout
 
 ```
-server.js        the whole backend (API, matching, storage)
-public/          index.html, style.css, app.js (EN/বাংলা UI)
-test/e2e.js      end-to-end test: two users, save, resume, report, block, restart
+server.js        the whole backend (API, matching, storage, admin API)
+public/          index.html, style.css, app.js (EN/বাংলা UI); admin.html + admin.js (owner dashboard at /admin)
+test/e2e.js      end-to-end test: two users, save, resume, report, block, restart, admin dashboard
 render.yaml      Render Blueprint (free web service + free Postgres)
 package.json     start/test scripts; only dependency is "pg"
 ```

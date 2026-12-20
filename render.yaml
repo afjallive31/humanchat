@@ -18,6 +18,10 @@ services:
         fromDatabase:
           name: humanchat-db
           property: connectionString
+      # Owner admin dashboard at /admin: uncomment and set a long unique
+      # password in the Render dashboard. Leave unset = admin disabled.
+      # - key: ADMIN_PASSWORD
+      #   sync: false
       # Optional, stronger human check (Cloudflare Turnstile, free):
       # create a widget at dash.cloudflare.com -> Turnstile, then uncomment
       # and paste your keys in the Render dashboard (Environment tab).

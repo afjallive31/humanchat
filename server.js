@@ -17,6 +17,11 @@ const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data.json');
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const TURNSTILE_SITE_KEY = process.env.TURNSTILE_SITE_KEY || '';
 const TURNSTILE_SECRET = process.env.TURNSTILE_SECRET || '';
+// Owner-only admin dashboard. If ADMIN_PASSWORD is unset/empty, every
+// /api/admin/* endpoint is disabled (404) and nobody can sign in.
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const ADMIN_SESSION_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours, sliding/rotating
+const ADMIN_COOKIE = 'hc_admin';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 const GENDERS = ['female', 'male', 'nonbinary', 'other'];
@@ -155,6 +160,113 @@ function rateLimited(key, limit, windowMs) {
   rateBuckets.set(key, arr);
   if (rateBuckets.size > 10000) rateBuckets.clear();
   return arr.length > limit;
+}
+
+// ------------------------------------------------------------- admin -----
+// Constant-time password check: compare SHA-256 digests so neither the
+// length nor the content of the guess leaks through timing.
+function adminPasswordOk(candidate) {
+  if (!ADMIN_PASSWORD || typeof candidate !== 'string' || !candidate) return false;
+  const a = crypto.createHash('sha256').update(candidate).digest();
+  const b = crypto.createHash('sha256').update(ADMIN_PASSWORD).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+// Signed session token: v1.<base64url payload>.<base64url HMAC-SHA256>.
+// The signing key is derived from ADMIN_PASSWORD, so changing the password
+// invalidates every outstanding admin session. Tokens expire after
+// ADMIN_SESSION_TTL_MS and are rotated (re-issued with a fresh nonce and
+// expiry) on every authenticated admin request.
+function adminSigningKey() {
+  return crypto.createHash('sha256').update('humanchat-admin-session:' + ADMIN_PASSWORD).digest();
+}
+function issueAdminToken() {
+  const payload = { iat: now(), exp: now() + ADMIN_SESSION_TTL_MS, nonce: uid() };
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', adminSigningKey()).update('v1.' + body).digest('base64url');
+  return { token: 'v1.' + body + '.' + sig, expiresAt: payload.exp };
+}
+const revokedAdminNonces = new Set(); // in-memory; logout revokes that session
+function adminTokenPayload(token) {
+  try {
+    return JSON.parse(Buffer.from(String(token).split('.')[1], 'base64url').toString('utf8'));
+  } catch (e) { return null; }
+}
+function verifyAdminToken(token) {
+  if (!ADMIN_PASSWORD || typeof token !== 'string') return false;
+  const parts = token.split('.');
+  if (parts.length !== 3 || parts[0] !== 'v1') return false;
+  const expected = crypto.createHmac('sha256', adminSigningKey())
+    .update('v1.' + parts[1]).digest();
+  let given;
+  try { given = Buffer.from(parts[2], 'base64url'); } catch (e) { return false; }
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return false;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    return typeof payload.exp === 'number' && payload.exp > now() &&
+      typeof payload.iat === 'number' && payload.iat <= now() + 60 * 1000 &&
+      !revokedAdminNonces.has(payload.nonce);
+  } catch (e) { return false; }
+}
+function adminTokenFromRequest(req) {
+  const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (bearer && bearer !== req.headers.authorization) return bearer;
+  const cookie = req.headers.cookie || '';
+  for (const part of cookie.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq > 0 && part.slice(0, eq).trim() === ADMIN_COOKIE) {
+      return decodeURIComponent(part.slice(eq + 1).trim());
+    }
+  }
+  return null;
+}
+function setAdminCookie(req, res, token) {
+  const secure = req.socket.encrypted ||
+    (TRUST_PROXY && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
+  res.setHeader('Set-Cookie',
+    ADMIN_COOKIE + '=' + encodeURIComponent(token) +
+    '; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + Math.floor(ADMIN_SESSION_TTL_MS / 1000) +
+    (secure ? '; Secure' : ''));
+}
+function clearAdminCookie(res) {
+  res.setHeader('Set-Cookie', ADMIN_COOKIE + '=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
+}
+
+function adminStats() {
+  const conversations = Object.values(state.conversations);
+  return {
+    online: onlineCount(),
+    waiting: state.queue.length,
+    totalIdentities: Object.keys(state.identities).length,
+    totalConversations: conversations.length,
+    totalMessages: conversations.reduce((sum, c) => sum + c.messages.length, 0),
+    savedChats: conversations.filter((c) => c.saved).length,
+    reportsCount: state.reports.length,
+  };
+}
+
+function adminConversationSummary(conv) {
+  const participants = conv.participants.map((pid) => {
+    const ident = state.identities[pid];
+    return {
+      id: pid,
+      gender: ident ? ident.gender : 'other',
+      wantGender: ident ? ident.wantGender : 'anyone',
+      online: !!ident && now() - ident.lastSeen < 90 * 1000,
+      lastSeen: ident ? ident.lastSeen : null,
+      createdAt: ident ? ident.createdAt : null,
+    };
+  });
+  return {
+    id: conv.id,
+    createdAt: conv.createdAt,
+    lastActivity: conv.lastActivity,
+    status: conv.status,
+    saved: !!conv.saved,
+    messageCount: conv.messages.length,
+    participantGenders: participants.map((p) => p.gender),
+    participants,
+  };
 }
 
 // ---------------------------------------------------------- human check ----
@@ -387,7 +499,9 @@ function clientIp(req) {
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 
 function serveStatic(req, res, pathname) {
-  const file = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+  const file = pathname === '/' ? 'index.html'
+    : pathname === '/admin' ? 'admin.html'
+    : pathname.replace(/^\/+/, '');
   const full = path.join(PUBLIC_DIR, file);
   if (!full.startsWith(PUBLIC_DIR) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
     res.writeHead(404, { 'Content-Type': 'text/plain' });
@@ -420,6 +534,77 @@ async function handleApi(req, res, pathname) {
 
   const body = req.method === 'POST' ? await readBody(req).catch(() => null) : {};
   if (body === null) return sendJson(res, 400, { error: 'Invalid request.' });
+
+  // Owner-only admin API. Disabled entirely unless ADMIN_PASSWORD is set.
+  if (pathname.startsWith('/api/admin/')) {
+    if (!ADMIN_PASSWORD) return sendJson(res, 404, { error: 'Admin is not enabled.' });
+
+    if (pathname === '/api/admin/login' && req.method === 'POST') {
+      if (rateLimited('admin-login:' + ip, 5, 15 * 60 * 1000)) {
+        return sendJson(res, 429, { error: 'Too many login attempts. Please wait 15 minutes.' });
+      }
+      if (!adminPasswordOk(body.password)) {
+        return sendJson(res, 401, { error: 'Wrong password.' });
+      }
+      const session = issueAdminToken();
+      setAdminCookie(req, res, session.token);
+      return sendJson(res, 200, { ok: true, expiresAt: session.expiresAt });
+    }
+
+    if (pathname === '/api/admin/logout' && req.method === 'POST') {
+      const token = adminTokenFromRequest(req);
+      if (token && verifyAdminToken(token)) {
+        const payload = adminTokenPayload(token);
+        if (payload && payload.nonce) revokedAdminNonces.add(payload.nonce);
+      }
+      clearAdminCookie(res);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (!verifyAdminToken(adminTokenFromRequest(req))) {
+      return sendJson(res, 401, { error: 'Admin login required.' });
+    }
+    // Rotate the session on every authenticated request (sliding expiry).
+    setAdminCookie(req, res, issueAdminToken().token);
+
+    if (pathname === '/api/admin/stats' && req.method === 'GET') {
+      return sendJson(res, 200, adminStats());
+    }
+    if (pathname === '/api/admin/conversations' && req.method === 'GET') {
+      const conversations = Object.values(state.conversations)
+        .sort((a, b) => b.lastActivity - a.lastActivity)
+        .map(adminConversationSummary);
+      return sendJson(res, 200, { conversations });
+    }
+    const adminConvMatch = pathname.match(/^\/api\/admin\/conversations\/([a-f0-9]+)$/);
+    if (adminConvMatch && req.method === 'GET') {
+      const conv = state.conversations[adminConvMatch[1]];
+      if (!conv) return sendJson(res, 404, { error: 'Chat not found.' });
+      const summary = adminConversationSummary(conv);
+      const genderOf = {};
+      summary.participants.forEach((p) => { genderOf[p.id] = p.gender; });
+      return sendJson(res, 200, {
+        conversation: {
+          ...summary,
+          endedBy: conv.endedBy || null,
+          messages: conv.messages.map((m) => ({
+            id: m.id, senderId: m.senderId,
+            senderGender: genderOf[m.senderId] || 'other',
+            text: m.text, ts: m.ts,
+          })),
+        },
+      });
+    }
+    if (pathname === '/api/admin/reports' && req.method === 'GET') {
+      const reports = [...state.reports].sort((a, b) => b.ts - a.ts).map((r) => ({
+        id: r.id, ts: r.ts, reason: r.reason, conversationId: r.conversationId,
+        reporterId: r.reporterId, reportedId: r.reportedId,
+        recentMessages: r.recentMessages || [],
+      }));
+      return sendJson(res, 200, { reportsCount: reports.length, reports });
+    }
+    return sendJson(res, 404, { error: 'Not found.' });
+  }
 
   if (pathname === '/api/join' && req.method === 'POST') {
     if (rateLimited('join:' + ip, 20, 10 * 60 * 1000)) {
