@@ -52,6 +52,7 @@
         <button id="soundToggle" class="menu-item sound-toggle" type="button" role="menuitem" aria-label="Message sound on or off / ম্যাসেজের সাউন্ড চালু বা বন্ধ" title="Message sound on or off / ম্যাসেজের সাউন্ড চালু বা বন্ধ" aria-pressed="true">🔊 <span id="soundToggleLabel">Sound on</span></button>
         <button id="langToggle" class="menu-item lang-toggle" type="button" role="menuitem" aria-label="Change language / ভাষা বদলান" title="Change language / ভাষা বদলান">🌐 <span id="langToggleLabel">বাংলা</span></button>
         <button id="installBtn" class="menu-item" type="button" role="menuitem" hidden>📲 Install app</button>
+        <button id="homeCopyLinkBtn" class="menu-item" type="button" role="menuitem" aria-label="Copy site link / সাইটের লিংক কপি করুন" title="Copy site link / সাইটের লিংক কপি করুন">🔗 <span data-i18n="copySiteLink">Copy site link</span></button>
         <div class="menu-sep" role="separator" aria-hidden="true"></div>
         <a class="menu-item" href="/privacy" role="menuitem">🔒 <span data-i18n="privacyLink">Privacy</span></a>
         <a class="menu-item" href="/terms" role="menuitem">📜 <span data-i18n="termsLink">Terms</span></a>
@@ -64,6 +65,7 @@
   <span id="updateBannerText">A new version of HumanChat is ready.</span>
   <button id="updateBtn" class="ghost-btn" type="button">Refresh now</button>
 </div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <main id="app">
   <!-- HOME / JOIN -->
   <section id="view-home" class="view">
@@ -235,6 +237,7 @@
             <button id="chatThemeToggle" class="menu-item theme-toggle" type="button" role="menuitem" aria-label="Dark or light mode / ডার্ক বা লাইট মোড" title="Dark or light mode / ডার্ক বা লাইট মোড">🌙 <span id="chatThemeToggleLabel">Dark</span></button>
             <button id="chatSoundToggle" class="menu-item sound-toggle" type="button" role="menuitem" aria-label="Message sound on or off / ম্যাসেজের সাউন্ড চালু বা বন্ধ" title="Message sound on or off / ম্যাসেজের সাউন্ড চালু বা বন্ধ" aria-pressed="true">🔊 <span id="chatSoundToggleLabel">Sound on</span></button>
             <button id="chatLangToggle" class="menu-item lang-toggle" type="button" role="menuitem" aria-label="Change language / ভাষা বদলান" title="Change language / ভাষা বদলান">🌐 <span id="chatLangToggleLabel">বাংলা</span></button>
+            <button id="chatCopyLinkBtn" class="menu-item" type="button" role="menuitem" aria-label="Copy site link / সাইটের লিংক কপি করুন" title="Copy site link / সাইটের লিংক কপি করুন">🔗 <span data-i18n="copySiteLink">Copy site link</span></button>
             <div class="menu-sep" role="separator" aria-hidden="true"></div>
             <button id="saveChatBtn" class="menu-item" type="button" role="menuitem" aria-label="Save chat for 2 days / ২ দিনের জন্য চ্যাট সেভ করুন" title="Save chat for 2 days / ২ দিনের জন্য চ্যাট সেভ করুন">💾 <span data-i18n="saveChat">Save chat for 2 days</span></button>
             <button id="reportBtn" class="menu-item menu-item--warn" type="button" role="menuitem">🚩 <span data-i18n="report">Report</span></button>

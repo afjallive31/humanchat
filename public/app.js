@@ -57,6 +57,7 @@ const I18N = {
     replyingToLobby: 'Replying in the lobby',
     quotedYou: 'You', quotedPartner: 'Your partner',
     installApp: '📲 Install app',
+    copySiteLink: 'Copy site link', linkCopied: 'Link copied',
     themeDark: 'Dark', themeLight: 'Light', themeToggle: 'Dark or light mode',
     soundOn: 'Sound on', soundOff: 'Sound off', soundToggle: 'Message sound on or off',
     saveChat: 'Save chat for 2 days',
@@ -153,6 +154,7 @@ const I18N = {
     replyingToLobby: 'লবিতে রিপ্লাই',
     quotedYou: 'আপনি', quotedPartner: 'আপনার সঙ্গী',
     installApp: '📲 অ্যাপ ইনস্টল করুন',
+    copySiteLink: 'সাইটের লিংক কপি করুন', linkCopied: 'লিংক কপি হয়েছে',
     themeDark: 'ডার্ক', themeLight: 'লাইট', themeToggle: 'ডার্ক বা লাইট মোড',
     soundOn: 'সাউন্ড চালু', soundOff: 'সাউন্ড বন্ধ', soundToggle: 'ম্যাসেজের সাউন্ড চালু বা বন্ধ',
     saveChat: '২ দিনের জন্য চ্যাট সেভ করুন',
@@ -1658,7 +1660,8 @@ $('backToChatBtn').onclick = () => {
 // Home/topbar ⋮: Home, Save chat + Leave chat (only while a chat is
 // active), theme, sound, language, install, Privacy, Terms (topbar
 // itself stays clean — brand + ⋮ only). Chat ⋮: Home, theme, sound,
-// language, Save chat (mutual, 2 days), Report, Block, Leave. Anchored under button;
+// language, copy site link, Save chat (mutual, 2 days), Report, Block,
+// Leave. Anchored under button;
 // close on outside click, Escape, or choosing an item; arrow keys
 // move between items.
 const DROPDOWN_MENUS = [
@@ -1724,6 +1727,50 @@ document.addEventListener('keydown', (e) => {
       $(btnId).focus({ preventScroll: true });
     }
   });
+});
+// Copy site link (⋮ menus, home + chat): copies the short public
+// link so people can paste it e.g. in a Facebook comment. Clipboard
+// API first, hidden-textarea fallback for older/insecure browsers,
+// manual-copy prompt as a last resort. Toast confirms bilingually.
+const SITE_LINK = 'https://humanchat.pages.dev/';
+let toastTimer = null;
+function showToast(msg) {
+  const el = $('toast');
+  if (!el) return; // stale cached shell: never crash
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2500);
+}
+async function copySiteLink() {
+  closeAllMenus();
+  let copied = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(SITE_LINK);
+      copied = true;
+    }
+  } catch (e) { copied = false; }
+  if (!copied) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = SITE_LINK;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, SITE_LINK.length);
+      copied = document.execCommand('copy');
+      ta.remove();
+    } catch (e) { copied = false; }
+  }
+  if (copied) showToast('🔗 ' + t().linkCopied);
+  else window.prompt(t().copySiteLink, SITE_LINK);
+}
+['homeCopyLinkBtn', 'chatCopyLinkBtn'].forEach((id) => {
+  const el = $(id);
+  if (el) el.onclick = copySiteLink; // stale shell guard
 });
 // Save chat (⋮ menus): MUTUAL save on the site for 2 days — not a
 // download. One partner taps Save, the other gets an Accept/Decline
