@@ -9,7 +9,7 @@ const I18N = {
     adult: 'I am 18 years or older and I will treat people with respect.',
     humanLabel: 'Prove you are human',
     start: 'Start chatting',
-    safetyHint: 'Never share your address, phone number, passwords or money with a stranger. You can block and report anyone at any time.',
+    safetyHint: 'You can share Reels links, but phone numbers and photos are not allowed. Never share your address, passwords or money with a stranger. You can block and report anyone at any time.',
     privacyNote: 'Privacy: chats are not end-to-end encrypted. The site owner may review chats and reports for safety and moderation.',
     savedChats: 'Your saved chats',
     resumeTitle: 'Resume a saved chat',
@@ -42,7 +42,7 @@ const I18N = {
     confirmBlock: 'Block this person? You will never be matched with them again.',
     confirmDelete: 'Delete this saved chat for both of you? This cannot be undone.',
     confirmNext: 'Leave this person and find someone new?',
-    personalWarn: 'This looks like personal information (phone/email). Sharing it with a stranger is risky. Send anyway?',
+    watchReel: 'Watch reel',
     pickGender: 'Please choose your gender first.',
     needAdult: 'Please confirm you are 18 or older.',
     needHuman: 'Please answer the human check.',
@@ -59,7 +59,7 @@ const I18N = {
     adult: 'আমার বয়স ১৮ বছর বা তার বেশি এবং আমি সবার সঙ্গে ভদ্র আচরণ করবো।',
     humanLabel: 'প্রমাণ করুন আপনি মানুষ',
     start: 'চ্যাট শুরু করুন',
-    safetyHint: 'অপরিচিত কাউকে ঠিকানা, ফোন নম্বর, পাসওয়ার্ড বা টাকা দেবেন না। যেকোনো সময় ব্লক ও রিপোর্ট করতে পারবেন।',
+    safetyHint: 'রিলসের লিংক শেয়ার করতে পারবেন, কিন্তু ফোন নম্বর ও ছবি দেওয়া যাবে না। অপরিচিত কাউকে ঠিকানা, পাসওয়ার্ড বা টাকা দেবেন না। যেকোনো সময় ব্লক ও রিপোর্ট করতে পারবেন।',
     privacyNote: 'গোপনীয়তা: চ্যাট এন্ড-টু-এন্ড এনক্রিপ্টেড নয়। নিরাপত্তা ও মডারেশনের জন্য ওয়েবসাইটের মালিক চ্যাট ও রিপোর্ট দেখতে পারেন।',
     savedChats: 'আপনার সেভ করা চ্যাট',
     resumeTitle: 'সেভ করা চ্যাটে ফিরে যান',
@@ -92,7 +92,7 @@ const I18N = {
     confirmBlock: 'এই ব্যক্তিকে ব্লক করবেন? এরপর আর কখনো তার সঙ্গে ম্যাচ হবে না।',
     confirmDelete: 'দুজনের জন্যই সেভ করা চ্যাটটা মুছে ফেলবেন? এটা ফেরানো যাবে না।',
     confirmNext: 'এই ব্যক্তিকে ছেড়ে নতুন কাউকে খুঁজবেন?',
-    personalWarn: 'এটা ব্যক্তিগত তথ্য (ফোন/ইমেইল) মনে হচ্ছে। অপরিচিতকে দেওয়া ঝুঁকিপূর্ণ। তবু পাঠাবেন?',
+    watchReel: 'রিলস দেখুন',
     pickGender: 'আগে আপনার জেন্ডার বেছে নিন।',
     needAdult: 'অনুগ্রহ করে নিশ্চিত করুন আপনার বয়স ১৮ বা তার বেশি।',
     needHuman: 'অনুগ্রহ করে মানুষ-যাচাইয়ের উত্তর দিন।',
@@ -210,6 +210,49 @@ function render(state) {
   if (state.status === 'chatting' && state.conversation) renderChat(state.conversation);
 }
 
+// Reels/short-video links render as a tappable card (no embedded players or
+// trackers). Other links stay as plain text, as before.
+function reelPlatform(url) {
+  let u;
+  try { u = new URL(url.startsWith('www.') ? 'https://' + url : url); } catch (e) { return null; }
+  const host = u.hostname.replace(/^(www\.|m\.)/, '');
+  const path = u.pathname;
+  if ((host === 'facebook.com' && /^\/(reel|share\/r)\//.test(path)) || host === 'fb.watch') return 'Facebook';
+  if (host === 'instagram.com' && /^\/(reel|reels)\//.test(path)) return 'Instagram';
+  if (host === 'youtube.com' && /^\/shorts\//.test(path)) return 'YouTube';
+  if ((host === 'tiktok.com' && (/^\/@[^/]+\/video\//.test(path) || /^\/t\//.test(path))) ||
+      host === 'vm.tiktok.com' || host === 'vt.tiktok.com') return 'TikTok';
+  return null;
+}
+
+function appendMessageText(div, text) {
+  const urlRe = /(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+  let last = 0;
+  let match;
+  while ((match = urlRe.exec(text)) !== null) {
+    const raw = match[0];
+    const clean = raw.replace(/[),.!?;:'"”’]+$/, '');
+    const platform = reelPlatform(clean);
+    if (!platform) continue; // ordinary link: stays part of the plain text
+    if (match.index > last) div.appendChild(document.createTextNode(text.slice(last, match.index)));
+    const card = document.createElement('a');
+    card.className = 'reel-card';
+    card.href = clean.startsWith('www.') ? 'https://' + clean : clean;
+    card.target = '_blank';
+    card.rel = 'noopener noreferrer';
+    const title = document.createElement('span');
+    title.className = 'reel-card-title';
+    title.textContent = '▶ ' + t().watchReel;
+    const domain = document.createElement('span');
+    domain.className = 'reel-card-domain';
+    domain.textContent = platform;
+    card.append(title, domain);
+    div.appendChild(card);
+    last = match.index + clean.length;
+  }
+  if (last < text.length) div.appendChild(document.createTextNode(text.slice(last)));
+}
+
 function renderChat(conv) {
   $('partnerTitle').textContent = genderIcon(conv.partner.gender) + ' ' + t().partnerIs(genderLabel(conv.partner.gender));
   $('partnerSub').textContent = t().chosenGender + ' · ' +
@@ -243,7 +286,7 @@ function renderChat(conv) {
   conv.messages.forEach((m) => {
     const div = document.createElement('div');
     div.className = 'msg ' + (m.mine ? 'mine' : 'theirs');
-    div.appendChild(document.createTextNode(m.text));
+    appendMessageText(div, m.text);
     const time = document.createElement('span');
     time.className = 'time';
     time.textContent = new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -358,7 +401,8 @@ async function convAction(action, body = {}) {
   try {
     showError('chatError', '');
     render(await api('/api/conversations/' + id + '/' + action, { body }));
-  } catch (e) { showError('chatError', e.message); }
+    return true;
+  } catch (e) { showError('chatError', e.message); return false; }
 }
 
 $('saveBtn').onclick = () => convAction('save');
@@ -415,10 +459,7 @@ $('sendForm').onsubmit = async (e) => {
   const input = $('messageInput');
   const text = input.value.trim();
   if (!text) return;
-  const looksPersonal = /[\w.+-]+@[\w-]+\.[\w.]+/.test(text) || /(\+?\d[\s-]?){9,}/.test(text);
-  if (looksPersonal && !confirm(t().personalWarn)) return;
-  input.value = '';
-  await convAction('messages', { text });
+  if (await convAction('messages', { text })) input.value = '';
   input.focus();
 };
 
