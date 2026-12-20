@@ -490,6 +490,34 @@ async function main() {
       /homeMenuHomeBtnEl\.onclick = goHome/.test(appJs) &&
       /leave: 'Leave chat'/.test(appJs) && /leave: 'চ্যাট ছাড়ুন'/.test(appJs) &&
       /home: 'Home'/.test(appJs) && /home: 'হোম'/.test(appJs));
+    // Sound toggle in both ⋮ menus: bilingual, remembered, beep guarded.
+    check('sound toggle in both three-dot menus (bilingual, remembered)',
+      /id="homeMenu"[\s\S]*id="soundToggle"[^>]*aria-pressed="true">🔊 <span id="soundToggleLabel">Sound on<\/span>/.test(homeHtml) &&
+      /id="chatMenu"[\s\S]*id="chatSoundToggle"[^>]*>🔊 <span id="chatSoundToggleLabel">Sound on<\/span>/.test(homeHtml) &&
+      /soundOn: 'Sound on'/.test(appJs) && /soundOff: 'Sound off'/.test(appJs) &&
+      /soundOn: 'সাউন্ড চালু'/.test(appJs) && /soundOff: 'সাউন্ড বন্ধ'/.test(appJs) &&
+      /hc_sound/.test(appJs) && /function toggleSound/.test(appJs) &&
+      /function applySound/.test(appJs) &&
+      /if \(!soundOn\) return;/.test(appJs));
+    // Save chat: LOCAL device download only (txt transcript from the
+    // messages already on the device), in chat ⋮ and home ⋮ while a
+    // chat is active; no server save endpoint is called.
+    check('save chat downloads txt to device only (both menus, bilingual)',
+      /id="chatMenu"[\s\S]*id="saveChatBtn"[^>]*hidden>💾 <span data-i18n="saveChat">Save chat on this device<\/span>/.test(homeHtml) &&
+      /id="homeMenu"[\s\S]*id="homeSaveBtn"[^>]*hidden>💾 <span id="homeSaveLabel">/.test(homeHtml) &&
+      /saveChat: 'Save chat on this device'/.test(appJs) &&
+      /saveChat: 'এই ডিভাইসে চ্যাট সেভ করুন'/.test(appJs) &&
+      /function buildTranscript/.test(appJs) &&
+      /new Blob\(\[buildTranscript\(conv\)\]/.test(appJs) &&
+      /text\/plain;charset=utf-8/.test(appJs) &&
+      /a\.download = 'humanchat-chat-'/.test(appJs) &&
+      /URL\.createObjectURL/.test(appJs) &&
+      !/api\('[^']*save/.test(appJs) &&
+      /saved only on your own device/.test(appJs) &&
+      /শুধু আপনার নিজের ডিভাইসেই সেভ হয়/.test(appJs) &&
+      /saved <strong>only on your own device<\/strong>/.test(privacyHtml) &&
+      /শুধু আপনার নিজের ডিভাইসেই/.test(privacyHtml) &&
+      /saved <strong>only on your own device<\/strong>/.test(termsHtml));
     check('app.js human-check failure auto-fetches a fresh question',
       /handleJoinError/.test(appJs) &&
       /মানুষ-যাচাই/.test(appJs) && /newQuestion/.test(appJs) &&
@@ -1247,14 +1275,15 @@ async function main() {
     const lobbyJs = await res.text();
     check('client has bilingual lobby labels', lobbyJs.includes("lobbyTitle: 'Lobby'") &&
       lobbyJs.includes("lobbyTitle: 'লবি'") && lobbyJs.includes('/api/lobby/messages'));
-    check('client privacy text is bilingual exact no-history policy, no save UI',
+    check('client privacy text is bilingual exact no-history policy, device-only save',
       lobbyJs.includes('We keep no chat history: a chat is deleted as soon as you both leave it. Only a reported chat is kept, for safety review.') &&
       lobbyJs.includes('আমরা কোনো চ্যাট হিস্ট্রি রাখি না: দুজনে চ্যাট ছাড়লেই চ্যাটটা মুছে যায়। শুধু রিপোর্ট করা চ্যাট নিরাপত্তা পর্যালোচনার জন্য রাখা হয়।') &&
       lobbyJs.includes('You must be 18 or older to use this site.') &&
       lobbyJs.includes('এই সাইট ব্যবহার করতে আপনার বয়স ১৮ বছর বা তার বেশি হতে হবে।') &&
       lobbyJs.includes('featNoHistoryT') &&
       !lobbyJs.includes('kept for 2 days') &&
-      !lobbyJs.includes('saveBtn') && !lobbyJs.includes('/api/resume'));
+      lobbyJs.includes('saved only on your own device') &&
+      !/api\('[^']*save/.test(lobbyJs) && !lobbyJs.includes('/api/resume'));
     // A direct private chat takes over: lobby hidden and sending blocked.
     const tokenL3 = await joinUser('female', 'anyone');
     r = await startDirect(tokenL3, tokenL1);
