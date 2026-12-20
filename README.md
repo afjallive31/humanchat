@@ -59,12 +59,14 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   opens automatically (idle people first, never the partner just left). If
   nobody else is online, you land on the online-people list instead
 - Tap **⋮ → 🏠 Home** while chatting to visit the home page without leaving the chat;
-  a "Back to chat" banner returns you. **💾 Saved friends (count) /
-  বন্ধু তালিকা is the first card at the top of home** (before the
-  hero/join/people/lobby), always shown to a joined/returning user with
-  its count even when it is 0 and an empty-state line explaining where
-  saved friends appear — a saved chat is never buried below the fold.
-  Saved entries are big tap-to-reopen rows (gender + flag, last talked,
+  a "Back to chat" banner returns you. **Messaging comes first on
+  home**: the join card with a big **Start Chatting / কথা শুরু করো**
+  button is at the top (first on phones, hero shrinks below it),
+  people online (big tap-to-chat rows) come next, and
+  **💾 Saved friends (count) / বন্ধু তালিকা is a compact card below
+  them** — always shown to a joined/returning user with its count even
+  when it is 0 and a short empty-state line.
+  Saved entries are tap-to-reopen rows (gender + flag, last talked,
   message count, ⏰ saved-until expiry, unsave ✕); still-going unsaved
   chats follow under **Your chats**. The saved banner in chat also has a
   **🏠 See on home / হোমে দেখুন** button that goes home and highlights
