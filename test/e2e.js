@@ -139,13 +139,32 @@ async function main() {
       /class="menu-wrap"[\s\S]*id="menuBtn"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"[\s\S]*id="chatMenu"[^>]*role="menu"[^>]*hidden/.test(homeHtml));
     res = await fetch(BASE + '/style.css');
     const css = await res.text();
-    // Composer pinned to the very bottom while chatting; footer hidden so
-    // it cannot push the composer up; menu only under the ⋮ button.
+    // Composer always visible at the bottom while chatting (Messenger
+    // style); footer hidden so it cannot push the composer up; menu only
+    // under the ⋮ button. Height tracks the real visible viewport via
+    // --app-height (visualViewport in app.js), because 100dvh alone was
+    // taller than the visible screen on Afjal's phone and hid the
+    // composer below the fold.
     check('chatting layout pins composer at bottom, hides footer/topbar',
-      /body\.chatting \{ height: 100dvh; overflow: hidden; \}/.test(css) &&
+      /body\.chatting \{[^}]*position: fixed;[^}]*height: var\(--app-height, 100dvh\);[^}]*overflow: hidden;/.test(css) &&
+      /--app-height: 100vh;/.test(css) &&
+      /@supports \(height: 100dvh\) \{ :root \{ --app-height: 100dvh; \} \}/.test(css) &&
       /body\.chatting \.topbar, body\.chatting \.footer \{ display: none; \}/.test(css) &&
-      /body\.chatting \.messages \{[^}]*flex: 1;[^}]*overflow-y: auto;/.test(css) &&
+      /body\.chatting \.messages \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*overflow-y: auto;/.test(css) &&
       /body\.chatting \.send-row \{[^}]*flex: none;[^}]*safe-area-inset-bottom/.test(css));
+    check('composer is a visible white pill with a round send button',
+      /\.send-row #messageInput \{[^}]*border-radius: 999px;[^}]*background: #f8fafc;[^}]*box-shadow:/.test(css) &&
+      /\.send-btn \{[^}]*width: 48px; height: 48px;[^}]*border-radius: 50%;/.test(css) &&
+      /id="messageInput"[^>]*placeholder="Type a message… \/ ম্যাসেজ লিখুন…"/.test(homeHtml) &&
+      /id="sendBtn"[^>]*aria-label="Send"/.test(homeHtml));
+    check('viewport resizes with keyboard; app.js tracks visualViewport',
+      /interactive-widget=resizes-content/.test(homeHtml));
+    res = await fetch(BASE + '/app.js');
+    const appJs = await res.text();
+    check('app.js syncs --app-height from visualViewport',
+      /visualViewport/.test(appJs) &&
+      /setProperty\('--app-height'/.test(appJs) &&
+      /requestAnimationFrame\(syncAppHeight\)/.test(appJs));
     check('chat menu [hidden] wins and menu anchors under the button',
       /\.chat-menu\[hidden\] \{ display: none !important; \}/.test(css) &&
       /\.menu-wrap \{ position: relative;/.test(css) &&
