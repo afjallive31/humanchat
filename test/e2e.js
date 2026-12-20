@@ -18,9 +18,9 @@ function check(name, cond) {
   console.log('PASS: ' + name);
 }
 
-function startServer() {
+function startServer(extraEnv = {}) {
   const proc = spawn('node', [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT: String(PORT), DATA_FILE, DATABASE_URL: '' },
+    env: { ...process.env, PORT: String(PORT), DATA_FILE, DATABASE_URL: '', ADMIN_PASSWORD: '', ...extraEnv },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   proc.stderr.on('data', (d) => process.stderr.write('[server] ' + d));
@@ -38,17 +38,18 @@ async function waitHealth() {
   throw new Error('server did not start');
 }
 
-async function api(pathname, { token, body } = {}) {
+async function api(pathname, { token, body, cookie } = {}) {
   const res = await fetch(BASE + pathname, {
     method: body ? 'POST' : 'GET',
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(cookie ? { Cookie: cookie } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  return { status: res.status, data };
+  return { status: res.status, data, headers: res.headers };
 }
 
 async function solveChallenge() {
@@ -74,9 +75,15 @@ async function main() {
     await waitHealth();
     check('health endpoint', true);
 
+    // Admin dashboard is disabled when ADMIN_PASSWORD is not set.
+    let r = await api('/api/admin/login', { body: { password: 'anything' } });
+    check('admin login disabled without ADMIN_PASSWORD', r.status === 404);
+    r = await api('/api/admin/stats');
+    check('admin stats disabled without ADMIN_PASSWORD', r.status === 404);
+
     // Human check + 18+ gate reject bad joins.
     let human = await solveChallenge();
-    let r = await api('/api/join', { body: { gender: 'female', adult: false, ...human } });
+    r = await api('/api/join', { body: { gender: 'female', adult: false, ...human } });
     check('under-18 / unconfirmed join rejected', r.status === 400);
     human = await solveChallenge();
     r = await api('/api/join', {
@@ -180,6 +187,54 @@ async function main() {
     r = await api('/api/resume', { body: { code: codeB, adult: true, ...human } });
     check('saved chat survives server restart', r.status === 200 &&
       r.data.state.conversation.messages.length === 3);
+
+    // Owner admin dashboard (enabled via ADMIN_PASSWORD, test-only value).
+    server.kill();
+    await new Promise((r2) => setTimeout(r2, 600));
+    server = startServer({ ADMIN_PASSWORD: 'test-admin-password' });
+    await waitHealth();
+
+    r = await api('/api/admin/stats');
+    check('admin stats require login', r.status === 401);
+    r = await api('/api/admin/conversations/' + convId);
+    check('admin conversation detail requires login', r.status === 401);
+    r = await api('/api/admin/login', { body: { password: 'wrong-password' } });
+    check('wrong admin password rejected', r.status === 401);
+    r = await api('/api/admin/login', { body: { password: 'test-admin-password' } });
+    const setCookie = r.headers.get('set-cookie') || '';
+    check('correct admin password signs in with HttpOnly cookie',
+      r.status === 200 && /hc_admin=/.test(setCookie) && /HttpOnly/.test(setCookie));
+    const adminCookie = setCookie.split(';')[0];
+
+    r = await api('/api/admin/stats', { cookie: adminCookie });
+    check('admin stats include totals (messages, chats, saved, reports)',
+      r.status === 200 && r.data.totalMessages === 3 &&
+      r.data.totalConversations >= 1 && r.data.savedChats === 1 &&
+      r.data.reportsCount === 1 && r.data.totalIdentities >= 2 &&
+      typeof r.data.online === 'number' && typeof r.data.waiting === 'number');
+    check('admin session cookie rotates on use',
+      /hc_admin=/.test(r.headers.get('set-cookie') || ''));
+
+    r = await api('/api/admin/conversations', { cookie: adminCookie });
+    const listed = (r.data.conversations || []).find((c) => c.id === convId);
+    check('admin conversation list has details',
+      !!listed && listed.messageCount === 3 && listed.saved === true &&
+      listed.participantGenders.includes('female') &&
+      listed.participantGenders.includes('male') && !!listed.createdAt);
+
+    r = await api('/api/admin/conversations/' + convId, { cookie: adminCookie });
+    check('admin can view conversation messages for moderation',
+      r.status === 200 && r.data.conversation.messages.length === 3 &&
+      r.data.conversation.messages[0].text === 'Hello from A 👋');
+
+    r = await api('/api/admin/reports', { cookie: adminCookie });
+    check('admin reports list', r.status === 200 && r.data.reportsCount === 1 &&
+      r.data.reports[0].reason === 'Spam or scam');
+
+    r = await api('/api/admin/logout', { cookie: adminCookie, body: {} });
+    check('admin logout', r.status === 200);
+    r = await api('/api/admin/stats', { cookie: adminCookie });
+    check('admin session no longer works after logout', r.status === 401);
 
     console.log('\nAll ' + passed + ' checks passed.');
   } finally {
