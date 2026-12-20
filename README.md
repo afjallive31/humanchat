@@ -55,7 +55,7 @@ npm test      # end-to-end test with two simulated users
 ```
 
 Environment variables (see `.env.example`): `PORT`, `DATABASE_URL`, `TRUST_PROXY`,
-`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET`, `ADMIN_PASSWORD`.
+`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET`, `ADMIN_PASSWORD`, `CHALLENGE_SECRET` (optional).
 
 ## Owner admin dashboard
 
@@ -147,6 +147,19 @@ Cloudflare Turnstile is free and much stronger:
   Do not scale the web service to multiple instances; it is designed for a small community,
   not millions of users.
 
+## Language, human check & notifications
+
+- The UI defaults to the visitor's browser language (বাংলা for `bn`, otherwise
+  English); the prominent 🌐 toggle in the header switches anytime and the
+  choice is remembered. Server error messages are bilingual (বাংলা + English).
+- The math human check is a stateless HMAC-signed challenge (10-minute TTL),
+  so correct answers stay valid across restarts/redeploys. The signing secret
+  is generated once and kept in the persisted state, or set `CHALLENGE_SECRET`.
+- On a match / new message there is a gentle beep (after the first tap, per
+  browser autoplay rules) and the tab title flashes while the tab is hidden.
+- Share preview: Open Graph/Twitter meta tags with `/og.svg` (some platforms
+  prefer PNG previews; the SVG works where supported) and `theme-color`.
+
 ## Moderation & responsibilities
 
 - Reports and all conversations are visible to the owner in the **admin dashboard**
@@ -157,8 +170,8 @@ Cloudflare Turnstile is free and much stronger:
   ```
 - Messages are stored as plain text in the database (not end-to-end encrypted) so that
   saved chats can resume and reports can be reviewed. Say so in your privacy notice.
-- Before promoting the site widely, add a simple **Terms / Privacy / Safety** page and a
-  contact email for abuse reports, and check the laws that apply to you (anonymous chat
+- Bilingual **Privacy** (`/privacy`) and **Terms** (`/terms`) pages are included and
+  linked from the home footer; review them and check the laws that apply to you (anonymous chat
   with strangers attracts misuse; the 18+ gate, block and report tools help but do not
   remove your responsibility as the operator).
 
@@ -166,7 +179,7 @@ Cloudflare Turnstile is free and much stronger:
 
 ```
 server.js        the whole backend (API, matching, storage, admin API)
-public/          index.html, style.css, app.js (EN/বাংলা UI); admin.html + admin.js (owner dashboard at /admin)
+public/          index.html, style.css, app.js (EN/বাংলা UI); privacy.html, terms.html, robots.txt, og.svg; admin.html + admin.js (owner dashboard at /admin)
 test/e2e.js      end-to-end test: two users, save, resume, report, block, restart, admin dashboard
 render.yaml      Render Blueprint (free web service + free Postgres)
 package.json     start/test scripts; only dependency is "pg"

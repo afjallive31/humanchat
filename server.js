@@ -29,14 +29,41 @@ const GENDERS = ['female', 'male', 'nonbinary', 'other'];
 const WANTS = ['anyone', 'female', 'male', 'nonbinary', 'other'];
 const MAX_MESSAGE_LEN = 1000;
 const MAX_MESSAGES_PER_CHAT = 2000;
-const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const CHALLENGE_TTL_MS = 10 * 60 * 1000; // signed challenges stay valid 10 minutes
 const QUEUE_STALE_MS = 5 * 60 * 1000;
 const UNSAVED_ENDED_TTL_MS = 30 * 60 * 1000;
+
+// Every user-facing error is bilingual (বাংলা + English); the client
+// shows it as-is, so Bengali users are never stuck with English-only text.
+const ERR = {
+  notFound: 'পাওয়া যায়নি। / Not found.',
+  tooMany: 'অনেকবার চেষ্টা করা হয়েছে। কয়েক মিনিট অপেক্ষা করুন। / Too many attempts. Please wait a few minutes.',
+  invalid: 'ভুল অনুরোধ। আবার চেষ্টা করুন। / Invalid request.',
+  adminDisabled: 'অ্যাডমিন চালু নেই। / Admin is not enabled.',
+  adminTooMany: 'অনেকবার লগিনের চেষ্টা করা হয়েছে। ১৫ মিনিট অপেক্ষা করুন। / Too many login attempts. Please wait 15 minutes.',
+  wrongPassword: 'ভুল পাসওয়ার্ড। / Wrong password.',
+  adminLoginRequired: 'অ্যাডমিন লগিন দরকার। / Admin login required.',
+  chatNotFound: 'চ্যাট পাওয়া যায়নি। / Chat not found.',
+  needAdult: 'অনুগ্রহ করে নিশ্চিত করুন আপনার বয়স ১৮ বছর বা তার বেশি। / You must confirm you are 18 or older.',
+  pickGender: 'অনুগ্রহ করে আপনার জেন্ডার বেছে নিন। / Please choose your gender.',
+  humanFailed: 'মানুষ-যাচাই মেলেনি। নতুন প্রশ্নের উত্তর দিন। / Human check failed. Please answer the new question.',
+  codeNotFound: 'এই কোডটা পাওয়া যায়নি। দেখে আবার চেষ্টা করুন। / That resume code was not found. Check it and try again.',
+  sessionExpired: 'সেশন শেষ হয়ে গেছে। আবার যোগ দিন। / Session expired. Please join again.',
+  onlySavedReopen: 'শুধু সেভ করা চ্যাট আবার খোলা যায়। / Only saved chats can be reopened.',
+  chatEnded: 'এই চ্যাট শেষ হয়ে গেছে। / This chat has ended.',
+  cannotMessage: 'এই ব্যক্তিকে ম্যাসেজ পাঠানো যাবে না। / You cannot message this person.',
+  tooFast: 'খুব দ্রুত ম্যাসেজ পাঠাচ্ছেন। একটু ধীরে পাঠান। / You are sending messages too fast. Slow down a little.',
+  emptyMessage: 'ম্যাসেজ খালি। কিছু লিখুন। / Message is empty.',
+  chatNotSaved: 'চ্যাটটা সেভ করা নেই। / Chat is not saved.',
+  onlySavedDelete: 'শুধু সেভ করা চ্যাট এখানে মুছা যায়। / Only saved chats can be deleted here.',
+  serverError: 'কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন। / Something went wrong. Please try again.',
+  tooLong: (max) => 'ম্যাসেজটা বেশি লম্বা (সর্বোচ্চ ' + max + ' অক্ষর)। / Message is too long (max ' + max + ' characters).',
+};
 
 // ---------------------------------------------------------------- state ----
 let state = {
   identities: {},    // id -> {id, tokenHash, gender, wantGender, createdAt, lastSeen, blocked:[], currentConversationId}
-  challenges: {},    // id -> {id, answer, expiresAt, attempts}
+  challengeSecret: null, // generated once, persisted; signs human-check challenges
   queue: [],         // [{identityId, ts}]
   conversations: {}, // id -> {id, participants:[a,b], messages:[], saved, saveRequests:{}, codes:{id:{hash,plain}}, status, endedBy, createdAt, lastActivity, readAt:{}, typingAt:{}}
   reports: [],       // [{id, reporterId, reportedId, conversationId, reason, recentMessages, ts}]
@@ -339,20 +366,59 @@ function adminConversationSummary(conv) {
 }
 
 // ---------------------------------------------------------- human check ----
+// Stateless signed challenges: the question, expiry and a nonce are
+// HMAC-signed, so a correct answer stays valid across restarts/redeploys
+// (the old in-memory challenges died on every deploy, and users saw
+// "Human check failed" for correct answers). The signing secret comes
+// from CHALLENGE_SECRET, else a random secret generated once and kept in
+// the persisted state, so it survives restarts with the data.
+function challengeSecret() {
+  if (process.env.CHALLENGE_SECRET) return process.env.CHALLENGE_SECRET;
+  if (!state.challengeSecret) {
+    state.challengeSecret = crypto.randomBytes(32).toString('hex');
+    persist();
+  }
+  return state.challengeSecret;
+}
+const CHALLENGE_OPS = [
+  { sym: '+', fn: (x, y) => x + y },
+  { sym: '−', fn: (x, y) => x - y },
+  { sym: '×', fn: (x, y) => x * y },
+];
+const usedChallengeNonces = new Set(); // replay guard within this process
 function makeChallenge() {
   const a = crypto.randomInt(2, 12);
   const b = crypto.randomInt(2, 12);
-  const ops = [
-    { sym: '+', fn: (x, y) => x + y },
-    { sym: '−', fn: (x, y) => x - y },
-    { sym: '×', fn: (x, y) => x * y },
-  ];
-  const op = ops[crypto.randomInt(ops.length)];
-  const id = uid();
-  // Challenges live only in memory: persisting them would write the whole
-  // state to Postgres on every page load. A restart just issues a new one.
-  state.challenges[id] = { id, answer: op.fn(a, b), expiresAt: now() + CHALLENGE_TTL_MS, attempts: 0 };
-  return { challengeId: id, question: a + ' ' + op.sym + ' ' + b + ' = ?' };
+  const opIndex = crypto.randomInt(CHALLENGE_OPS.length);
+  const payload = { a, b, op: opIndex, exp: now() + CHALLENGE_TTL_MS, nonce: uid() };
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', challengeSecret())
+    .update('hc-challenge.' + body).digest('base64url');
+  return {
+    challengeId: body + '.' + sig,
+    question: a + ' ' + CHALLENGE_OPS[opIndex].sym + ' ' + b + ' = ?',
+  };
+}
+function verifyChallenge(challengeId, answer) {
+  if (typeof challengeId !== 'string') return false;
+  const parts = challengeId.split('.');
+  if (parts.length !== 2) return false;
+  const expected = crypto.createHmac('sha256', challengeSecret())
+    .update('hc-challenge.' + parts[0]).digest();
+  let given;
+  try { given = Buffer.from(parts[1], 'base64url'); } catch (e) { return false; }
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return false;
+  let payload;
+  try { payload = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')); }
+  catch (e) { return false; }
+  if (!payload || typeof payload.exp !== 'number' || payload.exp < now()) return false;
+  if (!CHALLENGE_OPS[payload.op] || usedChallengeNonces.has(payload.nonce)) return false;
+  const ok = Number(answer) === CHALLENGE_OPS[payload.op].fn(payload.a, payload.b);
+  if (ok) {
+    usedChallengeNonces.add(payload.nonce);
+    if (usedChallengeNonces.size > 10000) usedChallengeNonces.clear();
+  }
+  return ok;
 }
 
 async function verifyHuman(body, ip) {
@@ -369,13 +435,7 @@ async function verifyHuman(body, ip) {
       return data.success === true;
     } catch (e) { return false; }
   }
-  const ch = state.challenges[body.challengeId];
-  if (!ch || ch.expiresAt < now()) return false;
-  ch.attempts += 1;
-  if (ch.attempts > 5) { delete state.challenges[ch.id]; return false; }
-  const ok = Number(body.answer) === ch.answer;
-  if (ok) delete state.challenges[ch.id];
-  return ok;
+  return verifyChallenge(body.challengeId, body.answer);
 }
 
 // -------------------------------------------------------------- matching ---
@@ -453,9 +513,6 @@ function endConversation(conv, byId) {
 setInterval(() => {
   const t = now();
   let changed = false;
-  for (const id of Object.keys(state.challenges)) {
-    if (state.challenges[id].expiresAt < t) delete state.challenges[id];
-  }
   const queueBefore = state.queue.length;
   state.queue = state.queue.filter((q) => t - q.ts < QUEUE_STALE_MS);
   if (state.queue.length !== queueBefore) changed = true;
@@ -661,7 +718,7 @@ function clientIp(req) {
   return req.socket.remoteAddress || 'unknown';
 }
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain' };
 
 const staticCache = new Map(); // full path -> {mtimeMs, size, etag, body, gzipBody}
 const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg']);
@@ -681,7 +738,7 @@ function staticEntry(full) {
   const version = crypto.createHash('sha256').update(body).digest('hex').slice(0, 12);
   if (path.extname(full) === '.html') {
     let html = body.toString('utf8');
-    for (const asset of ['app.js', 'style.css', 'admin.js', 'favicon.svg']) {
+    for (const asset of ['app.js', 'style.css', 'admin.js', 'favicon.svg', 'og.svg']) {
       const assetEntry = staticEntry(path.join(PUBLIC_DIR, asset));
       if (assetEntry) {
         html = html.split('"/' + asset + '"')
@@ -706,6 +763,8 @@ function staticEntry(full) {
 function serveStatic(req, res, pathname, query = new URLSearchParams()) {
   const file = pathname === '/' ? 'index.html'
     : pathname === '/admin' ? 'admin.html'
+    : pathname === '/privacy' ? 'privacy.html'
+    : pathname === '/terms' ? 'terms.html'
     : pathname.replace(/^\/+/, '');
   const full = path.join(PUBLIC_DIR, file);
   const entry = staticEntry(full);
@@ -755,13 +814,13 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
   }
   if (pathname === '/api/stats') {
     // Online/waiting counts are private to the owner: see /api/admin/stats.
-    return sendJson(res, 404, { error: 'Not found.' });
+    return sendJson(res, 404, { error: ERR.notFound });
   }
   if (pathname === '/api/bootstrap' && req.method === 'GET') {
     // One round trip for first paint instead of config -> challenge ->
     // state sequentially (each is a long-haul RTT for far-away users).
     if (rateLimited('challenge:' + ip, 30, 10 * 60 * 1000)) {
-      return sendJson(res, 429, { error: 'Too many attempts. Please wait a few minutes.' });
+      return sendJson(res, 429, { error: ERR.tooMany });
     }
     const identity = auth();
     return sendJson(res, 200, {
@@ -772,24 +831,24 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
   }
   if (pathname === '/api/challenge' && req.method === 'POST') {
     if (rateLimited('challenge:' + ip, 30, 10 * 60 * 1000)) {
-      return sendJson(res, 429, { error: 'Too many attempts. Please wait a few minutes.' });
+      return sendJson(res, 429, { error: ERR.tooMany });
     }
     return sendJson(res, 200, makeChallenge());
   }
 
   const body = req.method === 'POST' ? await readBody(req).catch(() => null) : {};
-  if (body === null) return sendJson(res, 400, { error: 'Invalid request.' });
+  if (body === null) return sendJson(res, 400, { error: ERR.invalid });
 
   // Owner-only admin API. Disabled entirely unless ADMIN_PASSWORD is set.
   if (pathname.startsWith('/api/admin/')) {
-    if (!ADMIN_PASSWORD) return sendJson(res, 404, { error: 'Admin is not enabled.' });
+    if (!ADMIN_PASSWORD) return sendJson(res, 404, { error: ERR.adminDisabled });
 
     if (pathname === '/api/admin/login' && req.method === 'POST') {
       if (rateLimited('admin-login:' + ip, 5, 15 * 60 * 1000)) {
-        return sendJson(res, 429, { error: 'Too many login attempts. Please wait 15 minutes.' });
+        return sendJson(res, 429, { error: ERR.adminTooMany });
       }
       if (!adminPasswordOk(body.password)) {
-        return sendJson(res, 401, { error: 'Wrong password.' });
+        return sendJson(res, 401, { error: ERR.wrongPassword });
       }
       const session = issueAdminToken();
       setAdminCookie(req, res, session.token);
@@ -807,7 +866,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     }
 
     if (!verifyAdminToken(adminTokenFromRequest(req))) {
-      return sendJson(res, 401, { error: 'Admin login required.' });
+      return sendJson(res, 401, { error: ERR.adminLoginRequired });
     }
     // Rotate the session on every authenticated request (sliding expiry).
     setAdminCookie(req, res, issueAdminToken().token);
@@ -824,7 +883,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     const adminConvMatch = pathname.match(/^\/api\/admin\/conversations\/([a-f0-9]+)$/);
     if (adminConvMatch && req.method === 'GET') {
       const conv = state.conversations[adminConvMatch[1]];
-      if (!conv) return sendJson(res, 404, { error: 'Chat not found.' });
+      if (!conv) return sendJson(res, 404, { error: ERR.chatNotFound });
       const summary = adminConversationSummary(conv);
       const genderOf = {};
       summary.participants.forEach((p) => { genderOf[p.id] = p.gender; });
@@ -848,18 +907,18 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       }));
       return sendJson(res, 200, { reportsCount: reports.length, reports });
     }
-    return sendJson(res, 404, { error: 'Not found.' });
+    return sendJson(res, 404, { error: ERR.notFound });
   }
 
   if (pathname === '/api/join' && req.method === 'POST') {
     if (rateLimited('join:' + ip, 20, 10 * 60 * 1000)) {
-      return sendJson(res, 429, { error: 'Too many attempts. Please wait a few minutes.' });
+      return sendJson(res, 429, { error: ERR.tooMany });
     }
-    if (body.adult !== true) return sendJson(res, 400, { error: 'You must confirm you are 18 or older.' });
-    if (!GENDERS.includes(body.gender)) return sendJson(res, 400, { error: 'Please choose your gender.' });
+    if (body.adult !== true) return sendJson(res, 400, { error: ERR.needAdult });
+    if (!GENDERS.includes(body.gender)) return sendJson(res, 400, { error: ERR.pickGender });
     const wantGender = WANTS.includes(body.wantGender) ? body.wantGender : 'anyone';
     if (!(await verifyHuman(body, ip))) {
-      return sendJson(res, 400, { error: 'Human check failed. Please try again.' });
+      return sendJson(res, 400, { error: ERR.humanFailed });
     }
     let identity = auth();
     let token = null;
@@ -883,11 +942,11 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
 
   if (pathname === '/api/resume' && req.method === 'POST') {
     if (rateLimited('resume:' + ip, 10, 10 * 60 * 1000)) {
-      return sendJson(res, 429, { error: 'Too many attempts. Please wait a few minutes.' });
+      return sendJson(res, 429, { error: ERR.tooMany });
     }
-    if (body.adult !== true) return sendJson(res, 400, { error: 'You must confirm you are 18 or older.' });
+    if (body.adult !== true) return sendJson(res, 400, { error: ERR.needAdult });
     if (!(await verifyHuman(body, ip))) {
-      return sendJson(res, 400, { error: 'Human check failed. Please try again.' });
+      return sendJson(res, 400, { error: ERR.humanFailed });
     }
     const codeHash = sha256(normalizeCode(body.code));
     for (const conv of Object.values(state.conversations)) {
@@ -909,12 +968,12 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
         }
       }
     }
-    return sendJson(res, 404, { error: 'That resume code was not found. Check it and try again.' });
+    return sendJson(res, 404, { error: ERR.codeNotFound });
   }
 
   // Everything below needs a valid identity token.
   const identity = auth();
-  if (!identity) return sendJson(res, 401, { error: 'Session expired. Please join again.' });
+  if (!identity) return sendJson(res, 401, { error: ERR.sessionExpired });
   identity.lastSeen = now();
 
   if (pathname === '/api/state' && req.method === 'GET') {
@@ -950,7 +1009,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     const conv = state.conversations[convMatch[1]];
     const action = convMatch[2];
     if (!conv || !conv.participants.includes(identity.id)) {
-      return sendJson(res, 404, { error: 'Chat not found.' });
+      return sendJson(res, 404, { error: ERR.chatNotFound });
     }
     const partner = partnerOf(conv, identity.id);
     const replyState = () => sendJson(res, 200, stateFor(identity, {
@@ -958,7 +1017,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     }));
 
     if (action === 'open') {
-      if (!conv.saved) return sendJson(res, 400, { error: 'Only saved chats can be reopened.' });
+      if (!conv.saved) return sendJson(res, 400, { error: ERR.onlySavedReopen });
       leaveQueue(identity);
       identity.currentConversationId = conv.id;
       if (conv.status === 'ended') { conv.status = 'active'; conv.endedBy = null; }
@@ -969,18 +1028,18 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
 
     if (action === 'messages') {
       if (conv.status !== 'active' && !conv.saved) {
-        return sendJson(res, 400, { error: 'This chat has ended.' });
+        return sendJson(res, 400, { error: ERR.chatEnded });
       }
       if (identity.blocked.includes(partner.id) || partner.blocked?.includes(identity.id)) {
-        return sendJson(res, 403, { error: 'You cannot message this person.' });
+        return sendJson(res, 403, { error: ERR.cannotMessage });
       }
       if (rateLimited('msg:' + identity.id, 30, 60 * 1000)) {
-        return sendJson(res, 429, { error: 'You are sending messages too fast. Slow down a little.' });
+        return sendJson(res, 429, { error: ERR.tooFast });
       }
       const text = String(body.text || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
-      if (!text) return sendJson(res, 400, { error: 'Message is empty.' });
+      if (!text) return sendJson(res, 400, { error: ERR.emptyMessage });
       if (text.length > MAX_MESSAGE_LEN) {
-        return sendJson(res, 400, { error: 'Message is too long (max ' + MAX_MESSAGE_LEN + ' characters).' });
+        return sendJson(res, 400, { error: ERR.tooLong(MAX_MESSAGE_LEN) });
       }
       const contentError = messageContentError(text);
       if (contentError) return sendJson(res, 400, { error: contentError });
@@ -1021,7 +1080,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     }
 
     if (action === 'code/regenerate') {
-      if (!conv.saved) return sendJson(res, 400, { error: 'Chat is not saved.' });
+      if (!conv.saved) return sendJson(res, 400, { error: ERR.chatNotSaved });
       const code = newResumeCode();
       conv.codes[identity.id] = { hash: sha256(normalizeCode(code)), plain: code };
       persist();
@@ -1062,7 +1121,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     }
 
     if (action === 'delete') {
-      if (!conv.saved) return sendJson(res, 400, { error: 'Only saved chats can be deleted here.' });
+      if (!conv.saved) return sendJson(res, 400, { error: ERR.onlySavedDelete });
       for (const pid of conv.participants) {
         const p = state.identities[pid];
         if (p && p.currentConversationId === conv.id) p.currentConversationId = null;
@@ -1073,7 +1132,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     }
   }
 
-  return sendJson(res, 404, { error: 'Not found.' });
+  return sendJson(res, 404, { error: ERR.notFound });
 }
 
 const server = http.createServer(async (req, res) => {
@@ -1090,7 +1149,7 @@ const server = http.createServer(async (req, res) => {
     else { res.writeHead(405); res.end(); }
   } catch (e) {
     console.error('HumanChat error:', e);
-    if (!res.headersSent) sendJson(res, 500, { error: 'Something went wrong. Please try again.' });
+    if (!res.headersSent) sendJson(res, 500, { error: ERR.serverError });
   }
 });
 
