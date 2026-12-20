@@ -95,7 +95,7 @@ function renderConversations(conversations) {
   const list = $('convList');
   list.textContent = '';
   if (!conversations.length) {
-    list.appendChild(el('p', 'hint', 'এখনো কোনো চ্যাট নেই। / No conversations yet.'));
+    list.appendChild(el('p', 'hint', 'কোনো রিপোর্ট করা চ্যাট নেই। / No reported conversations.'));
     return;
   }
   conversations.forEach((conv) => {
