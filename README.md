@@ -84,8 +84,10 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - If nobody is found within about 5 minutes of waiting, the search expires with a
   clear bilingual notice (beep + title flash if the tab is hidden) and a one-tap
   **আবার খুঁজুন / Search again** button instead of silently resetting to home.
-- Seen receipts: your messages show ✓ (sent) and ✓✓ (seen) once your partner has
-  read them, updated instantly over SSE.
+- Seen receipts: a stylish pill badge under your last message — grey single
+  check + "পাঠানো হয়েছে / Sent", flipping with a pop animation to a blue
+  gradient double check + "দেখেছেন / Seen" once your partner has read it,
+  updated instantly over SSE.
 - PWA: `manifest.webmanifest` + `sw.js` + PNG/SVG logo icons make HumanChat
   installable (standalone, home-screen icon, install button when the browser
   offers it). The service worker caches the **static shell only** — HTML is
