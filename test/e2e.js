@@ -232,9 +232,36 @@ async function main() {
       /remove access/.test(termsHtml) && /18 or older/.test(termsHtml));
     res = await fetch(BASE + '/robots.txt');
     const robots = await res.text();
-    check('robots.txt allows home, disallows admin/api',
+    check('robots.txt allows home, disallows admin/api, points to sitemap',
       res.status === 200 && /User-agent: \*/.test(robots) &&
-      /Disallow: \/admin/.test(robots) && /Disallow: \/api\//.test(robots));
+      /Disallow: \/admin/.test(robots) && /Disallow: \/api\//.test(robots) &&
+      /Sitemap: https:\/\/humanchat-production\.up\.railway\.app\/sitemap\.xml/.test(robots));
+    res = await fetch(BASE + '/sitemap.xml');
+    const sitemap = await res.text();
+    check('sitemap.xml lists home, privacy, terms as XML',
+      res.status === 200 &&
+      /application\/xml/.test(res.headers.get('content-type') || '') &&
+      /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/.test(sitemap) &&
+      /<loc>https:\/\/humanchat-production\.up\.railway\.app\/<\/loc>/.test(sitemap) &&
+      /<loc>https:\/\/humanchat-production\.up\.railway\.app\/privacy<\/loc>/.test(sitemap) &&
+      /<loc>https:\/\/humanchat-production\.up\.railway\.app\/terms<\/loc>/.test(sitemap) &&
+      !/\/admin|\/api\//.test(sitemap));
+    const ldMatch = homeHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+    let ld = null;
+    try { ld = ldMatch && JSON.parse(ldMatch[1]); } catch (e) { ld = null; }
+    check('SEO: description, keywords, canonical, JSON-LD WebSite (bilingual)',
+      /<title>HumanChat/.test(homeHtml) &&
+      /name="description" content="HumanChat[^"]*লগিন নেই/.test(homeHtml) &&
+      /name="keywords" content="[^"]*HumanChat[^"]*anonymous chat[^"]*no login chat[^"]*বাংলা চ্যাট/.test(homeHtml) &&
+      /name="robots" content="index, follow"/.test(homeHtml) &&
+      /rel="canonical" href="https:\/\/humanchat-production\.up\.railway\.app\/"/.test(homeHtml) &&
+      /property="og:url" content="https:\/\/humanchat-production\.up\.railway\.app\/"/.test(homeHtml) &&
+      !!ld && ld['@type'] === 'WebSite' && ld.name === 'HumanChat' &&
+      ld.url === 'https://humanchat-production.up.railway.app/' &&
+      Array.isArray(ld.inLanguage) && ld.inLanguage.includes('en') && ld.inLanguage.includes('bn'));
+    check('privacy/terms canonical links for search engines',
+      /rel="canonical" href="https:\/\/humanchat-production\.up\.railway\.app\/privacy"/.test(privacyHtml) &&
+      /rel="canonical" href="https:\/\/humanchat-production\.up\.railway\.app\/terms"/.test(termsHtml));
     check('home footer links to privacy and terms',
       /href="\/privacy" data-i18n="privacyLink"/.test(homeHtml) &&
       /href="\/terms" data-i18n="termsLink"/.test(homeHtml));
