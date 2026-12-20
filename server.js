@@ -1165,10 +1165,10 @@ function clientIp(req) {
   return req.socket.remoteAddress || 'unknown';
 }
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain', '.xml': 'application/xml', '.webmanifest': 'application/manifest+json' };
 
 const staticCache = new Map(); // full path -> {mtimeMs, size, etag, body, gzipBody}
-const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg']);
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg', '.xml', '.txt']);
 
 // Load (and cache) a static file, precompressed. HTML gets its asset
 // URLs rewritten to versioned ones (/app.js?v=<hash>) so JS/CSS can be

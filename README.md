@@ -244,12 +244,16 @@ Cloudflare Turnstile is free and much stronger:
   linked from the home footer; review them and check the laws that apply to you (anonymous chat
   with strangers attracts misuse; the 18+ gate, block and report tools help but do not
   remove your responsibility as the operator).
+- **SEO**: `/sitemap.xml` (home, privacy, terms) referenced from `robots.txt`, plus
+  bilingual meta description/keywords, canonical links and JSON-LD `WebSite` data on
+  the home page, so search engines can index HumanChat by name. Canonical/sitemap URLs
+  use `https://humanchat-production.up.railway.app/` — update them if the domain changes.
 
 ## Project layout
 
 ```
 server.js        the whole backend (API, matching, storage, admin API)
-public/          index.html, style.css, app.js (EN/বাংলা UI); privacy.html, terms.html, robots.txt, og.svg; manifest.webmanifest, sw.js, icon-192.png, icon-512.png (PWA); admin.html + admin.js (owner dashboard at /admin)
+public/          index.html, style.css, app.js (EN/বাংলা UI); privacy.html, terms.html, robots.txt, sitemap.xml, og.svg; manifest.webmanifest, sw.js, icon-192.png, icon-512.png (PWA); admin.html + admin.js (owner dashboard at /admin)
 test/e2e.js      end-to-end test: two users, save, resume, report, block, restart, admin dashboard
 render.yaml      Render Blueprint (free web service + free Postgres)
 package.json     start/test scripts; only dependency is "pg"
