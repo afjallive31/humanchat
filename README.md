@@ -14,6 +14,10 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   tapping a saved friend reopens that chat
 - Next partner, block, and report are built in
 - English / বাংলা interface toggle
+- Stylish product landing page: gradient/glass hero with live badge, trust
+  chips and a chat preview, feature cards (no login, no ads, country flag,
+  Reels, save/resume, seen receipts) and how-it-works steps — system fonts
+  and inline SVG/CSS only, no external assets, mobile-first
 - Installable as an app (PWA): add it to the home screen; the service
   worker caches the static shell only, never chat/API data
 - ✓ sent / ✓✓ seen receipts
