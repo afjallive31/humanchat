@@ -34,6 +34,10 @@ const I18N = {
     rHarass: 'Harassment or abuse', rSexual: 'Sexual content', rSpam: 'Spam or scam', rMinor: 'Seems under 18',
     reportBlockLabel: 'Also block this person and end the chat', reportSend: 'Send report',
     footer: 'HumanChat · No login · No ads · 18+ only · Be kind',
+    privacyLink: 'Privacy', termsLink: 'Terms',
+    newQuestion: 'A new question is shown above — please answer it.',
+    matchedTitle: '💬 Matched! Say hello',
+    newMessageTitle: '💬 New message',
     waitingHint: 'Hang tight — we will connect you as soon as someone joins.',
     partnerIs: (g) => 'Chatting with a ' + g,
     chosenGender: 'Gender chosen by them (not verified)',
@@ -91,6 +95,10 @@ const I18N = {
     rHarass: 'হয়রানি বা গালাগালি', rSexual: 'যৌন বিষয়বস্তু', rSpam: 'স্প্যাম বা প্রতারণা', rMinor: 'বয়স ১৮-এর কম মনে হচ্ছে',
     reportBlockLabel: 'এই ব্যক্তিকে ব্লক করে চ্যাট শেষও করুন', reportSend: 'রিপোর্ট পাঠান',
     footer: 'HumanChat · লগিন নেই · বিজ্ঞাপন নেই · শুধু ১৮+ · ভদ্র থাকুন',
+    privacyLink: 'গোপনীয়তা', termsLink: 'শর্তাবলি',
+    newQuestion: 'উপরে নতুন প্রশ্ন দেওয়া হয়েছে — অনুগ্রহ করে উত্তর দিন।',
+    matchedTitle: '💬 ম্যাচ হয়েছে! হ্যালো বলুন',
+    newMessageTitle: '💬 নতুন ম্যাসেজ',
     waitingHint: 'একটু অপেক্ষা করুন — কেউ এলেই সঙ্গে সঙ্গে যুক্ত করে দেওয়া হবে।',
     partnerIs: (g) => 'কথা হচ্ছে একজন ' + g + '-এর সঙ্গে',
     chosenGender: 'তাদের বেছে নেওয়া জেন্ডার (যাচাই করা নয়)',
@@ -116,7 +124,11 @@ const I18N = {
   },
 };
 
-let lang = localStorage.getItem('hc_lang') || 'en';
+// First visit: follow the browser language (Bengali if bn, else
+// English). After the user toggles, their choice is remembered.
+let lang = localStorage.getItem('hc_lang') ||
+  (((navigator.languages && navigator.languages[0]) || navigator.language || '')
+    .toLowerCase().startsWith('bn') ? 'bn' : 'en');
 let token = localStorage.getItem('hc_token') || null;
 let selectedGender = localStorage.getItem('hc_gender') || null;
 let selectedWant = 'anyone';
@@ -176,7 +188,7 @@ function applyLang() {
     const key = el.getAttribute('data-i18n');
     if (typeof t()[key] === 'string') el.textContent = t()[key];
   });
-  $('langToggle').textContent = lang === 'en' ? 'বাংলা' : 'English';
+  $('langToggleLabel').textContent = lang === 'en' ? 'বাংলা' : 'English';
   $('messageInput').placeholder = t().typeMessage;
   $('sendBtn').setAttribute('aria-label', t().send);
   $('sendBtn').title = t().send;
@@ -193,7 +205,8 @@ async function api(pathname, options = {}) {
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+  if (!res.ok) throw new Error(data.error ||
+    'কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন। / Something went wrong. Please try again.');
   return data;
 }
 
@@ -213,6 +226,15 @@ function humanBody() {
     honeypot: $('honeypot').value,
     turnstileToken,
   };
+}
+
+async function handleJoinError(errorId, e) {
+  if (/Human check|মানুষ-যাচাই/.test(e.message || '')) {
+    await loadChallenge(); // auto-fetch a fresh question
+    showError(errorId, e.message + ' ' + t().newQuestion);
+  } else {
+    showError(errorId, e.message);
+  }
 }
 
 function showError(id, msg) {
@@ -250,6 +272,77 @@ function msgCursor() {
   return { convId: conv.id, sinceMsgId: conv.messages[conv.messages.length - 1].id };
 }
 
+// Gentle match/new-message notification: a soft WebAudio beep (no
+// external file) and a flashing tab title while the tab is hidden.
+// Browsers only allow sound after a user interaction, so the audio
+// context is created/resumed on the first tap/keypress.
+let audioCtx = null;
+function unlockAudio() {
+  try {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) { /* sound is best-effort */ }
+}
+document.addEventListener('pointerdown', unlockAudio);
+document.addEventListener('keydown', unlockAudio);
+function beep() {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  try {
+    const t0 = audioCtx.currentTime;
+    [880, 1174.66].forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, t0 + i * 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.12, t0 + i * 0.16 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.16 + 0.15);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(t0 + i * 0.16);
+      osc.stop(t0 + i * 0.16 + 0.16);
+    });
+  } catch (e) { /* sound is best-effort */ }
+}
+const baseTitle = document.title;
+let titleFlashTimer = null;
+function flashTitle(text) {
+  if (!document.hidden) return;
+  stopTitleFlash();
+  let on = false;
+  titleFlashTimer = setInterval(() => {
+    on = !on;
+    document.title = on ? text + ' — HumanChat' : baseTitle;
+  }, 1000);
+  document.title = text + ' — HumanChat';
+}
+function stopTitleFlash() {
+  if (titleFlashTimer) { clearInterval(titleFlashTimer); titleFlashTimer = null; }
+  document.title = baseTitle;
+}
+function notify(kind) {
+  beep();
+  flashTitle(kind === 'matched' ? t().matchedTitle : t().newMessageTitle);
+}
+// Detect a fresh match / new incoming messages by comparing with the
+// previous state. The very first render never notifies.
+function detectNotifications(prev, next) {
+  if (!prev || !next) return;
+  if (prev.status === 'waiting' && next.status === 'chatting' && next.conversation) {
+    notify('matched');
+    return;
+  }
+  const pc = prev.conversation;
+  const nc = next.conversation;
+  if (pc && nc && pc.id === nc.id) {
+    const prevTheirs = pc.messages.filter((m) => !m.mine).length;
+    const nextTheirs = nc.messages.filter((m) => !m.mine).length;
+    if (nextTheirs > prevTheirs) notify('message');
+  }
+}
+
 function render(state) {
   // Incremental poll responses carry only newer messages: merge them into
   // the history we already have instead of replacing it.
@@ -269,6 +362,7 @@ function render(state) {
     state.savedChats = currentState.savedChats;
   }
   if (state.status !== 'chatting') homeOverride = false;
+  detectNotifications(currentState, state);
   currentState = state;
   const signature = renderSignature(state);
   if (signature === lastRenderSignature) return; // nothing changed: skip DOM work
@@ -505,8 +599,14 @@ function pollDelay() {
 
 function schedulePoll() {
   if (pollTimer) clearTimeout(pollTimer);
-  if (document.hidden) return; // paused; visibilitychange resumes
-  pollTimer = setTimeout(poll, pollDelay());
+  const status = currentState ? currentState.status : 'idle';
+  if (document.hidden && !(token && (status === 'waiting' || status === 'chatting'))) {
+    return; // paused; visibilitychange resumes
+  }
+  // While hidden but waiting/chatting, poll slower (5s) — just enough
+  // for the match/new-message title flash to fire.
+  const delay = document.hidden ? Math.max(pollDelay(), 5000) : pollDelay();
+  pollTimer = setTimeout(poll, delay);
 }
 
 async function poll() {
@@ -539,7 +639,7 @@ async function poll() {
 
 function startPolling() {
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) poll();
+    if (!document.hidden) { stopTitleFlash(); poll(); }
   });
   schedulePoll();
 }
@@ -585,8 +685,7 @@ $('startBtn').onclick = async () => {
     render(joined.state);
     loadChallenge();
   } catch (e) {
-    showError('joinError', e.message);
-    loadChallenge();
+    await handleJoinError('joinError', e);
   } finally { $('startBtn').disabled = false; }
 };
 
@@ -604,8 +703,7 @@ $('resumeBtn').onclick = async () => {
     render(resumed.state);
     loadChallenge();
   } catch (e) {
-    showError('resumeError', e.message);
-    loadChallenge();
+    await handleJoinError('resumeError', e);
   }
 };
 

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="HumanChat — talk to a real human, anywhere in the world">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0f172a"/>
+      <stop offset="1" stop-color="#0c2a3f"/>
+    </linearGradient>
+    <linearGradient id="logo" x1="6" y1="5" x2="58" y2="59" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22c55e"/>
+      <stop offset="1" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#g)"/>
+  <g transform="translate(470 90) scale(4.1)">
+    <rect x="6" y="5" width="52" height="40" rx="14" fill="url(#logo)"/>
+    <path d="M19 42 14 59l21-14z" fill="url(#logo)"/>
+    <g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round">
+      <circle cx="32" cy="25" r="13" fill="rgba(255,255,255,.14)"/>
+      <ellipse cx="32" cy="25" rx="6" ry="13"/>
+      <path d="M19 25h26M21.6 18.4Q32 22 42.4 18.4M21.6 31.6Q32 28 42.4 31.6"/>
+    </g>
+  </g>
+  <text x="600" y="445" text-anchor="middle" font-family="system-ui, sans-serif" font-size="72" font-weight="800" fill="#f1f5f9">HumanChat</text>
+  <text x="600" y="510" text-anchor="middle" font-family="system-ui, sans-serif" font-size="34" fill="#94a3b8">Talk to a real human, anywhere in the world</text>
+  <text x="600" y="565" text-anchor="middle" font-family="system-ui, sans-serif" font-size="30" fill="#22c55e">No login · No ads · লগিন নেই · বিজ্ঞাপন নেই</text>
+</svg>

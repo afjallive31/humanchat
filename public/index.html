@@ -4,7 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>HumanChat — talk to a real human, no login, no ads</title>
-<meta name="description" content="HumanChat connects you with another person anywhere in the world. No login, no ads. Choose your gender, prove you are human, and start chatting. Save a chat together and resume it later with a secret code.">
+<meta name="description" content="HumanChat connects you with another person anywhere in the world. No login, no ads. Choose your gender, prove you are human, and start chatting. পৃথিবীর যেকোনো জায়গার আসল মানুষের সঙ্গে কথা বলুন — লগিন নেই, বিজ্ঞাপন নেই।">
+<meta name="theme-color" content="#0f172a">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="HumanChat">
+<meta property="og:title" content="HumanChat — talk to a real human, anywhere in the world">
+<meta property="og:description" content="No login. No ads. Choose your gender, prove you are human, and start chatting. লগিন নেই, বিজ্ঞাপন নেই — পৃথিবীর যেকোনো জায়গার মানুষের সঙ্গে কথা বলুন।">
+<meta property="og:image" content="/og.svg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="HumanChat — talk to a real human, anywhere in the world">
+<meta name="twitter:description" content="No login. No ads. লগিন নেই, বিজ্ঞাপন নেই।">
+<meta name="twitter:image" content="/og.svg">
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 </head>
@@ -13,7 +23,7 @@
 <header class="topbar">
   <div class="brand"><svg class="brand-logo" viewBox="0 0 64 64" role="img" aria-label="HumanChat worldwide chat logo"><use href="#hc-logo"/></svg><span>HumanChat</span></div>
   <div class="topbar-right">
-    <button id="langToggle" class="ghost-btn" type="button">বাংলা</button>
+    <button id="langToggle" class="ghost-btn lang-toggle" type="button" aria-label="Change language / ভাষা বদলান" title="Change language / ভাষা বদলান">🌐 <span id="langToggleLabel">বাংলা</span></button>
   </div>
 </header>
 
@@ -170,6 +180,11 @@
 
 <footer class="footer">
   <span data-i18n="footer">HumanChat · No login · No ads · 18+ only · Be kind</span>
+  <nav class="footer-links">
+    <a href="/privacy" data-i18n="privacyLink">Privacy</a>
+    <span aria-hidden="true">·</span>
+    <a href="/terms" data-i18n="termsLink">Terms</a>
+  </nav>
 </footer>
 
 <script src="/app.js"></script>

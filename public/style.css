@@ -242,3 +242,21 @@ body.chatting .send-row {
   .chat-actions .ghost-btn span { display: none; } /* icon-only Save/Next on phones */
   .chat-actions .ghost-btn { padding: 8px 11px; font-size: 15px; }
 }
+
+/* Privacy / Terms pages + footer links */
+.brand-link { color: var(--text); text-decoration: none; }
+main.legal-main { max-width: 760px; }
+.legal-card h2 { margin-top: 22px; }
+.legal-card h2:first-child { margin-top: 0; }
+.legal-card p { line-height: 1.6; color: var(--text); }
+.legal-link, .footer-links a { color: var(--accent); text-decoration: none; }
+.legal-link:hover, .footer-links a:hover { text-decoration: underline; }
+.footer-links { margin-top: 6px; display: flex; gap: 8px; justify-content: center; }
+
+/* Language toggle: prominent so everyone can pick their own language.
+   Default follows the browser language; the choice is remembered. */
+.lang-toggle {
+  border: 2px solid var(--accent); color: var(--accent);
+  font-weight: 700; padding: 8px 16px; min-height: 40px;
+}
+.lang-toggle:hover, .lang-toggle:focus-visible { background: #14532d; color: #fff; }
