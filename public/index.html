@@ -222,6 +222,19 @@
     </form>
   </section>
 
+  <!-- FRIENDS: saved friends view (bottom nav) -->
+  <section id="view-friends" class="view" hidden aria-labelledby="friendsViewTitle">
+    <div class="friends-view-head">
+      <h2 id="friendsViewTitle">Your friends</h2>
+      <span id="friendsViewCount" class="friends-view-count"></span>
+    </div>
+    <p class="hint" data-i18n="friendsViewHint">Strangers you both chose to keep for 2 days. Names you give them stay on this phone.</p>
+    <p id="friendsViewEmpty" class="saved-friends-empty" hidden></p>
+    <div id="friendsViewList"></div>
+    <h3 id="friendsViewActiveTitle" class="active-chats-title" data-i18n="oldFriends" hidden>Your chats</h3>
+    <div id="friendsViewActiveList"></div>
+  </section>
+
   <!-- CHAT -->
   <section id="view-chat" class="view" hidden>
     <div class="chat-head card">
@@ -317,6 +330,40 @@
 <footer class="footer">
   <span data-i18n="footer">HumanChat · No login · No ads · 18+ only · Be kind</span>
 </footer>
+
+<!-- SETTINGS: bottom-nav panel with the same options as the ⋮ menus -->
+<div id="settingsBackdrop" class="settings-backdrop" hidden></div>
+<section id="settingsSheet" class="settings-sheet" role="dialog" aria-labelledby="settingsTitle" hidden>
+  <div class="settings-head">
+    <h2 id="settingsTitle" data-i18n="navSettings">Settings</h2>
+    <button id="settingsCloseBtn" class="settings-close" type="button" aria-label="Close settings / সেটিংস বন্ধ করুন" title="Close settings / সেটিংস বন্ধ করুন">✕</button>
+  </div>
+  <button id="settingsThemeBtn" class="settings-item" type="button" aria-pressed="true">🌙 <span id="settingsThemeLabel">Dark</span></button>
+  <button id="settingsSoundBtn" class="settings-item" type="button" aria-pressed="true">🔊 <span id="settingsSoundLabel">Sound on</span></button>
+  <button id="settingsLangBtn" class="settings-item" type="button">🌐 <span id="settingsLangLabel">বাংলা</span></button>
+  <button id="settingsInstallBtn" class="settings-item" type="button" hidden>📲 Install app</button>
+  <button id="settingsCopyLinkBtn" class="settings-item" type="button" aria-label="Copy site link / সাইটের লিংক কপি করুন" title="Copy site link / সাইটের লিংক কপি করুন">🔗 <span data-i18n="copySiteLink">Copy site link</span></button>
+  <div class="menu-sep" role="separator" aria-hidden="true"></div>
+  <a class="settings-item" href="/privacy">🔒 <span data-i18n="privacyLink">Privacy</span></a>
+  <a class="settings-item" href="/terms">📜 <span data-i18n="termsLink">Terms</span></a>
+</section>
+
+<!-- BOTTOM NAV: Chat / Friends / Settings (screenshot) -->
+<nav id="bottomNav" class="bottom-nav" aria-label="Main / প্রধান">
+  <button id="navChatBtn" class="bottom-nav-btn is-active" type="button" aria-current="page">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/></svg>
+    <span data-i18n="navChat">Chat</span>
+  </button>
+  <button id="navFriendsBtn" class="bottom-nav-btn" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 5.9M18.6 15.4c1.6.7 2.6 2.2 3 4.6"/></svg>
+    <span data-i18n="navFriends">Friends</span>
+    <span id="navFriendsBadge" class="bottom-nav-badge" hidden>0</span>
+  </button>
+  <button id="navSettingsBtn" class="bottom-nav-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="settingsSheet">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.51 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+    <span data-i18n="navSettings">Settings</span>
+  </button>
+</nav>
 
 <script src="/app.js"></script>
 </body>

@@ -33,6 +33,16 @@ const I18N = {
     privacyNote: 'Privacy: your country flag is shown to your chat partner. Chats are not end-to-end encrypted. Chats are deleted when you leave them — unless you both agree to save: then the chat is kept on HumanChat for only 2 days, in your Saved friends list, and either of you can unsave/delete it anytime. Only a reported chat is kept longer, for safety review. You must be 18 or older to use this site. Action may be taken against anyone found guilty.',
     fromCountry: (c) => 'from ' + c,
     home: 'Home', backToChat: 'Back to chat',
+    navChat: 'Chat', navFriends: 'Friends', navSettings: 'Settings',
+    yourFriends: 'Your friends',
+    friendsCount: (n) => n + (n === 1 ? ' friend' : ' friends'),
+    friendsViewHint: 'Strangers you both chose to keep for 2 days. Names you give them stay on this phone.',
+    friendsNeedHuman: 'Prove you are human first — your saved friends will appear here.',
+    friendOnline: 'Online', friendOffline: 'Offline', chatBtn: 'Chat',
+    friendDefaultName: (n) => 'Friend ' + n,
+    renameFriend: 'Rename friend',
+    renamePrompt: 'Name for this friend (only on this phone):',
+    settingsClose: 'Close settings',
     backToChatWith: (g) => '💬 You have an ongoing chat with a ' + g + '.',
     oldFriends: 'Your chats',
     savedFriends: (n) => '💾 Saved friends (' + n + ')',
@@ -137,6 +147,16 @@ const I18N = {
     privacyNote: 'গোপনীয়তা: আপনার দেশের পতাকা চ্যাট সঙ্গীকে দেখানো হয়। চ্যাট এন্ড-টু-এন্ড এনক্রিপ্টেড নয়। চ্যাট ছাড়লেই চ্যাট মুছে যায় — তবে দুজনে রাজি হয়ে সেভ করলে চ্যাটটা HumanChat-এ শুধু ২ দিনের জন্য থাকে, আপনার বন্ধু তালিকায়, আর যেকোনো একজন যেকোনো সময় আনসেভ/মুছে দিতে পারবেন। শুধু রিপোর্ট করা চ্যাট নিরাপত্তা পর্যালোচনার জন্য এর বেশি রাখা হয়। এই সাইট ব্যবহার করতে আপনার বয়স ১৮ বছর বা তার বেশি হতে হবে। দোষী হলে ব্যবস্থা নেওয়া হবে।',
     fromCountry: (c) => c + ' থেকে',
     home: 'হোম', backToChat: 'চ্যাটে ফিরুন',
+    navChat: 'চ্যাট', navFriends: 'বন্ধু', navSettings: 'সেটিংস',
+    yourFriends: 'তোমার বন্ধু',
+    friendsCount: (n) => n + ' জন বন্ধু',
+    friendsViewHint: 'যাদের দুজনে মিলে ২ দিনের জন্য রেখেছো। তুমি যে নাম দেবে, তা শুধু এই ফোনেই থাকবে।',
+    friendsNeedHuman: 'আগে মানুষ কিনা প্রমাণ করো — তোমার সেভ করা বন্ধুরা এখানে আসবে।',
+    friendOnline: 'অনলাইন', friendOffline: 'অফলাইন', chatBtn: 'চ্যাট',
+    friendDefaultName: (n) => 'বন্ধু ' + n,
+    renameFriend: 'বন্ধুর নাম বদলাও',
+    renamePrompt: 'এই বন্ধুর নাম (শুধু এই ফোনে থাকবে):',
+    settingsClose: 'সেটিংস বন্ধ করো',
     backToChatWith: (g) => '💬 একজন ' + g + '-এর সঙ্গে আপনার চ্যাট চলছে।',
     oldFriends: 'আপনার চ্যাট',
     savedFriends: (n) => '💾 বন্ধু তালিকা (' + n + ')',
@@ -247,6 +267,43 @@ let renderedEnded = false; // message list currently shows the ended card state
 let endedChat = null;
 let suppressEndedCardFor = null; // chat I ended myself (leave/next/block…)
 let homeOverride = false; // viewing home while a chat is still active
+// Bottom nav (screenshot): Chat / Friends / Settings. Chat is the
+// home/chat view, Friends is the saved-friends view (viewing it
+// never leaves an active chat), Settings opens a panel with the
+// same options as the ⋮ menus. No online count anywhere in it.
+let activeTab = 'chat'; // 'chat' | 'friends'
+let settingsOpen = false;
+let friendNames = {}; // convId -> name, this phone only (localStorage)
+try { friendNames = JSON.parse(localStorage.getItem('hc_friend_names') || '{}') || {}; }
+catch (e) { friendNames = {}; }
+function saveFriendName(id, name) {
+  if (name) friendNames[id] = name; else delete friendNames[id];
+  try { localStorage.setItem('hc_friend_names', JSON.stringify(friendNames)); }
+  catch (e) { /* private mode: name lasts this visit only */ }
+}
+function updateBottomNav(savedCount) {
+  const nav = $('bottomNav');
+  if (!nav) return; // stale cached shell
+  const active = settingsOpen ? 'settings' : activeTab;
+  [['navChatBtn', 'chat'], ['navFriendsBtn', 'friends'],
+   ['navSettingsBtn', 'settings']].forEach(([id, tab]) => {
+    const btn = $(id);
+    if (!btn) return;
+    btn.classList.toggle('is-active', active === tab);
+    if (active === tab) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  });
+  const settingsBtn = $('navSettingsBtn');
+  if (settingsBtn) settingsBtn.setAttribute('aria-expanded',
+    settingsOpen ? 'true' : 'false');
+  if (typeof savedCount === 'number') {
+    const badge = $('navFriendsBadge');
+    if (badge) {
+      badge.textContent = String(savedCount);
+      badge.hidden = savedCount === 0;
+    }
+  }
+}
 let bannedNoticeShown = false;
 let lastRenderSignature = null;
 let reportReason = 'Harassment or abuse';
@@ -298,7 +355,8 @@ function applyTheme() {
   document.documentElement.dataset.themePref = themePref || 'system';
   // Theme shortcut lives in both ⋮ menus (home + chat); keep in sync.
   [['themeToggle', 'themeToggleLabel'],
-   ['chatThemeToggle', 'chatThemeToggleLabel']].forEach(([btnId, labelId]) => {
+   ['chatThemeToggle', 'chatThemeToggleLabel'],
+   ['settingsThemeBtn', 'settingsThemeLabel']].forEach(([btnId, labelId]) => {
     const btn = $(btnId);
     if (btn) {
       btn.setAttribute('aria-label', t().themeToggle);
@@ -319,7 +377,8 @@ function applyTheme() {
 let soundOn = localStorage.getItem('hc_sound') !== 'off';
 function applySound() {
   [['soundToggle', 'soundToggleLabel'],
-   ['chatSoundToggle', 'chatSoundToggleLabel']].forEach(([btnId, labelId]) => {
+   ['chatSoundToggle', 'chatSoundToggleLabel'],
+   ['settingsSoundBtn', 'settingsSoundLabel']].forEach(([btnId, labelId]) => {
     const btn = $(btnId);
     if (btn) {
       btn.setAttribute('aria-label', t().soundToggle);
@@ -382,6 +441,14 @@ function applyLang() {
   if (langLabelEl) langLabelEl.textContent = langLabel;
   const chatLangLabel = $('chatLangToggleLabel');
   if (chatLangLabel) chatLangLabel.textContent = langLabel;
+  const settingsLangLabel = $('settingsLangLabel');
+  if (settingsLangLabel) settingsLangLabel.textContent = langLabel;
+  const settingsCloseBtn = $('settingsCloseBtn');
+  if (settingsCloseBtn) {
+    settingsCloseBtn.title = t().settingsClose;
+    settingsCloseBtn.setAttribute('aria-label', t().settingsClose);
+  }
+  updateBottomNav();
   applyTheme();
   applySound();
   $('messageInput').placeholder = t().typeMessage;
@@ -390,6 +457,8 @@ function applyLang() {
   $('sendBtn').title = t().send;
   const installBtnEl = $('installBtn');
   if (installBtnEl) installBtnEl.textContent = t().installApp;
+  const settingsInstallBtnEl = $('settingsInstallBtn');
+  if (settingsInstallBtnEl) settingsInstallBtnEl.textContent = t().installApp;
   renderedConvId = null; // force message list rebuild in the new language
   if (currentState) render(currentState);
 }
@@ -629,7 +698,8 @@ function renderSignature(state) {
   const msgs = conv ? conv.messages : [];
   const last = msgs[msgs.length - 1];
   return JSON.stringify([
-    lang, state.status, homeOverride, state.bannedUntil || null,
+    lang, state.status, homeOverride, activeTab, friendNames,
+    state.bannedUntil || null,
     !!state.autoWaiting,
     endedChat ? [endedChat.id, endedSaveEligible(),
       (endedChat.save || {}).status || 'none'] : null,
@@ -725,6 +795,8 @@ function detectNotifications(prev, next) {
   // Someone tapped you: a direct chat appeared while you were on home.
   if (prev.status !== 'chatting' && next.status === 'chatting' && next.conversation &&
       (!prev.conversation || prev.conversation.id !== next.conversation.id)) {
+    activeTab = 'chat'; // a new chat always lands on the Chat tab
+    homeOverride = false;
     notify('matched');
     return;
   }
@@ -867,12 +939,16 @@ function render(state) {
   lastRenderSignature = signature;
   // Home can be viewed mid-chat without leaving it: the chat keeps
   // polling in the background and the banner leads back to it.
-  const showHome = (state.status === 'idle' && !endedChat) ||
-    (homeOverride && state.status === 'chatting');
-  const showChat = (state.status === 'chatting' && !homeOverride) ||
-    !!endedChat;
+  const showHome = activeTab === 'chat' &&
+    ((state.status === 'idle' && !endedChat) ||
+    (homeOverride && state.status === 'chatting'));
+  const showChat = activeTab === 'chat' &&
+    ((state.status === 'chatting' && !homeOverride) || !!endedChat);
+  const showFriends = activeTab === 'friends';
   $('view-home').hidden = !showHome;
   $('view-chat').hidden = !showChat;
+  const friendsView = $('view-friends');
+  if (friendsView) friendsView.hidden = !showFriends;
   renderLobby(state);
   if (state.bannedUntil && state.bannedUntil > Date.now() && state.status === 'idle') {
     showError('joinError', t().bannedNotice);
@@ -937,6 +1013,7 @@ function render(state) {
         showError('peopleError', '');
         try {
           homeOverride = false;
+          activeTab = 'chat';
           render(await api('/api/people/' + person.key + '/chat', { body: {} }));
           $('messageInput').focus({ preventScroll: true });
         } catch (e) { showError('peopleError', e.message); }
@@ -1003,6 +1080,7 @@ function render(state) {
       openBtn.onclick = async () => {
         try {
           homeOverride = false;
+          activeTab = 'chat';
           render(await api('/api/conversations/' + friend.id + '/open', { body: {} }));
         } catch (e) { showError('joinError', e.message); }
       };
@@ -1036,9 +1114,131 @@ function render(state) {
     else activeList.appendChild(item);
   });
 
+  renderFriendsView(savedFriends, activeFriends, savedCount);
+  updateBottomNav(savedCount);
   if (showChat && endedChat) renderChat(endedChat, true);
   else if (showChat && state.conversation) renderChat(state.conversation);
   renderEndedCard();
+}
+
+// Friends tab (bottom nav, screenshot): "Your friends" + count,
+// one row per mutually saved friend — local name (rename ✏️, kept
+// on this phone only in localStorage; default Friend 1, Friend 2…),
+// Online/Offline, gender + country flag, and a Chat button that
+// reopens the saved chat. Still-going unsaved chats follow under
+// "Your chats". Same saved data as the compact home card; viewing
+// this tab never leaves an active chat. No online count.
+function renderFriendsView(savedFriends, activeFriends, savedCount) {
+  const view = $('view-friends');
+  if (!view) return; // stale cached shell
+  const title = $('friendsViewTitle');
+  if (title) title.textContent = t().yourFriends;
+  const count = $('friendsViewCount');
+  if (count) count.textContent = t().friendsCount(savedCount);
+  const empty = $('friendsViewEmpty');
+  if (empty) {
+    empty.hidden = humanVerified && savedFriends.length > 0;
+    empty.textContent = humanVerified ? t().savedFriendsEmpty
+      : t().friendsNeedHuman;
+  }
+  const makeRow = (friend, index) => {
+    const canOpen = !!friend.canOpen;
+    const row = document.createElement('div');
+    row.className = 'friend-view-row';
+    const dot = document.createElement('span');
+    dot.className = 'friend-view-dot' +
+      (friend.partnerOnline ? ' is-online' : '');
+    dot.setAttribute('aria-hidden', 'true');
+    const main = document.createElement('span');
+    main.className = 'friend-main';
+    const name = document.createElement('span');
+    name.className = 'friend-view-name';
+    name.textContent = friendNames[friend.id] ||
+      (friend.saved ? t().friendDefaultName(index + 1)
+        : genderIcon(friend.partnerGender) + ' ' +
+          genderLabel(friend.partnerGender));
+    const meta = document.createElement('span');
+    meta.className = 'friend-meta';
+    const country = countryLabel(friend.partnerCountryCode,
+      friend.partnerCountryName);
+    meta.textContent =
+      (friend.partnerOnline ? t().friendOnline : t().friendOffline) +
+      ' · ' + genderIcon(friend.partnerGender) + ' ' +
+      genderLabel(friend.partnerGender) +
+      (country ? ' · ' + country : '') +
+      ' · ' + t().friendMessages(friend.messageCount) +
+      (friend.saved && friend.savedUntil
+        ? ' · ⏰ ' + t().savedUntil(new Date(friend.savedUntil)
+            .toLocaleString([], { day: 'numeric', month: 'short',
+              hour: '2-digit', minute: '2-digit' }))
+        : '');
+    main.append(name, meta);
+    const actions = document.createElement('span');
+    actions.className = 'friend-actions';
+    if (friend.unread > 0) {
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = friend.unread + ' ' + t().unread;
+      actions.appendChild(badge);
+    }
+    const renameBtn = document.createElement('button');
+    renameBtn.type = 'button';
+    renameBtn.className = 'friend-rename';
+    renameBtn.textContent = '✏️';
+    renameBtn.title = t().renameFriend;
+    renameBtn.setAttribute('aria-label', t().renameFriend);
+    renameBtn.onclick = () => {
+      const next = window.prompt(t().renamePrompt,
+        friendNames[friend.id] || '');
+      if (next === null) return;
+      saveFriendName(friend.id, next.trim().slice(0, 40));
+      lastRenderSignature = null;
+      if (currentState) render(currentState);
+    };
+    actions.appendChild(renameBtn);
+    const chatBtn = document.createElement('button');
+    chatBtn.type = 'button';
+    chatBtn.className = 'friend-view-chat';
+    chatBtn.textContent = t().chatBtn;
+    chatBtn.disabled = !canOpen;
+    chatBtn.onclick = async () => {
+      chatBtn.disabled = true;
+      try {
+        homeOverride = false;
+        activeTab = 'chat';
+        render(await api('/api/conversations/' + friend.id + '/open',
+          { body: {} }));
+        $('messageInput').focus({ preventScroll: true });
+      } catch (e) { showError('joinError', e.message); }
+      finally { chatBtn.disabled = false; }
+    };
+    actions.appendChild(chatBtn);
+    if (friend.saved) {
+      const unsaveBtn = document.createElement('button');
+      unsaveBtn.type = 'button';
+      unsaveBtn.className = 'friend-unsave';
+      unsaveBtn.textContent = '✕';
+      unsaveBtn.title = t().unsaveChat;
+      unsaveBtn.setAttribute('aria-label', t().unsaveChat);
+      unsaveBtn.onclick = () => unsaveChatById(friend.id, 'joinError', true);
+      actions.appendChild(unsaveBtn);
+    }
+    row.append(dot, main, actions);
+    return row;
+  };
+  const list = $('friendsViewList');
+  if (list) {
+    list.textContent = '';
+    savedFriends.forEach((friend, i) => list.appendChild(makeRow(friend, i)));
+  }
+  const activeTitle = $('friendsViewActiveTitle');
+  if (activeTitle) activeTitle.hidden = activeFriends.length === 0;
+  const activeList = $('friendsViewActiveList');
+  if (activeList) {
+    activeList.textContent = '';
+    activeFriends.forEach((friend, i) =>
+      activeList.appendChild(makeRow(friend, i)));
+  }
 }
 
 // Reels/short-video links render as a tappable card (no embedded players or
@@ -1494,8 +1694,8 @@ function clearLobbyReplyingTo() {
 }
 
 function renderLobby(state) {
-  const show = humanVerified && !endedChat && state.status !== 'chatting' &&
-    Array.isArray(state.lobby);
+  const show = humanVerified && !endedChat && activeTab === 'chat' &&
+    state.status !== 'chatting' && Array.isArray(state.lobby);
   $('lobbyCard').hidden = !show;
   if (!show) return;
   const box = $('lobbyMessages');
@@ -2124,6 +2324,7 @@ async function convAction(action, body = {}) {
 // Ended card -> Home: drop the on-screen copy and show the idle
 // home state the server already sent (people, lobby, Saved friends).
 function dismissEndedChat() {
+  activeTab = 'chat';
   endedChat = null;
   endedShownFor = null;
   renderedEnded = false;
@@ -2137,6 +2338,8 @@ function dismissEndedChat() {
 // both ⋮ menus — from the chat menu it goes home mid-chat; from the
 // homepage menu it returns to the top of home and refreshes the lists.
 async function goHome() {
+  activeTab = 'chat';
+  closeSettings();
   closeAllMenus();
   if (endedChat) { dismissEndedChat(); return; }
   // Already on home (idle, or home mid-chat): just back to the top —
@@ -2184,6 +2387,7 @@ async function leaveChatById(id, errorId) {
   }
 }
 $('backToChatBtn').onclick = () => {
+  activeTab = 'chat';
   homeOverride = false;
   if (currentState) render(currentState);
   connectEvents();
@@ -2261,6 +2465,93 @@ document.addEventListener('keydown', (e) => {
     }
   });
 });
+// Bottom nav: Chat / Friends / Settings (screenshot). Chat shows
+// the home/chat view (back into the active chat if there is one),
+// Friends shows the saved-friends view without leaving any chat,
+// Settings opens a panel with the same options as the ⋮ menus
+// (theme, sound, language, install, copy link, Privacy, Terms).
+// The active tab is a green pill; no online count is shown.
+function closeSettings() {
+  settingsOpen = false;
+  const sheet = $('settingsSheet');
+  if (sheet) sheet.hidden = true;
+  const backdrop = $('settingsBackdrop');
+  if (backdrop) backdrop.hidden = true;
+  updateBottomNav();
+}
+function openSettings() {
+  closeAllMenus();
+  settingsOpen = true;
+  const sheet = $('settingsSheet');
+  if (sheet) sheet.hidden = false;
+  const backdrop = $('settingsBackdrop');
+  if (backdrop) backdrop.hidden = false;
+  updateBottomNav();
+  const closeBtn = $('settingsCloseBtn');
+  if (closeBtn) closeBtn.focus({ preventScroll: true });
+}
+async function setActiveTab(tab) {
+  activeTab = tab;
+  closeSettings();
+  closeAllMenus();
+  lastRenderSignature = null;
+  if (currentState) render(currentState);
+  else updateBottomNav();
+  window.scrollTo(0, 0);
+  // Friends while chatting: refresh the home lists (saved friends
+  // included) without leaving the chat.
+  if (tab === 'friends' && token && humanVerified && currentState &&
+      currentState.status === 'chatting') {
+    try {
+      const cursor = msgCursor();
+      const params = new URLSearchParams({ home: '1' });
+      if (cursor.convId) {
+        params.set('conv', cursor.convId);
+        params.set('since', cursor.sinceMsgId);
+      }
+      render(await api('/api/state?' + params.toString()));
+    } catch (e) { /* next poll retries */ }
+  }
+}
+const navChatBtnEl = $('navChatBtn');
+if (navChatBtnEl) navChatBtnEl.onclick = () => {
+  // Back into the active/ended chat if there is one, else home.
+  if (currentState && currentState.status === 'chatting') {
+    homeOverride = false;
+  }
+  setActiveTab('chat');
+  if (currentState && currentState.status === 'chatting' && !endedChat) {
+    $('messageInput').focus({ preventScroll: true });
+  }
+};
+const navFriendsBtnEl = $('navFriendsBtn');
+if (navFriendsBtnEl) navFriendsBtnEl.onclick = () => setActiveTab('friends');
+const navSettingsBtnEl = $('navSettingsBtn');
+if (navSettingsBtnEl) navSettingsBtnEl.onclick = () => {
+  if (settingsOpen) closeSettings(); else openSettings();
+};
+const settingsCloseBtnEl = $('settingsCloseBtn');
+if (settingsCloseBtnEl) settingsCloseBtnEl.onclick = () => {
+  closeSettings();
+  if (navSettingsBtnEl) navSettingsBtnEl.focus({ preventScroll: true });
+};
+const settingsBackdropEl = $('settingsBackdrop');
+if (settingsBackdropEl) settingsBackdropEl.onclick = closeSettings;
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && settingsOpen) closeSettings();
+});
+const settingsThemeBtnEl = $('settingsThemeBtn');
+if (settingsThemeBtnEl) settingsThemeBtnEl.onclick = () => toggleTheme();
+const settingsSoundBtnEl = $('settingsSoundBtn');
+if (settingsSoundBtnEl) settingsSoundBtnEl.onclick = () => toggleSound();
+const settingsLangBtnEl = $('settingsLangBtn');
+if (settingsLangBtnEl) settingsLangBtnEl.onclick = () => toggleLang();
+const settingsCopyLinkBtnEl = $('settingsCopyLinkBtn');
+if (settingsCopyLinkBtnEl) settingsCopyLinkBtnEl.onclick = () => {
+  closeSettings();
+  copySiteLink();
+};
+
 // Copy site link (⋮ menus, home + chat): copies the short public
 // link so people can paste it e.g. in a Facebook comment. Clipboard
 // API first, hidden-textarea fallback for older/insecure browsers,
@@ -2529,26 +2820,34 @@ $('sendForm').onsubmit = async (e) => {
 // API/admin/chat data — see sw.js), so realtime is unaffected. The
 // install button appears only when the browser offers installation.
 let deferredInstallPrompt = null;
+function setInstallButtonsHidden(hidden) {
+  ['installBtn', 'settingsInstallBtn'].forEach((id) => {
+    const btn = $(id);
+    if (btn) btn.hidden = hidden;
+  });
+}
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
-  const installBtn = $('installBtn');
-  if (installBtn) installBtn.hidden = false;
+  setInstallButtonsHidden(false);
 });
 window.addEventListener('appinstalled', () => {
   deferredInstallPrompt = null;
-  const installBtn = $('installBtn');
-  if (installBtn) installBtn.hidden = true;
+  setInstallButtonsHidden(true);
 });
-const installBtnEl2 = $('installBtn');
-if (installBtnEl2) installBtnEl2.onclick = async () => {
+async function installApp() {
   closeHomeMenu();
+  closeSettings();
   if (!deferredInstallPrompt) return;
   deferredInstallPrompt.prompt();
   await deferredInstallPrompt.userChoice.catch(() => {});
   deferredInstallPrompt = null;
-  $('installBtn').hidden = true;
-};
+  setInstallButtonsHidden(true);
+}
+const installBtnEl2 = $('installBtn');
+if (installBtnEl2) installBtnEl2.onclick = installApp;
+const settingsInstallBtnEl2 = $('settingsInstallBtn');
+if (settingsInstallBtnEl2) settingsInstallBtnEl2.onclick = installApp;
 if ('serviceWorker' in navigator) {
   // updateViaCache 'none': the SW script itself is never served from
   // HTTP cache, so a deploy is noticed on the next check instead of
