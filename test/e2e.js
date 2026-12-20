@@ -335,26 +335,17 @@ async function main() {
       /queueExpiredAt/.test(appJs) && /আবার খুঁজুন/.test(appJs) &&
       /Search again/.test(appJs) && /খোঁজার সময় শেষ/.test(appJs) &&
       /notify\('expired'\)/.test(appJs));
-    // Emoji picker + seen receipts in the client.
-    check('emoji picker button/grid and seen receipts exist',
-      /id="emojiBtn"[^>]*aria-haspopup="true"/.test(homeHtml) &&
-      /id="emojiPicker" class="emoji-picker" hidden/.test(homeHtml) &&
-      /EMOJIS/.test(appJs) && /setRangeText\(emoji/.test(appJs) &&
-      /closeEmojiPicker/.test(appJs) &&
-      /✓✓/.test(appJs) && /seenLabel/.test(appJs) && /দেখেছেন/.test(appJs) &&
-      /\/read'/.test(appJs) && /markChatRead/.test(appJs));
-    // Emoji button must be clearly visible in the composer (live test
-    // 2026-12-20: the faint ghost button was not seen): white 48px
-    // circle like the send button, never hidden, composer fits 360px
-    // (48 emoji + 8 gap + input min-width:0 + 8 gap + 48 send + padding).
-    check('emoji button is a visible 48px circle, composer fits mobile',
-      /id="emojiBtn" class="emoji-btn"[^>]*>😊<\/button>/.test(homeHtml) &&
-      !/id="emojiBtn"[^>]*hidden/.test(homeHtml) &&
-      /#emojiBtn, \.emoji-btn \{[^}]*display: flex !important;[^}]*visibility: visible !important;[^}]*width: 48px; height: 48px;[^}]*background: #f8fafc;/.test(css) &&
+    // No emoji picker (Afjal: "ইমোজি দরকার নেই"): composer is just
+    // input + send; users type emojis from their phone keyboard.
+    // Seen receipts stay.
+    check('no emoji picker; seen receipts exist',
+      !/emojiBtn|emojiPicker|emoji-picker|EMOJIS|closeEmojiPicker|emojiLabel/.test(homeHtml + appJs + css) &&
+      /id="sendForm" class="send-row">\s*<input id="messageInput"/.test(homeHtml) &&
+      /id="sendBtn"/.test(homeHtml) &&
       /\.send-row \{[^}]*display: flex;[^}]*width: 100%;/.test(css) &&
       /\.send-row #messageInput \{[^}]*flex: 1; min-width: 0;/.test(css) &&
-      /body\.chatting \.emoji-picker \{ margin: 0 10px 8px; \}/.test(css) &&
-      /\.emoji-picker\[hidden\] \{ display: none !important; \}/.test(css));
+      /✓✓/.test(appJs) && /seenLabel/.test(appJs) && /দেখেছেন/.test(appJs) &&
+      /\/read'/.test(appJs) && /markChatRead/.test(appJs));
     // Seen is clear text under my last message, not a tiny tick.
     check('seen receipt is clear text row under own last message',
       /seenRow/.test(appJs) && /seen-row/.test(appJs) &&
@@ -364,9 +355,8 @@ async function main() {
       /\.seen-row \{[^}]*align-self: flex-end;[^}]*font-size: 12px;/.test(css) &&
       /\.seen-row\.is-seen \{[^}]*font-weight: 600;/.test(css));
     // Stale shell mixing (old HTML + new JS) must not crash the client.
-    check('client guards missing emoji/install buttons (stale shell)',
-      /const emojiBtnEl = \$\('emojiBtn'\);\s*if \(emojiBtnEl\)/.test(appJs) &&
-      /if \(!picker \|\| !\$\('emojiBtn'\)\) return;/.test(appJs));
+    check('client guards missing install button (stale shell)',
+      /const installBtnEl = \$\('installBtn'\);\s*if \(installBtnEl\)/.test(appJs));
     // PWA: manifest, icons, service worker (shell only, never API/admin).
     check('home page has PWA manifest/meta/install button',
       /rel="manifest" href="\/manifest\.webmanifest"/.test(homeHtml) &&
