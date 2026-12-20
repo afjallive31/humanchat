@@ -12,6 +12,13 @@ const I18N = {
     safetyHint: 'You can share Reels links, but phone numbers and photos are not allowed. Never share your address, passwords or money with a stranger. You can block and report anyone at any time.',
     privacyNote: 'Privacy: chats are not end-to-end encrypted. The site owner may review chats and reports for safety and moderation.',
     savedChats: 'Your saved chats',
+    home: 'Home', backToChat: 'Back to chat',
+    backToChatWith: (g) => '💬 You have an ongoing chat with a ' + g + '.',
+    oldFriends: 'Old friends',
+    friendsHint: 'People you have talked with on this device. Tap a saved friend to reopen that chat.',
+    friendSaved: '💾 Saved', friendEnded: 'Ended', friendActive: 'Chatting now',
+    friendMessages: (n) => n + (n === 1 ? ' message' : ' messages'),
+    lastTalked: 'Last talked',
     resumeTitle: 'Resume a saved chat',
     resumeHint: 'Enter the secret code you received when you and your partner saved the chat. It works on any device.',
     resumeBtn: 'Resume chat',
@@ -62,6 +69,13 @@ const I18N = {
     safetyHint: 'রিলসের লিংক শেয়ার করতে পারবেন, কিন্তু ফোন নম্বর ও ছবি দেওয়া যাবে না। অপরিচিত কাউকে ঠিকানা, পাসওয়ার্ড বা টাকা দেবেন না। যেকোনো সময় ব্লক ও রিপোর্ট করতে পারবেন।',
     privacyNote: 'গোপনীয়তা: চ্যাট এন্ড-টু-এন্ড এনক্রিপ্টেড নয়। নিরাপত্তা ও মডারেশনের জন্য ওয়েবসাইটের মালিক চ্যাট ও রিপোর্ট দেখতে পারেন।',
     savedChats: 'আপনার সেভ করা চ্যাট',
+    home: 'হোম', backToChat: 'চ্যাটে ফিরুন',
+    backToChatWith: (g) => '💬 একজন ' + g + '-এর সঙ্গে আপনার চ্যাট চলছে।',
+    oldFriends: 'পুরান বন্ধু',
+    friendsHint: 'এই ডিভাইস থেকে যাদের সঙ্গে কথা বলেছেন। সেভ করা বন্ধুতে চাপ দিলে সেই চ্যাট আবার খুলবে।',
+    friendSaved: '💾 সেভ করা', friendEnded: 'শেষ হয়েছে', friendActive: 'এখন চ্যাট চলছে',
+    friendMessages: (n) => n + 'টি ম্যাসেজ',
+    lastTalked: 'শেষ কথা',
     resumeTitle: 'সেভ করা চ্যাটে ফিরে যান',
     resumeHint: 'চ্যাট সেভ করার সময় পাওয়া গোপন কোডটা বসান। যেকোনো ডিভাইস থেকে কাজ করবে।',
     resumeBtn: 'চ্যাটে ফিরুন',
@@ -116,6 +130,7 @@ let renderedConvId = null;
 let renderedCount = 0;
 let renderedLastId = null;
 let endedShownFor = null;
+let homeOverride = false; // viewing home while a chat is still active
 let lastRenderSignature = null;
 let reportReason = 'Harassment or abuse';
 
@@ -218,8 +233,10 @@ function renderSignature(state) {
   const msgs = conv ? conv.messages : [];
   const last = msgs[msgs.length - 1];
   return JSON.stringify([
-    lang, state.status,
+    lang, state.status, homeOverride,
     (state.savedChats || []).map((c) => [c.id, c.unread, c.lastActivity, c.lastMessage]),
+    (state.friends || []).map((f) => [f.id, f.saved, f.status, f.messageCount,
+      f.lastActivity, f.unread, f.partnerOnline]),
     conv ? [conv.id, conv.status, conv.saved, conv.iRequestedSave,
       conv.partnerRequestedSave, conv.myResumeCode, conv.partner.gender,
       conv.partner.online, conv.partner.typing, msgs.length,
@@ -244,17 +261,36 @@ function render(state) {
       incoming.messages.filter((m) => !seen.has(m.id)));
   }
   if (incoming) delete incoming.messagesPartial;
+  // Chat polls don't carry the home lists; keep the last ones we got so
+  // the home screen doesn't blank out between home polls.
+  if (existing && state.status === 'chatting' && !(state.friends || []).length &&
+      (currentState.friends || []).length) {
+    state.friends = currentState.friends;
+    state.savedChats = currentState.savedChats;
+  }
+  if (state.status !== 'chatting') homeOverride = false;
   currentState = state;
   const signature = renderSignature(state);
   if (signature === lastRenderSignature) return; // nothing changed: skip DOM work
   lastRenderSignature = signature;
-  $('view-home').hidden = state.status !== 'idle';
+  // Home can be viewed mid-chat without leaving it: the chat keeps
+  // polling in the background and the banner leads back to it.
+  const showHome = state.status === 'idle' ||
+    (homeOverride && state.status === 'chatting');
+  const showChat = state.status === 'chatting' && !homeOverride;
+  $('view-home').hidden = !showHome;
   $('view-waiting').hidden = state.status !== 'waiting';
-  $('view-chat').hidden = state.status !== 'chatting';
-  document.body.classList.toggle('chatting', state.status === 'chatting');
-  if (state.status !== 'chatting') closeChatMenu();
+  $('view-chat').hidden = !showChat;
+  document.body.classList.toggle('chatting', showChat);
+  if (!showChat) closeChatMenu();
   if (state.status === 'waiting') {
     $('waitingInfo').textContent = t().waitingHint;
+  }
+  const backBanner = $('backToChatBanner');
+  backBanner.hidden = !(homeOverride && state.status === 'chatting' && state.conversation);
+  if (!backBanner.hidden) {
+    $('backToChatText').textContent =
+      t().backToChatWith(genderLabel(state.conversation.partner.gender));
   }
   // saved chats on home
   const saved = state.savedChats || [];
@@ -276,13 +312,63 @@ function render(state) {
     }
     btn.append(left, right);
     btn.onclick = async () => {
-      try { render(await api('/api/conversations/' + chat.id + '/open', { body: {} })); }
-      catch (e) { showError('joinError', e.message); }
+      try {
+        homeOverride = false;
+        render(await api('/api/conversations/' + chat.id + '/open', { body: {} }));
+      } catch (e) { showError('joinError', e.message); }
     };
     list.appendChild(btn);
   });
 
-  if (state.status === 'chatting' && state.conversation) renderChat(state.conversation);
+  // Old friends: past partners on this device. Saved friends reopen
+  // their chat on tap; unsaved ended chats are listed with their status.
+  const friends = state.friends || [];
+  $('friendsCard').hidden = friends.length === 0;
+  const friendList = $('friendsList');
+  friendList.textContent = '';
+  friends.forEach((friend) => {
+    const item = document.createElement(friend.saved ? 'button' : 'div');
+    item.className = 'saved-item friend-item';
+    if (friend.saved) item.type = 'button';
+    const main = document.createElement('span');
+    main.className = 'friend-main';
+    const title = document.createElement('span');
+    title.textContent = genderIcon(friend.partnerGender) + ' ' +
+      genderLabel(friend.partnerGender) +
+      (friend.partnerOnline ? ' 🟢' : '');
+    const meta = document.createElement('span');
+    meta.className = 'friend-meta';
+    meta.textContent = t().friendMessages(friend.messageCount) + ' · ' +
+      t().lastTalked + ' ' + new Date(friend.lastActivity).toLocaleString([],
+        { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    main.append(title, meta);
+    const right = document.createElement('span');
+    if (friend.unread > 0) {
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = friend.unread + ' ' + t().unread;
+      right.appendChild(badge);
+    }
+    const pill = document.createElement('span');
+    pill.className = 'friend-status' + (friend.saved ? ' is-saved' : '');
+    pill.textContent = friend.status === 'active' && state.conversation &&
+        friend.id === state.conversation.id
+      ? t().friendActive
+      : friend.saved ? t().friendSaved : t().friendEnded;
+    right.appendChild(pill);
+    item.append(main, right);
+    if (friend.saved) {
+      item.onclick = async () => {
+        try {
+          homeOverride = false;
+          render(await api('/api/conversations/' + friend.id + '/open', { body: {} }));
+        } catch (e) { showError('joinError', e.message); }
+      };
+    }
+    friendList.appendChild(item);
+  });
+
+  if (showChat && state.conversation) renderChat(state.conversation);
 }
 
 // Reels/short-video links render as a tappable card (no embedded players or
@@ -409,7 +495,10 @@ let pollFailures = 0;
 function pollDelay() {
   if (!token) return 10000; // nothing to fetch until joined; just re-check
   const status = currentState ? currentState.status : 'idle';
-  let delay = status === 'chatting' ? 1500 : status === 'waiting' ? 2000 : 8000;
+  // On the home screen mid-chat, poll a little slower: the banner and
+  // lists don't need chat-speed updates.
+  let delay = status === 'chatting' ? (homeOverride ? 3000 : 1500)
+    : status === 'waiting' ? 2000 : 8000;
   if (pollFailures > 0) delay = Math.min(delay * 2 ** pollFailures, 20000);
   return delay;
 }
@@ -426,10 +515,13 @@ async function poll() {
   pollInFlight = true;
   try {
     const cursor = msgCursor();
-    const qs = cursor.convId
-      ? '?conv=' + encodeURIComponent(cursor.convId) +
-        '&since=' + encodeURIComponent(cursor.sinceMsgId)
-      : '';
+    const params = new URLSearchParams();
+    if (cursor.convId) {
+      params.set('conv', cursor.convId);
+      params.set('since', cursor.sinceMsgId);
+    }
+    if (homeOverride) params.set('home', '1'); // saved chats + old friends
+    const qs = params.toString() ? '?' + params.toString() : '';
     render(await api('/api/state' + qs));
     pollFailures = 0;
   } catch (e) {
@@ -437,7 +529,7 @@ async function poll() {
     if (/Session expired/.test(e.message)) {
       token = null; localStorage.removeItem('hc_token');
       lastRenderSignature = null;
-      render({ status: 'idle', savedChats: [] });
+      render({ status: 'idle', savedChats: [], friends: [] });
     }
   } finally {
     pollInFlight = false;
@@ -489,6 +581,7 @@ $('startBtn').onclick = async () => {
       body: { gender: selectedGender, wantGender: selectedWant, adult: true, queue: true, ...humanBody() },
     });
     if (joined.token) { token = joined.token; localStorage.setItem('hc_token', token); }
+    homeOverride = false;
     render(joined.state);
     loadChallenge();
   } catch (e) {
@@ -507,6 +600,7 @@ $('resumeBtn').onclick = async () => {
     });
     token = resumed.token;
     localStorage.setItem('hc_token', token);
+    homeOverride = false;
     render(resumed.state);
     loadChallenge();
   } catch (e) {
@@ -531,6 +625,28 @@ async function convAction(action, body = {}) {
   } catch (e) { showError('chatError', e.message); return false; }
 }
 
+// Home mid-chat: switch to the home view WITHOUT leaving the chat, then
+// fetch the home lists (saved chats + old friends) for it.
+$('homeBtn').onclick = async () => {
+  closeChatMenu();
+  homeOverride = true;
+  if (currentState) render(currentState);
+  window.scrollTo(0, 0);
+  try {
+    const cursor = msgCursor();
+    const params = new URLSearchParams({ home: '1' });
+    if (cursor.convId) {
+      params.set('conv', cursor.convId);
+      params.set('since', cursor.sinceMsgId);
+    }
+    render(await api('/api/state?' + params.toString()));
+  } catch (e) { /* next poll retries with home=1 */ }
+};
+$('backToChatBtn').onclick = () => {
+  homeOverride = false;
+  if (currentState) render(currentState);
+  $('messageInput').focus({ preventScroll: true });
+};
 $('saveBtn').onclick = () => convAction('save');
 $('ackCodeBtn').onclick = () => convAction('save/ack');
 $('copyCodeBtn').onclick = async () => {

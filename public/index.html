@@ -20,6 +20,10 @@
 <main id="app">
   <!-- HOME / JOIN -->
   <section id="view-home" class="view">
+    <div id="backToChatBanner" class="banner back-banner" hidden>
+      <span id="backToChatText"></span>
+      <button id="backToChatBtn" class="ghost-btn" type="button">💬 <span data-i18n="backToChat">Back to chat</span></button>
+    </div>
     <svg class="hero-logo" viewBox="0 0 64 64" role="img" aria-label="HumanChat worldwide chat logo"><use href="#hc-logo"/></svg>
     <h1 data-i18n="tagline">Talk to a real human, anywhere in the world.</h1>
     <p class="sub" data-i18n="sub">No login. No ads. Just choose your gender, prove you are human, and start chatting.</p>
@@ -69,6 +73,12 @@
       <div id="savedList"></div>
     </div>
 
+    <div class="card" id="friendsCard" hidden>
+      <h2 data-i18n="oldFriends">Old friends</h2>
+      <p class="hint" data-i18n="friendsHint">People you have talked with on this device. Tap a saved friend to reopen that chat.</p>
+      <div id="friendsList"></div>
+    </div>
+
     <div class="card">
       <h2 data-i18n="resumeTitle">Resume a saved chat</h2>
       <p class="hint" data-i18n="resumeHint">Enter the secret code you received when you and your partner saved the chat. It works on any device.</p>
@@ -99,6 +109,7 @@
         <div id="partnerSub" class="hint"></div>
       </div>
       <div class="chat-actions">
+        <button id="homeBtn" class="ghost-btn" type="button" aria-label="Home / হোম" title="Home / হোম">🏠 <span data-i18n="home">Home</span></button>
         <button id="saveBtn" class="ghost-btn" type="button" aria-label="Save chat" title="Save chat">💾 <span data-i18n="save">Save chat</span></button>
         <button id="nextBtn" class="ghost-btn" type="button" aria-label="Next partner" title="Next partner">⏭ <span data-i18n="next">Next</span></button>
         <div class="menu-wrap">

@@ -84,6 +84,21 @@ input[type="text"], input[type="password"], #captchaAnswer, #resumeCode, #messag
   color: var(--text); text-align: left; font-size: 15px;
 }
 .saved-item:first-child { border-top: none; }
+/* Home-while-chatting: back-to-chat banner + old friends list. */
+.back-banner {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+}
+.back-banner[hidden] { display: none; }
+.back-banner .ghost-btn { flex: none; background: rgba(0,0,0,.25); }
+.friend-item { cursor: default; }
+button.friend-item { cursor: pointer; }
+.friend-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.friend-meta { color: var(--muted); font-size: 13px; }
+.friend-status {
+  flex: none; border: 1px solid var(--border); border-radius: 999px;
+  padding: 2px 9px; font-size: 12px; color: var(--muted); white-space: nowrap;
+}
+.friend-status.is-saved { border-color: var(--accent); color: var(--accent); }
 .badge {
   background: var(--accent); color: #052e16; border-radius: 999px;
   padding: 1px 8px; font-size: 12px; font-weight: 700;
