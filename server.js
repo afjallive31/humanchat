@@ -162,6 +162,55 @@ function rateLimited(key, limit, windowMs) {
   return arr.length > limit;
 }
 
+// ------------------------------------------------- message content rules ---
+// Reels/short-video links may be shared. Phone numbers, email addresses and
+// photos (image links / data URLs / image-hosting links) may not. There is
+// deliberately no upload feature.
+const IMAGE_HOST_RE = /(^|\.)(i\.imgur\.com|imgur\.com|imageshack\.com|postimg\.cc|i\.postimg\.cc|imgbb\.com|ibb\.co|imagebam\.com|pixhost\.to|files\.catbox\.moe|catbox\.moe|telegra\.ph|media\.discordapp\.net|cdn\.discordapp\.com|pbs\.twimg\.com|live\.staticflickr\.com|upload\.wikimedia\.org|fbcdn\.net|cdninstagram\.com|pinimg\.com)$/i;
+const IMAGE_EXT_RE = /\.(jpe?g|png|gif|webp|bmp|svg|avif|heic|heif|tiff?|ico)(\?|#|$)/i;
+
+function normalizeDigits(s) {
+  // Bengali (০-৯) and Arabic-Indic digits -> ASCII, so "০১৭..." is caught too.
+  return s.replace(/[০-৯٠-٩]/g, (d) => {
+    const code = d.charCodeAt(0);
+    return String(code >= 0x09E6 ? code - 0x09E6 : code - 0x0660);
+  });
+}
+
+function extractUrls(text) {
+  return text.match(/(?:https?:\/\/|www\.)[^\s<>"']+/gi) || [];
+}
+
+// Returns an error string (Bengali + English) or null when the message is OK.
+function messageContentError(text) {
+  if (/data:image\//i.test(text) || /!\[[^\]]*\]\(/.test(text)) {
+    return 'ছবি পাঠানো যাবে না। / Photos are not allowed.';
+  }
+  for (const raw of extractUrls(text)) {
+    const clean = raw.replace(/[),.!?;:'"”’]+$/, '');
+    let host = '';
+    try { host = new URL(clean.startsWith('www.') ? 'https://' + clean : clean).hostname; } catch (e) { /* ignore */ }
+    if (IMAGE_EXT_RE.test(clean) || IMAGE_HOST_RE.test(host)) {
+      return 'ছবি পাঠানো যাবে না। / Photos are not allowed.';
+    }
+  }
+  // Strip URLs before phone/email checks so reel IDs (long numbers in the
+  // link) are never mistaken for a phone number.
+  const noUrls = normalizeDigits(text.replace(/(?:https?:\/\/|www\.)[^\s<>"']+/gi, ' '));
+  if (/[\w.+-]+@[\w-]+(\.[\w-]+)+/.test(noUrls) ||
+      /\b[\w.+-]+\s*(?:\[at\]|\(at\)|\bat\b)\s*[\w-]+\s*(?:\[dot\]|\(dot\)|\bdot\b)\s*(?:com|net|org|info|io|co|bd|gmail)\b/i.test(noUrls)) {
+    return 'ইমেইল ঠিকানা দেওয়া যাবে না। / Email addresses are not allowed.';
+  }
+  const candidates = noUrls.match(/\+?\(?\d[\d\s().-]{7,}\d/g) || [];
+  for (const cand of candidates) {
+    const digits = cand.replace(/\D/g, '');
+    if (digits.length >= 9 && digits.length <= 15) {
+      return 'ফোন নম্বর দেওয়া যাবে না। / Phone numbers are not allowed.';
+    }
+  }
+  return null;
+}
+
 // ------------------------------------------------------------- admin -----
 // Constant-time password check: compare SHA-256 digests so neither the
 // length nor the content of the guess leaks through timing.
@@ -729,6 +778,8 @@ async function handleApi(req, res, pathname) {
       if (text.length > MAX_MESSAGE_LEN) {
         return sendJson(res, 400, { error: 'Message is too long (max ' + MAX_MESSAGE_LEN + ' characters).' });
       }
+      const contentError = messageContentError(text);
+      if (contentError) return sendJson(res, 400, { error: contentError });
       if (conv.status === 'ended' && conv.saved) { conv.status = 'active'; conv.endedBy = null; }
       conv.messages.push({ id: uid(), senderId: identity.id, text, ts: now() });
       if (conv.messages.length > MAX_MESSAGES_PER_CHAT) {

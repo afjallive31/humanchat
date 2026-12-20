@@ -26,8 +26,10 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   deletes them. Identities inactive for 180 days with no saved chat are removed.
 - Safety built in: 18+ confirmation, report (stores the last 10 messages for review),
   block (blocked pairs are never re-matched), rate limits on joining/resuming/messaging,
-  1,000-character message limit, and a warning before sending anything that looks like a
-  phone number or email address.
+  1,000-character message limit. Reels/short-video links (Facebook, Instagram, YouTube
+  Shorts, TikTok) may be shared and render as a tappable card; phone numbers (including
+  Bengali digits), email addresses, and photos (image links/data URLs — there is no
+  upload feature) are blocked server-side.
 
 ## Run it locally
 
