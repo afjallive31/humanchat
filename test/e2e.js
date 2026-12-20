@@ -239,6 +239,9 @@ async function main() {
     check('bootstrap returns challenge in one round trip',
       r.status === 200 && !!r.data.challenge && !!r.data.challenge.question &&
       r.data.state === null);
+    check('home preloads versioned app.js/style.css for instant Start',
+      /rel="preload" as="script" href="\/app\.js\?v=[a-f0-9]+"/.test(homeHtml) &&
+      /rel="preload" as="style" href="\/style\.css\?v=[a-f0-9]+"/.test(homeHtml));
 
     // Privacy + Terms pages, robots.txt, share preview, footer links.
     res = await fetch(BASE + '/privacy');
@@ -313,9 +316,10 @@ async function main() {
     check('privacy/terms canonical links for search engines',
       /rel="canonical" href="https:\/\/humanchat-production\.up\.railway\.app\/privacy"/.test(privacyHtml) &&
       /rel="canonical" href="https:\/\/humanchat-production\.up\.railway\.app\/terms"/.test(termsHtml));
-    check('home footer links to privacy and terms',
-      /href="\/privacy" data-i18n="privacyLink"/.test(homeHtml) &&
-      /href="\/terms" data-i18n="termsLink"/.test(homeHtml));
+    check('privacy and terms links live in the home three-dot menu',
+      /id="homeMenu"[\s\S]*href="\/privacy"[\s\S]*data-i18n="privacyLink"/.test(homeHtml) &&
+      /id="homeMenu"[\s\S]*href="\/terms"[\s\S]*data-i18n="termsLink"/.test(homeHtml) &&
+      !/footer-links/.test(homeHtml));
     check('home privacy note: exact no-history policy + report-only line',
       /country flag is shown to your chat partner/.test(homeHtml) &&
       /not end-to-end encrypted/.test(homeHtml) &&
@@ -345,6 +349,21 @@ async function main() {
     // leaving Report/Block/Leave floating over the messages.)
     check('chat menu is a hidden dropdown anchored to the menu button',
       /class="menu-wrap"[\s\S]*id="menuBtn"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"[\s\S]*id="chatMenu"[^>]*role="menu"[^>]*hidden/.test(homeHtml));
+    // Three dots everywhere: homepage topbar is brand + ⋮ only, and ALL
+    // shortcuts (theme/language/install/privacy/terms) are inside it;
+    // chat ⋮ also carries Home/theme/language above Report/Block/Leave.
+    check('home three-dot menu holds all shortcuts, topbar stays clean',
+      /id="homeMenuBtn"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"[^>]*aria-controls="homeMenu">⋮/.test(homeHtml) &&
+      /id="homeMenu" class="dropdown-menu home-menu" role="menu"[^>]*hidden/.test(homeHtml) &&
+      /id="homeMenu"[\s\S]*id="themeToggle"[\s\S]*id="langToggle"[\s\S]*id="installBtn"[\s\S]*href="\/privacy"[\s\S]*href="\/terms"/.test(homeHtml) &&
+      !/class="ghost-btn theme-toggle"|class="ghost-btn lang-toggle"/.test(homeHtml));
+    check('chat three-dot menu holds home/theme/language + report/block/leave',
+      /id="chatMenu"[\s\S]*id="homeBtn"[\s\S]*id="chatThemeToggle"[\s\S]*id="chatLangToggle"[\s\S]*id="reportBtn"[\s\S]*id="blockBtn"[\s\S]*id="leaveBtn"/.test(homeHtml));
+    // Afjal: Home page/button also inside the homepage three dots,
+    // and Leave chat there too — shown only while a chat is active.
+    check('home three-dot menu holds Home + Leave chat (hidden until active)',
+      /id="homeMenu"[\s\S]*id="homeMenuHomeBtn"[^>]*aria-label="Home \/ হোম"[^>]*>🏠 <span data-i18n="home">Home<\/span>[\s\S]*id="homeLeaveBtn"[^>]*aria-label="Leave chat \/ চ্যাট ছাড়ুন"[^>]*hidden>🚪 <span id="homeLeaveLabel">Leave chat<\/span>[\s\S]*id="themeToggle"/.test(homeHtml) &&
+      /id="leaveBtn"[^>]*aria-label="Leave chat \/ চ্যাট ছাড়ুন"/.test(homeHtml));
     res = await fetch(BASE + '/style.css');
     const css = await res.text();
     // Composer always visible at the bottom while chatting (Messenger
@@ -373,11 +392,11 @@ async function main() {
       /visualViewport/.test(appJs) &&
       /setProperty\('--app-height'/.test(appJs) &&
       /requestAnimationFrame\(syncAppHeight\)/.test(appJs));
-    check('chat menu [hidden] wins and menu anchors under the button',
-      /\.chat-menu\[hidden\] \{ display: none !important; \}/.test(css) &&
+    check('dropdown menus [hidden] wins and menu anchors under the button',
+      /\.dropdown-menu\[hidden\] \{ display: none !important; \}/.test(css) &&
       /\.menu-wrap \{ position: relative;/.test(css) &&
-      /\.chat-menu \{[^}]*position: absolute; right: 0; top: calc\(100% \+ 8px\);/.test(css));
-    // Home navigation + current chats: Home button in the chat header,
+      /\.dropdown-menu \{[^}]*position: absolute; right: 0; top: calc\(100% \+ 8px\);/.test(css));
+    // Home navigation + current chats: Home inside the chat ⋮ menu,
     // back-to-chat banner and friends card on the home screen.
     check('home button, back-to-chat banner and current-chats card exist',
       /id="homeBtn"[^>]*aria-label="Home \/ হোম"[^>]*>🏠/.test(homeHtml) &&
@@ -405,9 +424,10 @@ async function main() {
       /\.hero-orb \{/.test(css) && /backdrop-filter: blur/.test(css) &&
       /\.feature-grid \{/.test(css) && /prefers-reduced-motion/.test(css) &&
       !/@import|url\(https?:/.test(css));
-    check('language toggle is prominent (globe + accent pill)',
-      /id="langToggle" class="ghost-btn lang-toggle"[^>]*>🌐 <span id="langToggleLabel">/.test(homeHtml) &&
-      /\.lang-toggle \{[^}]*border: 2px solid var\(--accent\);[^}]*font-weight: 700;/.test(css));
+    check('language toggle lives in the three-dot menus (globe + label)',
+      /id="homeMenu"[\s\S]*id="langToggle" class="menu-item lang-toggle"[^>]*>🌐 <span id="langToggleLabel">/.test(homeHtml) &&
+      /id="chatMenu"[\s\S]*id="chatLangToggle"[^>]*>🌐 <span id="chatLangToggleLabel">/.test(homeHtml) &&
+      /\.dropdown-menu \.lang-toggle/.test(css));
     check('app.js defaults language from browser (bn -> Bengali), remembers toggle',
       /navigator\.languages/.test(appJs) &&
       /startsWith\('bn'\) \? 'bn' : 'en'/.test(appJs) &&
@@ -429,6 +449,47 @@ async function main() {
       /pendingMessages/.test(appJs) && /clientId/.test(appJs) &&
       /msg ' \+ \(m\.mine \? 'mine' : 'theirs'\) \+ \(m\.pending \? ' pending'/.test(appJs) &&
       /🕐/.test(appJs));
+    check('Start Chatting is optimistic: instant joining UI + skeleton, bilingual',
+      /joining: 'Joining…'/.test(appJs) && /joining: 'যোগ দিচ্ছি…'/.test(appJs) &&
+      /loadingPeople: 'Finding people online…'/.test(appJs) &&
+      /function setJoiningUi/.test(appJs) && /skeleton-row/.test(appJs) &&
+      /is-joining/.test(appJs) && /aria-busy/.test(appJs) &&
+      /\.skeleton-row \{/.test(css) && /@keyframes hcSpin/.test(css));
+    check('Start clicked before bootstrap waits for challenge, no failed join',
+      /window\.__hcBootstrap/.test(appJs) &&
+      /await bootstrapPromise/.test(appJs));
+    // Faster Start: boot.js in <head> applies theme pre-paint and
+    // starts bootstrap in parallel with CSS/app.js; returning users
+    // skip the join round trip; SSE ticket prefetched in bootstrap/join.
+    check('boot.js early bootstrap + instant Start + prefetched SSE ticket',
+      /<script src="\/boot\.js\?v=[a-f0-9]+"><\/script>/.test(homeHtml) &&
+      homeHtml.indexOf('/boot.js') < homeHtml.indexOf('/style.css') &&
+      /__hcBootstrap/.test(appJs) && /bootState\.me\.gender === selectedGender/.test(appJs) &&
+      /prefetchedTicket/.test(appJs) && /eventsTicket/.test(appJs));
+    // Dark/light mode: toggle in the ⋮ menus, remembered, system default.
+    check('dark/light theme toggle (bilingual, remembered, system default)',
+      /id="themeToggle"/.test(homeHtml) && /id="themeToggleLabel"/.test(homeHtml) &&
+      /themeDark: 'Dark'/.test(appJs) && /themeLight: 'Light'/.test(appJs) &&
+      /themeDark: 'ডার্ক'/.test(appJs) && /themeLight: 'লাইট'/.test(appJs) &&
+      /hc_theme/.test(appJs) && /prefers-color-scheme: light/.test(appJs) &&
+      /data-theme="light"/.test(css) && /color-scheme: light/.test(css));
+    check('three-dot menus close on outside click/Escape, arrow keys move',
+      /DROPDOWN_MENUS/.test(appJs) && /homeMenuBtn/.test(appJs) &&
+      /closeAllMenus/.test(appJs) && /ArrowDown/.test(appJs) &&
+      /e\.key !== 'Escape'/.test(appJs) &&
+      /function toggleTheme/.test(appJs) && /function toggleLang/.test(appJs) &&
+      /chatThemeToggleLabel/.test(appJs) && /chatLangToggleLabel/.test(appJs));
+    check('home menu Home/Leave wired: leave tracks active chat, bilingual',
+      /function activeChatForLeave/.test(appJs) &&
+      /function updateHomeMenuChatItems/.test(appJs) &&
+      /updateHomeMenuChatItems\(state\)/.test(appJs) &&
+      /homeLeaveBtnEl\.dataset\.convId/.test(appJs) &&
+      /leaveChatById\(homeLeaveBtnEl\.dataset\.convId, 'joinError'\)/.test(appJs) &&
+      /leaveChatById\(convId\(\), 'chatError'\)/.test(appJs) &&
+      /\$\('homeBtn'\)\.onclick = goHome/.test(appJs) &&
+      /homeMenuHomeBtnEl\.onclick = goHome/.test(appJs) &&
+      /leave: 'Leave chat'/.test(appJs) && /leave: 'চ্যাট ছাড়ুন'/.test(appJs) &&
+      /home: 'Home'/.test(appJs) && /home: 'হোম'/.test(appJs));
     check('app.js human-check failure auto-fetches a fresh question',
       /handleJoinError/.test(appJs) &&
       /মানুষ-যাচাই/.test(appJs) && /newQuestion/.test(appJs) &&
@@ -441,10 +502,13 @@ async function main() {
       /\/api\/people\//.test(appJs) &&
       !/wantRow|view-waiting|queueExpired|searchAgain/.test(homeHtml + appJs) &&
       !/Instant match|সাথে সাথে ম্যাচ/.test(homeHtml + appJs));
-    // Quick Next / পরের জন: prominent button in the private-chat
-    // header, bilingual, one tap with no confirmation.
-    check('next button prominent in chat header (bilingual, no confirm)',
-      /id="nextBtn" class="next-btn"[^>]*aria-label="Next person \/ পরের জন"[^>]*>⏭ <span data-i18n="nextPerson">Next<\/span>/.test(homeHtml) &&
+    // Quick Next / পরের জন: SMALL button left of the message input
+    // in the composer (Afjal: big header button not needed), bilingual,
+    // one tap with no confirmation.
+    check('next button small, left of message input (bilingual, no confirm)',
+      /id="sendForm" class="send-row">\s*<button id="nextBtn" class="next-btn"[^>]*aria-label="Next person \/ পরের জন"[^>]*>⏭ <span data-i18n="nextPerson">Next<\/span><\/button>\s*<input id="messageInput"/.test(homeHtml) &&
+      !/chat-actions[\s\S]{0,300}id="nextBtn"/.test(homeHtml) &&
+      /\.send-row \.next-btn \{[^}]*min-height: 40px/.test(css) &&
       /nextPerson: 'Next'/.test(appJs) && /nextPerson: 'পরের জন'/.test(appJs) &&
       /\$\('nextBtn'\)\.onclick/.test(appJs) &&
       /convAction\('next', \{\}\)/.test(appJs) &&
@@ -455,7 +519,7 @@ async function main() {
     // Seen receipts stay.
     check('no emoji picker; seen receipts exist',
       !/emojiBtn|emojiPicker|emoji-picker|EMOJIS|closeEmojiPicker|emojiLabel/.test(homeHtml + appJs + css) &&
-      /id="sendForm" class="send-row">\s*<input id="messageInput"/.test(homeHtml) &&
+      /id="sendForm" class="send-row">[\s\S]{0,300}<input id="messageInput"/.test(homeHtml) &&
       /id="sendBtn"/.test(homeHtml) &&
       /\.send-row \{[^}]*display: flex;[^}]*width: 100%;/.test(css) &&
       /\.send-row #messageInput \{[^}]*flex: 1; min-width: 0;/.test(css) &&
@@ -632,6 +696,7 @@ async function main() {
       r.status === 200 && r.data.humanVerified === true &&
       r.data.challenge === null && !!r.data.state &&
       r.data.state.me.humanVerified === true &&
+      typeof r.data.eventsTicket === 'string' && r.data.eventsTicket.length > 10 &&
       r.data.state.people.some((person) => person.gender === 'male'));
     r = await api('/api/bootstrap', { token: 'stale-invalid-token' });
     check('stale token bootstrap: no state, human challenge required again',
@@ -643,6 +708,7 @@ async function main() {
     r = await api('/api/join', { token: tokenA, body: { gender: 'female', adult: true } });
     check('rejoin with valid token needs no human-check answer',
       r.status === 200 && r.data.token === null && r.data.state.status === 'idle' &&
+      typeof r.data.eventsTicket === 'string' &&
       r.data.state.me.humanVerified === true);
     r = await api('/api/join', { body: { gender: 'female', adult: true } });
     check('brand-new identity still must prove human',
@@ -1237,6 +1303,31 @@ async function main() {
     await api('/api/conversations/' + waitingConvId + '/leave', { token: tokenL2, body: {} });
     await api('/api/conversations/' + busyConvId + '/leave', { token: tokenL4, body: {} });
 
+    // Homepage ⋮ Leave chat: a user back on home with a still-active
+    // chat (in "Your chats", not the open one) can end it from home —
+    // the leave call the home menu makes, by that chat's id.
+    const tokenH1 = await joinUser('female', 'anyone');
+    const tokenH2 = await joinUser('male', 'anyone');
+    const tokenH3 = await joinUser('male', 'anyone');
+    r = await startDirect(tokenH1, tokenH2);
+    const homeLeaveConvId = r.data.conversation.id;
+    r = await startDirect(tokenH1, tokenH3);
+    const homeCurrentConvId = r.data.conversation.id;
+    await api('/api/conversations/' + homeCurrentConvId + '/leave',
+      { token: tokenH1, body: {} });
+    r = await api('/api/state?home=1', { token: tokenH1 });
+    check('home with active chat lists it for homepage Leave',
+      r.data.status === 'idle' && !r.data.conversation &&
+      r.data.friends.some((f) => f.id === homeLeaveConvId && f.canOpen === true));
+    r = await api('/api/conversations/' + homeLeaveConvId + '/leave',
+      { token: tokenH1, body: {} });
+    check('homepage Leave ends the active chat for both sides',
+      r.status === 200 && r.data.status === 'idle' &&
+      !r.data.friends.some((f) => f.id === homeLeaveConvId));
+    r = await api('/api/state', { token: tokenH2 });
+    check('partner chat gone after homepage Leave',
+      r.data.status === 'idle' && !r.data.conversation);
+
     // Report-only review: a chat nobody reported is invisible to
     // admin (list + detail), however active it is.
     const tokenU1 = await joinUser('female', 'anyone');
@@ -1286,7 +1377,7 @@ async function main() {
     check('admin session no longer works after logout', r.status === 401);
 
 
-    // Lobby cap: seed 205 stored messages, restart, only latest 50 are
+    // Lobby cap: seed 205 stored messages, restart, only latest 30 are
     // shown and one more send trims storage back to 200.
     server.kill();
     await new Promise((r2) => setTimeout(r2, 500));
@@ -1300,9 +1391,9 @@ async function main() {
     server = startServer({ ADMIN_PASSWORD: 'test-admin-password' });
     await waitHealth();
     r = await api('/api/state', { token: tokenS });
-    check('lobby shows only latest 50 messages',
-      r.data.lobby.length === 50 && r.data.lobby[0].text === 'seed lobby 156' &&
-      r.data.lobby[49].text === 'seed lobby 205');
+    check('lobby shows only latest 30 messages (smaller join payload)',
+      r.data.lobby.length === 30 && r.data.lobby[0].text === 'seed lobby 176' &&
+      r.data.lobby[29].text === 'seed lobby 205');
     r = await api('/api/lobby/messages',
       { token: tokenS, body: { text: 'lobby cap trim check' } });
     check('lobby send after seeding works', r.status === 200);
