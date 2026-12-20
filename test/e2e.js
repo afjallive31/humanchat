@@ -242,11 +242,11 @@ async function main() {
     // Privacy + Terms pages, robots.txt, share preview, footer links.
     res = await fetch(BASE + '/privacy');
     const privacyHtml = await res.text();
-    check('privacy page: bilingual, honest about encryption/owner review',
+    check('privacy page: bilingual, honest about encryption/report-only review',
       res.status === 200 && /Privacy/.test(privacyHtml) && /গোপনীয়তা/.test(privacyHtml) &&
       /not end-to-end encrypted/.test(privacyHtml) &&
-      /For safety and moderation, chats may be reviewed by the site owner\./.test(privacyHtml) &&
-      /নিরাপত্তা ও মডারেশনের জন্য সাইট মালিক চ্যাট পর্যালোচনা করতে পারেন।/.test(privacyHtml) &&
+      /Only reported chats may be reviewed for safety; action may be taken against anyone found guilty\./.test(privacyHtml) &&
+      /শুধু রিপোর্ট করা চ্যাট নিরাপত্তার জন্য দেখা হতে পারে; দোষী হলে ব্যবস্থা নেওয়া হবে।/.test(privacyHtml) &&
       /phone numbers, photos and email addresses are blocked/.test(privacyHtml) &&
       /country/.test(privacyHtml) && /flag/.test(privacyHtml) &&
       /দেশের নাম পতাকাসহ/.test(privacyHtml) &&
@@ -259,6 +259,7 @@ async function main() {
       /automatically deleted/.test(privacyHtml) &&
       /Lobby messages are automatically removed after 2 days/.test(privacyHtml) &&
       /লবির ম্যাসেজ ২ দিন পর অটোমেটিক মুছে যায়/.test(privacyHtml) &&
+      !/reviewed by the site owner/.test(privacyHtml) &&
       !/kept until it is deleted/.test(privacyHtml) &&
       !/All chats.*retained/.test(privacyHtml) &&
       !/সব চ্যাটই.*সেভ থাকে/.test(privacyHtml) &&
@@ -272,8 +273,8 @@ async function main() {
       /ব্যবহারের শর্তাবলি/.test(termsHtml) &&
       /No harassment, abuse, spam, scams or illegal content/.test(termsHtml) &&
       /block and report anyone at any time/.test(termsHtml) &&
-      /For safety and moderation, chats may be reviewed by the site owner\./.test(termsHtml) &&
-      /নিরাপত্তা ও মডারেশনের জন্য সাইট মালিক চ্যাট পর্যালোচনা করতে পারেন।/.test(termsHtml) &&
+      /Only reported chats may be reviewed for safety; action may be taken against anyone found guilty\./.test(termsHtml) &&
+      /শুধু রিপোর্ট করা চ্যাট নিরাপত্তার জন্য দেখা হতে পারে; দোষী হলে ব্যবস্থা নেওয়া হবে।/.test(termsHtml) &&
       /kept for 2 days only/.test(termsHtml) &&
       /শুধু ২ দিন রাখা হয়/.test(termsHtml) &&
       /When an unsaved chat ends, its history is automatically removed/.test(termsHtml) &&
@@ -317,11 +318,12 @@ async function main() {
     check('home footer links to privacy and terms',
       /href="\/privacy" data-i18n="privacyLink"/.test(homeHtml) &&
       /href="\/terms" data-i18n="termsLink"/.test(homeHtml));
-    check('home privacy note: moderation line + auto-remove / 2-day saved',
-      /For safety and moderation, chats may be reviewed by the site owner\./.test(homeHtml) &&
+    check('home privacy note: report-only line + auto-remove / 2-day saved',
+      /Only reported chats may be reviewed for safety; action may be taken against anyone found guilty\./.test(homeHtml) &&
       /When a chat ends, its history is automatically removed/.test(homeHtml) &&
       /kept for 2 days only/.test(homeHtml) &&
       /Save for 2 days/.test(homeHtml) &&
+      !/reviewed by the site owner/.test(homeHtml) &&
       !/pick up the chat anytime/.test(homeHtml) &&
       !/All chats.*retained/.test(homeHtml));
     check('share preview: OG + Twitter meta, theme-color, versioned og image',
@@ -395,7 +397,9 @@ async function main() {
       /Why people love HumanChat/.test(appJs) && /কেন মানুষ HumanChat পছন্দ করে/.test(appJs) &&
       /How it works/.test(appJs) && /কীভাবে কাজ করে/.test(appJs) &&
       /Country flags/.test(appJs) && /দেশের পতাকা/.test(appJs) &&
-      /Start in seconds/.test(appJs) && /কয়েক সেকেন্ডেই শুরু করুন/.test(appJs));
+      /Your first hello is seconds away/.test(appJs) && /তোমার প্রথম হ্যালো মাত্র কয়েক সেকেন্ড দূরে/.test(appJs) &&
+      /Start Chatting/.test(appJs) && /কথা শুরু করো/.test(appJs) &&
+      /A stranger could become your next friend/.test(appJs) && /একজন অপরিচিতই হতে পারে তোমার পরের বন্ধু/.test(appJs));
     check('landing CSS: glass/gradient hero, feature grid, reduced motion',
       /\.hero-orb \{/.test(css) && /backdrop-filter: blur/.test(css) &&
       /\.feature-grid \{/.test(css) && /prefers-reduced-motion/.test(css) &&
@@ -431,8 +435,8 @@ async function main() {
     // No matching: online-people list, tap = instant direct chat.
     check('people list UI exists, matching UI gone (bilingual)',
       /id="peopleCard"[\s\S]*id="peopleList"/.test(homeHtml) &&
-      /peopleTitle: 'People online'/.test(appJs) &&
-      /peopleTitle: 'অনলাইনে যারা আছেন'/.test(appJs) &&
+      /peopleTitle: 'Who will you say hello to\?'/.test(appJs) &&
+      /peopleTitle: 'কাকে হ্যালো বলবে\?'/.test(appJs) &&
       /\/api\/people\//.test(appJs) &&
       !/wantRow|view-waiting|queueExpired|searchAgain/.test(homeHtml + appJs) &&
       !/Instant match|সাথে সাথে ম্যাচ/.test(homeHtml + appJs));
@@ -893,7 +897,7 @@ async function main() {
 
     r = await api('/api/admin/conversations', { cookie: adminCookie });
     const adminConvList = r.data.conversations.find((c) => c.id === convId);
-    check('admin conversation list shows participant countries, no IPs',
+    check('admin reported-conversation list shows participant countries, no IPs',
       !!adminConvList &&
       adminConvList.participantCountries.some((c) => c.countryCode === 'IN') &&
       adminConvList.participantCountries.some((c) => c.countryCode === 'AE') &&
@@ -905,13 +909,14 @@ async function main() {
       listed.participantGenders.includes('male') && !!listed.createdAt);
 
     r = await api('/api/admin/conversations/' + convId, { cookie: adminCookie });
-    check('admin can view conversation messages for moderation',
+    check('admin can view reported conversation messages',
       r.status === 200 && r.data.conversation.messages.length === 9 &&
       r.data.conversation.messages[0].text === 'Hello from A 👋');
 
     r = await api('/api/admin/reports', { cookie: adminCookie });
-    check('admin reports list', r.status === 200 && r.data.reportsCount === 1 &&
-      r.data.reports[0].reason === 'Spam or scam');
+    check('admin reports list with snapshot', r.status === 200 && r.data.reportsCount === 1 &&
+      r.data.reports[0].reason === 'Spam or scam' &&
+      (r.data.reports[0].recentMessages || []).length >= 1);
 
     // Retention: the ended, unsaved SSE chat's history was removed
     // automatically when it ended — even the admin cannot open it.
@@ -1191,13 +1196,33 @@ async function main() {
     await api('/api/conversations/' + waitingConvId + '/leave', { token: tokenL2, body: {} });
     await api('/api/conversations/' + busyConvId + '/leave', { token: tokenL4, body: {} });
 
-    // Backup export: owner-only, full state, dated attachment filename.
+    // Report-only review: a chat nobody reported is invisible to
+    // admin (list + detail), however active it is.
+    const tokenU1 = await joinUser('female', 'anyone');
+    const tokenU2 = await joinUser('male', 'anyone');
+    r = await startDirect(tokenU1, tokenU2);
+    const unreportedConvId = r.data.conversation.id;
+    await api('/api/conversations/' + unreportedConvId + '/messages',
+      { token: tokenU1, body: { text: 'Unreported private secret' } });
+    r = await api('/api/admin/conversations', { cookie: adminCookie });
+    check('admin list excludes unreported chats',
+      r.status === 200 &&
+      !(r.data.conversations || []).some((c) => c.id === unreportedConvId) &&
+      !JSON.stringify(r.data).includes('Unreported private secret'));
+    r = await api('/api/admin/conversations/' + unreportedConvId,
+      { cookie: adminCookie });
+    check('admin cannot read unreported chat (404)',
+      r.status === 404 &&
+      !JSON.stringify(r.data).includes('Unreported private secret'));
+
+    // Backup export: owner-only, dated attachment filename, and
+    // report-only: unreported chat contents are stripped.
     r = await api('/api/admin/backup');
     check('admin backup requires login', r.status === 401);
     res = await fetch(BASE + '/api/admin/backup', { headers: { Cookie: adminCookie } });
     const backupText = await res.text();
     const backup = JSON.parse(backupText);
-    check('admin backup downloads full state with date filename',
+    check('admin backup downloads state (unreported contents stripped)',
       res.status === 200 &&
       /attachment; filename="humanchat-backup-\d{4}-\d{2}-\d{2}\.json"/.test(
         res.headers.get('content-disposition') || '') &&
@@ -1208,7 +1233,11 @@ async function main() {
       backup.state.lifetime.totalMessagesEver >= 13 &&
       Object.values(backup.state.identities).every((i) => !i.token) &&
       Object.values(backup.state.identities).some((i) => typeof i.tokenHash === 'string') &&
-      !backupText.includes(tokenX));
+      !backupText.includes(tokenX) &&
+      !backupText.includes('Unreported private secret') &&
+      backup.state.conversations[unreportedConvId].messages.length === 0 &&
+      backup.state.reports.some((rep) =>
+        (rep.recentMessages || []).length >= 1));
 
     r = await api('/api/admin/logout', { cookie: adminCookie, body: {} });
     check('admin logout', r.status === 200);
