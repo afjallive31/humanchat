@@ -99,7 +99,7 @@
       <p id="joinError" class="error" hidden></p>
       <button id="startBtn" class="primary-btn" type="button" data-i18n="start">Join &amp; see who's online</button>
       <p class="hint" data-i18n="safetyHint">You can share Reels links, but phone numbers and photos are not allowed. Never share your address, passwords or money with a stranger. You can block and report anyone at any time.</p>
-      <p class="hint" data-i18n="privacyNote">Privacy: your country flag is shown to your chat partner. Chats are not end-to-end encrypted. For safety and moderation, chats may be reviewed by the site owner.</p>
+      <p class="hint" data-i18n="privacyNote">Privacy: your country flag is shown to your chat partner. Chats are not end-to-end encrypted. For safety and moderation, chats may be reviewed by the site owner. When a chat ends, its history is automatically removed — unless you both save it, in which case it is kept for 2 days only.</p>
     </div>
 
     </div>
@@ -119,7 +119,7 @@
 
     <div class="card" id="friendsCard" hidden>
       <h2 data-i18n="oldFriends">Old friends</h2>
-      <p class="hint" data-i18n="friendsHint">People you have talked with on this device. Tap a saved friend to reopen that chat.</p>
+      <p class="hint" data-i18n="friendsHint">People you are chatting with, plus saved chats (kept for 2 days). Unsaved history is removed when a chat ends.</p>
       <div id="friendsList"></div>
     </div>
 
@@ -149,8 +149,8 @@
         </article>
         <article class="feature-card">
           <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l5 5v13H6z"/><path d="M9 3v5h6V3M9 21v-7h8v7"/></svg></span>
-          <h3 data-i18n="featSaveT">Save & resume</h3>
-          <p data-i18n="featSaveD">Both agree, get a secret code, and pick up the chat anytime.</p>
+          <h3 data-i18n="featSaveT">Save for 2 days</h3>
+          <p data-i18n="featSaveD">Both agree and the chat is kept for 2 days with a secret code. Unsaved history is removed when the chat ends.</p>
         </article>
         <article class="feature-card">
           <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12l4 4L14 8M10 16l1.5 1.5L20 9"/></svg></span>
@@ -165,13 +165,13 @@
       <ol class="steps">
         <li><span class="step-num">1</span><div><h3 data-i18n="step1T">Choose &amp; confirm</h3><p data-i18n="step1D">Pick your gender and prove you are human.</p></div></li>
         <li><span class="step-num">2</span><div><h3 data-i18n="step2T">Pick a person</h3><p data-i18n="step2D">See who is online — gender and country flag — and tap anyone to chat directly.</p></div></li>
-        <li><span class="step-num">3</span><div><h3 data-i18n="step3T">Chat, save, return</h3><p data-i18n="step3D">Enjoy the conversation — save it together and resume anytime.</p></div></li>
+        <li><span class="step-num">3</span><div><h3 data-i18n="step3T">Chat, save, return</h3><p data-i18n="step3D">Enjoy the conversation — save it together and resume within 2 days.</p></div></li>
       </ol>
     </section>
 
     <div class="card resume-card">
       <h2 data-i18n="resumeTitle">Resume a saved chat</h2>
-      <p class="hint" data-i18n="resumeHint">Enter the secret code you received when you and your partner saved the chat. It works on any device.</p>
+      <p class="hint" data-i18n="resumeHint">Enter the secret code you received when you and your partner saved the chat. It works on any device, for 2 days from saving.</p>
       <div class="captcha-row">
         <input id="resumeCode" autocomplete="off" placeholder="HC-XXXX-XXXX-XXXX" class="grow">
       </div>
@@ -184,7 +184,7 @@
   <!-- LOBBY: public chat, shown on home after joining -->
   <section id="lobbyCard" class="card lobby-card" hidden aria-labelledby="lobbyTitle">
     <h2 id="lobbyTitle">💬 <span data-i18n="lobbyTitle">Lobby</span></h2>
-    <p class="hint" data-i18n="lobbyHint">Talk here with everyone who is online. Your gender and country flag are shown. Phone numbers and photos are blocked.</p>
+    <p class="hint" data-i18n="lobbyHint">Talk here with everyone who is online. Your gender and country flag are shown. Phone numbers and photos are blocked. Lobby messages are automatically removed after 2 days.</p>
     <div id="lobbyMessages" class="lobby-messages" aria-live="polite"></div>
     <p id="lobbyEmpty" class="hint" data-i18n="lobbyEmpty">No lobby messages yet — say hello! 👋</p>
     <p id="lobbyError" class="error" hidden></p>
@@ -227,7 +227,7 @@
 
     <div id="saveBanner" class="banner" hidden></div>
     <div id="codeBanner" class="banner code-banner" hidden>
-      <p data-i18n="codeIntro">Your secret resume code — keep it safe. Anyone with this code can reopen this chat as you.</p>
+      <p data-i18n="codeIntro">Your secret resume code — keep it safe. Anyone with this code can reopen this chat as you. The saved chat is deleted after 2 days.</p>
       <div class="code-row"><code id="myCode"></code>
         <button id="copyCodeBtn" class="ghost-btn" type="button" data-i18n="copy">Copy</button>
         <button id="ackCodeBtn" class="ghost-btn" type="button" data-i18n="savedIt">I saved it</button>

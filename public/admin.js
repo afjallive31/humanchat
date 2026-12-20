@@ -107,7 +107,7 @@ function renderConversations(conversations) {
       conv.participantGenders.join(' ↔ ') +
       (countries.length ? ' · ' + countries.join(' ↔ ') : '') +
       ' · ' + conv.messageCount + ' ম্যাসেজ/messages' +
-      ' · ' + conv.status + (conv.saved ? ' · 💾 saved' : ''));
+      ' · ' + conv.status + (conv.saved ? ' · 💾 saved · ⏳ মুছে যাবে/deletes ' + fmtTime(conv.expiresAt) : ''));
     const right = el('span', 'hint', fmtTime(conv.createdAt));
     btn.append(left, right);
     btn.onclick = () => loadConversation(conv.id);
@@ -124,7 +124,7 @@ async function loadConversation(id) {
       (countryLabel(p.countryCode, p.countryName)
         ? ' ' + countryLabel(p.countryCode, p.countryName) : '') +
       (p.online ? ' 🟢' : ' ⚪')).join(' ↔ ') +
-    ' · ' + conversation.status + (conversation.saved ? ' · 💾 saved' : '') +
+    ' · ' + conversation.status + (conversation.saved ? ' · 💾 saved · ⏳ মুছে যাবে/deletes ' + fmtTime(conversation.expiresAt) : '') +
     ' · শুরু/started ' + fmtTime(conversation.createdAt) +
     ' · শেষ/last ' + fmtTime(conversation.lastActivity);
   const box = $('convMessages');
