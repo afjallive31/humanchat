@@ -75,7 +75,7 @@ const ERR = {
 
 // ---------------------------------------------------------------- state ----
 let state = {
-  identities: {},    // id -> {id, tokenHash, gender, wantGender, createdAt, lastSeen, blocked:[], currentConversationId}
+  identities: {},    // id -> {id, tokenHash, gender, wantGender, countryCode, countryName, createdAt, lastSeen, blocked:[], currentConversationId}
   challengeSecret: null, // generated once, persisted; signs human-check challenges
   queue: [],         // [{identityId, ts}]
   conversations: {}, // id -> {id, participants:[a,b], messages:[], saved, saveRequests:{}, codes:{id:{hash,plain}}, status, endedBy, createdAt, lastActivity, readAt:{}, typingAt:{}}
@@ -205,6 +205,122 @@ function identityByToken(token) {
 function partnerOf(conv, identityId) {
   const pid = conv.participants.find((p) => p !== identityId);
   return state.identities[pid] || { id: pid, gender: 'other', lastSeen: 0 };
+}
+
+// -------------------------------------------------------------- country ----
+// Show which country each person is messaging from (flag + name), never
+// their IP or exact location. Country comes from CDN/proxy headers when
+// present (Cloudflare / Vercel / generic), otherwise from a free IP
+// lookup. Any failure is silent: no country is shown, chat still works.
+const COUNTRY_HEADERS = ['cf-ipcountry', 'x-vercel-ip-country', 'x-country-code'];
+const COUNTRY_LOOKUP_TIMEOUT_MS = 2000;
+const COUNTRY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const countryCache = new Map(); // ip -> {country|null, expiresAt} (IP kept in memory only)
+let regionNames = null;
+try { regionNames = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) { /* old ICU */ }
+
+function normalizeCountry(code, name) {
+  let c = String(code || '').trim().toUpperCase();
+  if (c === 'UK') c = 'GB'; // UK is reserved; GB is the flag code
+  // XX/T1 = Cloudflare unknown/Tor, ZZ unknown, A1/A2 proxy/satellite.
+  if (!/^[A-Z]{2}$/.test(c) || ['XX', 'T1', 'ZZ', 'A1', 'A2'].includes(c)) return null;
+  let n = typeof name === 'string' ? name.trim().slice(0, 80) : '';
+  if (!n && regionNames) {
+    try { n = regionNames.of(c) || ''; } catch (e) { n = ''; }
+  }
+  if (!n || n === c) return null; // not a real country code
+  return { countryCode: c, countryName: n };
+}
+
+function countryFromHeaders(req) {
+  for (const header of COUNTRY_HEADERS) {
+    const country = normalizeCountry(req.headers[header]);
+    if (country) return country;
+  }
+  return null;
+}
+
+// IP for the country lookup only: first x-forwarded-for entry (Railway /
+// proxies), else the socket. Never stored on the identity or exposed.
+function countryClientIp(req) {
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  let ip = forwarded || (req.socket && req.socket.remoteAddress) || '';
+  ip = ip.replace(/^\[(.*)\](?::\d+)?$/, '$1').replace(/^::ffff:/i, '');
+  return ip;
+}
+
+function isPrivateIp(ip) {
+  if (!ip || ip === 'unknown' || ip === '::1') return true;
+  if (/^(10\.|127\.|192\.168\.|169\.254\.|0\.)/.test(ip)) return true;
+  const m = ip.match(/^172\.(\d+)\./);
+  if (m && Number(m[1]) >= 16 && Number(m[1]) <= 31) return true;
+  return /^(fc|fd|fe80)[:]/i.test(ip);
+}
+
+async function lookupCountryByIp(ip) {
+  const cached = countryCache.get(ip);
+  if (cached && cached.expiresAt > now()) return cached.country;
+  let country = null;
+  // ip-api.com free tier is HTTP; HTTPS needs a paid key, so try HTTPS
+  // first (as specified) and fall back to the free HTTP endpoint.
+  for (const scheme of ['https', 'http']) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), COUNTRY_LOOKUP_TIMEOUT_MS);
+      const res = await fetch(
+        scheme + '://ip-api.com/json/' + encodeURIComponent(ip) +
+        '?fields=status,countryCode,country',
+        { signal: controller.signal, headers: { Accept: 'application/json' } });
+      clearTimeout(timer);
+      if (!res.ok) continue;
+      const data = await res.json().catch(() => null);
+      if (data && data.status === 'success') {
+        country = normalizeCountry(data.countryCode, data.country);
+      }
+      if (country) break;
+    } catch (e) { /* silent: try next scheme, then give up */ }
+  }
+  if (countryCache.size > 10000) countryCache.clear();
+  countryCache.set(ip, { country, expiresAt: now() + COUNTRY_CACHE_TTL_MS });
+  return country;
+}
+
+function setIdentityCountry(identity, country) {
+  if (!country) return false;
+  if (identity.countryCode === country.countryCode &&
+      identity.countryName === country.countryName) return false;
+  identity.countryCode = country.countryCode;
+  identity.countryName = country.countryName;
+  return true;
+}
+
+// Record the country on join/resume (updated if it changed). Header
+// country is instant; the IP lookup runs in the background so joining
+// never waits on it, then pushes the flag to both sides via SSE.
+function applyCountryFromRequest(identity, req) {
+  if (setIdentityCountry(identity, countryFromHeaders(req))) return true;
+  if (process.env.COUNTRY_LOOKUP === 'off') return false;
+  const ip = countryClientIp(req);
+  if (isPrivateIp(ip)) return false;
+  lookupCountryByIp(ip).then((country) => {
+    const current = state.identities[identity.id];
+    if (!current || !setIdentityCountry(current, country)) return;
+    persist();
+    notifyIdentity(current.id);
+    const conv = current.currentConversationId
+      ? state.conversations[current.currentConversationId] : null;
+    if (conv) notifyConversation(conv); // partner sees the flag appear
+  }).catch(() => { /* fail silently */ });
+  return false;
+}
+
+function publicCountry(identity) {
+  const country = identity
+    ? normalizeCountry(identity.countryCode, identity.countryName) : null;
+  return {
+    countryCode: country ? country.countryCode : null,
+    countryName: country ? country.countryName : null,
+  };
 }
 
 function onlineCount() {
@@ -557,6 +673,7 @@ function adminConversationSummary(conv) {
       gender: ident ? ident.gender : 'other',
       wantGender: ident ? ident.wantGender : 'anyone',
       online: !!ident && now() - ident.lastSeen < 90 * 1000,
+      ...publicCountry(ident),
       lastSeen: ident ? ident.lastSeen : null,
       createdAt: ident ? ident.createdAt : null,
     };
@@ -569,6 +686,9 @@ function adminConversationSummary(conv) {
     saved: !!conv.saved,
     messageCount: conv.messages.length,
     participantGenders: participants.map((p) => p.gender),
+    participantCountries: participants.map((p) => ({
+      countryCode: p.countryCode, countryName: p.countryName,
+    })),
     participants,
   };
 }
@@ -866,6 +986,7 @@ function publicConversation(conv, identity, sinceMsgId) {
     partnerLeft: conv.status === 'ended' && conv.endedBy !== identity.id,
     partner: {
       gender: partner.gender, // chosen by the partner; not verified
+      ...publicCountry(partner), // flag + country name; never the IP
       online: now() - partner.lastSeen < 90 * 1000,
       typing: now() - (conv.typingAt[partner.id] || 0) < 4000,
     },
@@ -909,6 +1030,8 @@ function savedChatsFor(identity) {
       return {
         id: c.id,
         partnerGender: partner.gender,
+        partnerCountryCode: publicCountry(partner).countryCode,
+        partnerCountryName: publicCountry(partner).countryName,
         partnerOnline: now() - partner.lastSeen < 90 * 1000,
         lastMessage: last ? last.text.slice(0, 80) : '',
         lastActivity: c.lastActivity,
@@ -919,7 +1042,8 @@ function savedChatsFor(identity) {
 
 // Old friends: past chat partners on this device's identity, one entry
 // per partner (latest/saved conversation represents them). Only gender,
-// times and counts are exposed — no other personal information.
+// country (flag), times and counts are exposed — no IP or other
+// personal information.
 function friendsFor(identity) {
   const byPartner = new Map();
   for (const c of Object.values(state.conversations)) {
@@ -929,6 +1053,8 @@ function friendsFor(identity) {
     const entry = prev || {
       id: c.id,
       partnerGender: partner.gender,
+      partnerCountryCode: publicCountry(partner).countryCode,
+      partnerCountryName: publicCountry(partner).countryName,
       partnerOnline: now() - partner.lastSeen < 90 * 1000,
       lastActivity: c.lastActivity,
       messageCount: 0,
@@ -937,6 +1063,9 @@ function friendsFor(identity) {
       unread: 0,
       _savedAt: 0,
     };
+    entry.partnerCountryCode = publicCountry(partner).countryCode;
+    entry.partnerCountryName = publicCountry(partner).countryName;
+    entry.partnerOnline = now() - partner.lastSeen < 90 * 1000;
     entry.messageCount += c.messages.length;
     entry.lastActivity = Math.max(entry.lastActivity, c.lastActivity);
     entry.unread += countUnread(c, identity.id, c.readAt[identity.id] || 0);
@@ -971,7 +1100,7 @@ function stateFor(identity, opts = {}) {
   // ordinary chat polls stay light.
   const showHomeLists = status === 'idle' || opts.home === true;
   return {
-    me: { gender: identity.gender, wantGender: identity.wantGender },
+    me: { gender: identity.gender, wantGender: identity.wantGender, ...publicCountry(identity) },
     status,
     // Set when a waiting search expired: client shows a notice with a
     // one-tap "search again" instead of silently resetting to home.
@@ -1364,7 +1493,11 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       if (!conv) return sendJson(res, 404, { error: ERR.chatNotFound });
       const summary = adminConversationSummary(conv);
       const genderOf = {};
-      summary.participants.forEach((p) => { genderOf[p.id] = p.gender; });
+      const countryOf = {};
+      summary.participants.forEach((p) => {
+        genderOf[p.id] = p.gender;
+        countryOf[p.id] = { countryCode: p.countryCode, countryName: p.countryName };
+      });
       return sendJson(res, 200, {
         conversation: {
           ...summary,
@@ -1372,6 +1505,8 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
           messages: conv.messages.map((m) => ({
             id: m.id, senderId: m.senderId,
             senderGender: genderOf[m.senderId] || 'other',
+            senderCountryCode: (countryOf[m.senderId] || {}).countryCode || null,
+            senderCountryName: (countryOf[m.senderId] || {}).countryName || null,
             text: m.text, ts: m.ts,
           })),
         },
@@ -1414,6 +1549,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       identity.wantGender = wantGender;
       identity.lastSeen = now();
     }
+    applyCountryFromRequest(identity, req); // flag shown to partner
     if (body.queue === true && isBanned(identity)) {
       return sendJson(res, 403, { error: ERR.banned(identity) });
     }
@@ -1445,6 +1581,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
           const token = newToken(); // rotate: old device token stops working
           setIdentityToken(identity, token);
           identity.lastSeen = now();
+          applyCountryFromRequest(identity, req); // update flag if moved
           leaveQueue(identity);
           identity.currentConversationId = conv.id;
           if (conv.status === 'ended') { conv.status = 'active'; conv.endedBy = null; }

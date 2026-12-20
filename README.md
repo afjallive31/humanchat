@@ -17,6 +17,14 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - Installable as an app (PWA): add it to the home screen; the service
   worker caches the static shell only, never chat/API data
 - ✓ sent / ✓✓ seen receipts
+- Country flag: each person sees which country their partner is messaging
+  from (flag + country name in the chat header, saved chats and old-friends
+  list; also in the admin dashboard). Country comes from CDN/proxy headers
+  (`cf-ipcountry`, `x-vercel-ip-country`, `x-country-code`) when present,
+  otherwise a free ip-api.com lookup of the client IP (first
+  `x-forwarded-for` entry), cached per IP with a short timeout and silent
+  failure. The IP itself is never stored on the identity or shown to anyone.
+  Set `COUNTRY_LOOKUP=off` to disable the IP lookup (headers still work)
 
 > **Honest note on gender:** without login, nobody's gender can be verified.
 > HumanChat shows each person the gender their partner *chose*, and labels it that way.
