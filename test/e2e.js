@@ -601,7 +601,7 @@ async function main() {
       /visibilitychange/.test(appJs));
     check('chat menu: every item present, Save visible, menu scrolls',
       /id="chatMenu"[\s\S]*id="homeBtn"[\s\S]*id="chatThemeToggle"[\s\S]*id="chatSoundToggle"[\s\S]*id="chatLangToggle"[\s\S]*id="saveChatBtn"(?![^>]*hidden)[\s\S]*id="reportBtn"[\s\S]*id="blockBtn"[\s\S]*id="leaveBtn"/.test(homeHtml) &&
-      /chatSaveBtn\.hidden = false/.test(appJs) &&
+      /chatSaveBtn\.hidden = !!endedChat && !endedSaveEligible\(\)/.test(appJs) &&
       /\.dropdown-menu \{[^}]*max-height: calc\(100dvh - 96px\); overflow-y: auto;/.test(css) &&
       /\.update-banner \{/.test(css));
 
@@ -692,6 +692,51 @@ async function main() {
       !/quotedPartner/.test(appJs) && !/replyingToPartner/.test(appJs) &&
       !/Replying to your partner/.test(appJs) &&
       !/সঙ্গীর ম্যাসেজের রিপ্লাই/.test(appJs));
+    // Stranger left (screenshot): red/green header dots, "Stranger
+    // left" + flag From country (NO online count), red system line,
+    // in-chat card Home + New chat, composer hidden. The third Save
+    // button is the mutual 2-day save only while it can still work —
+    // hidden after the stranger leaves, never save-on-this-phone.
+    // Own leave/next/block/report suppress the card.
+    check('stranger-left header, system line + ended card (bilingual, no count)',
+      /id="partnerAvatar" class="partner-avatar"[\s\S]{0,200}partner-dot--green[\s\S]{0,120}partner-dot--red/.test(homeHtml) &&
+      /id="chatEndedCard" class="chat-ended-card"[^>]*hidden/.test(homeHtml) &&
+      /id="endedHomeBtn"[^>]*>Home<\/button>\s*<button id="endedNewChatBtn"[^>]*>New chat<\/button>/.test(homeHtml) &&
+      /id="endedSaveBtn"[^>]*hidden>🔖 Save chat for 2 days<\/button>/.test(homeHtml) &&
+      !/Save chat on this phone/.test(homeHtml + appJs) &&
+      /strangerLeft: 'Stranger left'/.test(appJs) &&
+      /strangerLeft: 'অপরিচিত চলে গেছেন'/.test(appJs) &&
+      /strangerLeftChat: 'Stranger left the chat\.'/.test(appJs) &&
+      /strangerLeftChat: 'অপরিচিত চ্যাট ছেড়ে গেছেন।'/.test(appJs) &&
+      /chatOverTitle: 'Chat over\. Talk to someone new\?'/.test(appJs) &&
+      /chatOverTitle: 'চ্যাট শেষ। নতুন কারো সাথে কথা বলবে\?'/.test(appJs) &&
+      /newChat: 'New chat'/.test(appJs) && /newChat: 'নতুন চ্যাট'/.test(appJs) &&
+      /partnerFromLabel/.test(appJs) && /'From ' \+ name/.test(appJs) &&
+      /name \+ ' থেকে'/.test(appJs) &&
+      !/online'/.test(appJs.match(/function partnerFromLabel[\s\S]*?\n\}/)[0]) &&
+      /avatar\.classList\.toggle\('is-left', ended\)/.test(appJs) &&
+      /\.partner-avatar\.is-left \.partner-dot--red \{ background: #fb7185; \}/.test(css) &&
+      /\.stranger-left-msg \{ color: var\(--danger\)/.test(css) &&
+      /\.chat-ended-card \{/.test(css) &&
+      /\.chat-ended-actions \{ display: flex/.test(css) &&
+      /body\.chat-ended #sendForm/.test(css));
+    check('ended card: snapshot on partner leave, own actions suppressed',
+      /let endedChat = null/.test(appJs) &&
+      /suppressEndedCardFor !== existing\.id/.test(appJs) &&
+      /partnerLeft: true/.test(appJs) &&
+      /messages: existing\.messages\.filter\(\(m\) => !m\.pending\)/.test(appJs) &&
+      /action === 'leave' \|\| action === 'next' \|\| action === 'block'/.test(appJs) &&
+      /suppressEndedCardFor = id; \/\/ my own leave/.test(appJs) &&
+      /dismissEndedChat/.test(appJs) &&
+      /endedHomeBtnEl\.onclick = \(\) => dismissEndedChat\(\)/.test(appJs) &&
+      /excludePersonKey/.test(appJs) &&
+      /api\('\/api\/auto-chat'/.test(appJs));
+    check('ended save button only while mutual save can still work',
+      /function endedSaveEligible\(\)/.test(appJs) &&
+      /conv\.id === endedChat\.id &&\s*conv\.status === 'active'/.test(appJs) &&
+      /saveBtn\.hidden = !eligible/.test(appJs) &&
+      /handleSaveTap\(endedSaveBtnEl\.dataset\.convId/.test(appJs) &&
+      !/endedSaveBtn[\s\S]{0,300}download/.test(appJs));
     // Reactions: tap/long-press partner message -> emoji picker,
     // badge on the bubble, bilingual aria, change/remove own.
     check('reaction picker + badge exist (bilingual)',
@@ -887,6 +932,34 @@ async function main() {
       { token: tokenN2, body: {} });
     check('next auto-open also deletes the previous chat', r.status === 404);
     await api('/api/conversations/' + nextNewConvId + '/leave',
+      { token: tokenN1, body: {} });
+
+    // Ended card New chat: partner leaves (chat deleted, remaining
+    // user idle — client shows Stranger left + card from its on-screen
+    // copy), then auto-chat excluding the departed stranger's opaque
+    // key connects with someone NEW, never straight back to them.
+    r = await startDirect(tokenN1, tokenN2);
+    const leftConvId = r.data.conversation.id;
+    const departedKey = r.data.conversation.partner.key;
+    check('conversation partner exposes opaque key for New-chat exclusion',
+      typeof departedKey === 'string' && /^[a-f0-9]{32}$/.test(departedKey));
+    await api('/api/conversations/' + leftConvId + '/messages',
+      { token: tokenN2, body: { text: 'bye for now' } });
+    await api('/api/conversations/' + leftConvId + '/leave',
+      { token: tokenN2, body: {} });
+    r = await api('/api/state', { token: tokenN1 });
+    check('partner leave deletes chat; remaining user idle (ended card state)',
+      r.data.status === 'idle' && !r.data.conversation);
+    r = await api('/api/auto-chat', {
+      token: tokenN1, body: { excludePersonKey: departedKey },
+    });
+    check('ended New chat auto-connects someone new, not the departed stranger',
+      r.status === 200 && r.data.status === 'chatting' &&
+      r.data.conversation.id !== leftConvId &&
+      r.data.conversation.partner.gender === 'other' &&
+      r.data.conversation.partner.countryCode === 'IN' &&
+      r.data.conversation.partner.key !== departedKey);
+    await api('/api/conversations/' + r.data.conversation.id + '/leave',
       { token: tokenN1, body: {} });
 
     // Two users join; B sees A in the online list and taps her:
