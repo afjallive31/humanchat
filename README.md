@@ -58,6 +58,12 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   (deleted unless mutually saved, same as Leave), then a chat with another online person
   opens automatically (idle people first, never the partner just left). If
   nobody else is online, you land on the online-people list instead
+- The private-chat header is compact: small text, smaller
+  green/red avatar dots, and a shorter bar — but the full
+  **Chatting with Woman from 🇵🇰 Pakistan** title (and its বাংলা
+  equivalent) plus the chosen-gender/online sub-line always show
+  in full, wrapping to a second line on narrow phones instead of
+  truncating with an ellipsis
 - When the stranger leaves, the chat stays on screen as an ended
   card instead of silently dropping home: red/green header dots,
   **Stranger left / অপরিচিত চলে গেছেন** with flag + From country
