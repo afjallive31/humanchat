@@ -43,7 +43,7 @@ const I18N = {
     lobbyEmpty: 'No lobby messages yet — say hello! 👋',
     lobbyPlaceholder: 'Message the lobby…', lobbyYou: 'You', cancel: 'Cancel',
     bannedNotice: 'You are temporarily banned after repeated reports. Please try again later.',
-    report: 'Report', block: 'Block', leave: 'Leave chat',
+    report: 'Report', block: 'Block', leave: 'Leave chat', nextPerson: 'Next',
     send: 'Send', typeMessage: 'Type a message…',
     sentLabel: 'Sent', seenLabel: 'Seen',
     reply: 'Reply', cancelReply: 'Cancel reply',
@@ -119,7 +119,7 @@ const I18N = {
     lobbyEmpty: 'লবিতে এখনো কোনো ম্যাসেজ নেই — হ্যালো বলুন! 👋',
     lobbyPlaceholder: 'লবিতে ম্যাসেজ লিখুন…', lobbyYou: 'আপনি',
     bannedNotice: 'অনেক রিপোর্ট পাওয়ায় আপনি সাময়িকভাবে ব্যান হয়েছেন। পরে আবার চেষ্টা করুন।',
-    report: 'রিপোর্ট', block: 'ব্লক', leave: 'চ্যাট ছাড়ুন',
+    report: 'রিপোর্ট', block: 'ব্লক', leave: 'চ্যাট ছাড়ুন', nextPerson: 'পরের জন',
     send: 'পাঠান', typeMessage: 'ম্যাসেজ লিখুন…',
     sentLabel: 'পাঠানো হয়েছে', seenLabel: 'দেখেছেন',
     reply: 'রিপ্লাই', cancelReply: 'রিপ্লাই বাতিল',
@@ -1200,6 +1200,26 @@ document.addEventListener('keydown', (e) => {
   }
 });
 $('leaveBtn').onclick = () => { closeChatMenu(); convAction('leave', {}); };
+// Quick Next / পরের জন: one tap, no confirmation. The server ends and
+// deletes this chat, then auto-opens a chat with another online person
+// (or returns the online-people list if nobody else is around). The
+// token already proved human, so there is no check again.
+$('nextBtn').onclick = async () => {
+  closeChatMenu();
+  const btn = $('nextBtn');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  homeOverride = false;
+  clearReplyingTo();
+  try {
+    await convAction('next', {});
+    if (currentState && currentState.status === 'chatting') {
+      $('messageInput').focus({ preventScroll: true });
+    } else {
+      window.scrollTo(0, 0); // online-people list
+    }
+  } finally { btn.disabled = false; }
+};
 $('blockBtn').onclick = () => {
   closeChatMenu();
   if (confirm(t().confirmBlock)) convAction('block');
