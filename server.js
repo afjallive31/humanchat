@@ -35,15 +35,17 @@ const MAX_MESSAGE_LEN = 1000;
 const MAX_MESSAGES_PER_CHAT = 2000;
 const LOBBY_MAX_MESSAGES = 200; // stored lobby history cap
 const LOBBY_SHOW_MESSAGES = 50; // recent lobby messages sent to clients
-// Retention (owner's decision, stated on home/privacy/terms): an
-// unsaved private chat's history is removed automatically when the
-// chat ends; a chat both people agree to save is kept for 2 days from
-// the moment it was saved, then deleted (resume codes stop working).
-// Lobby messages likewise auto-expire after 2 days. Report snapshots
-// (last 10 messages of a reported chat) and lifetime counters (counts
-// only, no content) are the only things kept longer.
-const SAVED_CHAT_TTL_MS = 2 * 24 * 60 * 60 * 1000; // 2 days from saving
-const LOBBY_MESSAGE_TTL_MS = 2 * 24 * 60 * 60 * 1000; // 2 days
+// Retention (owner's decision, stated on home/privacy/terms):
+// "We keep no chat history: a chat is deleted as soon as you both
+// leave it. Only a reported chat is kept, for safety review."
+// There is no save/resume feature. A private chat is deleted whole
+// when it ends (leave / block / report+block / auto-ban) — for both
+// sides at once — and an abandoned chat unused for a day is removed
+// too. The only chat content kept longer is a report snapshot (last
+// 10 messages of a reported chat); lifetime counters are counts
+// only, no content. Lobby messages auto-expire after a day.
+const CHAT_IDLE_TTL_MS = 24 * 60 * 60 * 1000; // abandoned chat: 1 day
+const LOBBY_MESSAGE_TTL_MS = 24 * 60 * 60 * 1000; // lobby: 1 day
 const CHALLENGE_TTL_MS = 10 * 60 * 1000; // signed challenges stay valid 10 minutes
 // Auto-ban: reports from this many DISTINCT partners temporarily ban an
 // identity from starting chats / messaging.
@@ -64,15 +66,11 @@ const ERR = {
   needAdult: 'অনুগ্রহ করে নিশ্চিত করুন আপনার বয়স ১৮ বছর বা তার বেশি। / You must confirm you are 18 or older.',
   pickGender: 'অনুগ্রহ করে আপনার জেন্ডার বেছে নিন। / Please choose your gender.',
   humanFailed: 'মানুষ-যাচাই মেলেনি। নতুন প্রশ্নের উত্তর দিন। / Human check failed. Please answer the new question.',
-  codeNotFound: 'এই কোডটা পাওয়া যায়নি। দেখে আবার চেষ্টা করুন। / That resume code was not found. Check it and try again.',
   sessionExpired: 'সেশন শেষ হয়ে গেছে। আবার যোগ দিন। / Session expired. Please join again.',
-  onlySavedReopen: 'শুধু সেভ করা চ্যাট আবার খোলা যায়। / Only saved chats can be reopened.',
   chatEnded: 'এই চ্যাট শেষ হয়ে গেছে। / This chat has ended.',
   cannotMessage: 'এই ব্যক্তিকে ম্যাসেজ পাঠানো যাবে না। / You cannot message this person.',
   tooFast: 'খুব দ্রুত ম্যাসেজ পাঠাচ্ছেন। একটু ধীরে পাঠান। / You are sending messages too fast. Slow down a little.',
   emptyMessage: 'ম্যাসেজ খালি। কিছু লিখুন। / Message is empty.',
-  chatNotSaved: 'চ্যাটটা সেভ করা নেই। / Chat is not saved.',
-  onlySavedDelete: 'শুধু সেভ করা চ্যাট এখানে মুছা যায়। / Only saved chats can be deleted here.',
   serverError: 'কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন। / Something went wrong. Please try again.',
   tooLong: (max) => 'ম্যাসেজটা বেশি লম্বা (সর্বোচ্চ ' + max + ' অক্ষর)। / Message is too long (max ' + max + ' characters).',
   lobbyChatting: 'প্রাইভেট চ্যাট চলার সময় লবিতে ম্যাসেজ পাঠানো যাবে না। / You cannot message the lobby during a private chat.',
@@ -89,7 +87,7 @@ let state = {
   identities: {},    // id -> {id, tokenHash, gender, wantGender, countryCode, countryName, createdAt, lastSeen, blocked:[], currentConversationId}
   challengeSecret: null, // generated once, persisted; signs human-check challenges
   queue: [],         // legacy matching queue, cleared on startup (no matching anymore)
-  conversations: {}, // id -> {id, participants:[a,b], messages:[], saved, savedAt, saveRequests:{}, codes:{id:{hash,plain}}, status, endedBy, createdAt, lastActivity, readAt:{}, typingAt:{}}
+  conversations: {}, // id -> {id, participants:[a,b], messages:[], status, endedBy, createdAt, lastActivity, readAt:{}, typingAt:{}} — deleted when the chat ends; no save/resume
   reports: [],       // [{id, reporterId, reportedId, conversationId, reason, recentMessages, ts}]
   lobby: [],         // public waiting-room messages [{id, senderId, gender, countryCode, countryName, text, ts}]
   lifetime: null,    // persistent all-time counters, see ensureLifetime()
@@ -186,13 +184,6 @@ const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex'
 
 function newToken() { return crypto.randomBytes(32).toString('hex'); }
 
-function newResumeCode() {
-  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no confusing 0/O/1/I/L
-  const group = () => Array.from({ length: 4 },
-    () => alphabet[crypto.randomInt(alphabet.length)]).join('');
-  return 'HC-' + group() + '-' + group() + '-' + group();
-}
-const normalizeCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 // tokenHash -> identity id, so auth on every poll is O(1) instead of
 // scanning (and timing-safe comparing) every identity ever created.
@@ -306,7 +297,7 @@ function setIdentityCountry(identity, country) {
   return true;
 }
 
-// Record the country on join/resume (updated if it changed). Header
+// Record the country on join (updated if it changed). Header
 // country is instant; the IP lookup runs in the background so joining
 // never waits on it, then pushes the flag to both sides via SSE.
 function applyCountryFromRequest(identity, req) {
@@ -569,14 +560,13 @@ const LIFETIME_FIELDS = {
   messages: 'totalMessagesEver',
   users: 'totalUsersEver',
   chats: 'totalChatsEver',
-  saved: 'totalSavedChatsEver',
   reports: 'totalReportsEver',
 };
 const dayFmt = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
 });
 function dayKey(ts) { return dayFmt.format(new Date(ts)); }
-function emptyDay() { return { messages: 0, users: 0, chats: 0, saved: 0, reports: 0 }; }
+function emptyDay() { return { messages: 0, users: 0, chats: 0, reports: 0 }; }
 
 function storedCounts() {
   const conversations = Object.values(state.conversations);
@@ -584,7 +574,6 @@ function storedCounts() {
     messages: conversations.reduce((sum, c) => sum + c.messages.length, 0),
     users: Object.keys(state.identities).length,
     chats: conversations.length,
-    saved: conversations.filter((c) => c.saved).length,
     reports: state.reports.length,
   };
 }
@@ -598,12 +587,17 @@ function ensureLifetime() {
   if (fresh) {
     state.lifetime = {
       totalMessagesEver: 0, totalUsersEver: 0, totalChatsEver: 0,
-      totalSavedChatsEver: 0, totalReportsEver: 0, daily: {},
+      totalReportsEver: 0, daily: {},
     };
   }
   const lt = state.lifetime;
   if (!lt.daily || typeof lt.daily !== 'object') lt.daily = {};
   let changed = fresh;
+  // Save/resume was removed: drop its legacy counters.
+  if ('totalSavedChatsEver' in lt) { delete lt.totalSavedChatsEver; changed = true; }
+  for (const day of Object.values(lt.daily)) {
+    if (day && 'saved' in day) { delete day.saved; changed = true; }
+  }
   for (const field of Object.values(LIFETIME_FIELDS)) {
     if (!Number.isFinite(lt[field]) || lt[field] < 0) { lt[field] = 0; changed = true; }
   }
@@ -618,7 +612,6 @@ function ensureLifetime() {
     Object.values(state.identities).forEach((i) => seedDay('users', i.createdAt));
     Object.values(state.conversations).forEach((c) => {
       seedDay('chats', c.createdAt);
-      if (c.saved) seedDay('saved', c.lastActivity || c.createdAt);
       c.messages.forEach((m) => seedDay('messages', m.ts));
     });
     state.reports.forEach((r) => seedDay('reports', r.ts));
@@ -657,7 +650,6 @@ function lifetimeStats() {
     totalMessagesEver: lt.totalMessagesEver,
     totalUsersEver: lt.totalUsersEver,
     totalChatsEver: lt.totalChatsEver,
-    totalSavedChatsEver: lt.totalSavedChatsEver,
     totalReportsEver: lt.totalReportsEver,
     daily,
   };
@@ -673,7 +665,6 @@ function adminStats() {
     totalIdentities: Object.keys(state.identities).length,
     totalConversations: conversations.length,
     totalMessages: conversations.reduce((sum, c) => sum + c.messages.length, 0),
-    savedChats: conversations.filter((c) => c.saved).length,
     reportsCount: state.reports.length,
     lobbyMessages: Array.isArray(state.lobby) ? state.lobby.length : 0,
     // Auto-banned after reports from 3+ distinct partners.
@@ -705,9 +696,6 @@ function adminConversationSummary(conv) {
     createdAt: conv.createdAt,
     lastActivity: conv.lastActivity,
     status: conv.status,
-    saved: !!conv.saved,
-    savedAt: conv.saved ? savedAtOf(conv) : null,
-    expiresAt: conv.saved ? savedAtOf(conv) + SAVED_CHAT_TTL_MS : null,
     messageCount: conv.messages.length,
     participantGenders: participants.map((p) => p.gender),
     participantCountries: participants.map((p) => ({
@@ -728,6 +716,8 @@ function backupState() {
   const copy = JSON.parse(JSON.stringify(state));
   for (const conv of Object.values(copy.conversations || {})) {
     if (!reported.has(conv.id)) conv.messages = [];
+    delete conv.saved; delete conv.savedAt;
+    delete conv.saveRequests; delete conv.codes;
   }
   copy.lobby = [];
   return copy;
@@ -811,7 +801,7 @@ async function verifyHuman(body, ip) {
 // (gender + country flag + online/busy status) and tapping a person
 // starts a private chat with them directly. No accept step: an idle
 // recipient is taken into the chat; a busy recipient sees it in their
-// old-friends list (unread badge) and can open it when ready.
+// current-chats list (unread badge) and can open it when ready.
 // Block/report/leave remain available in every chat.
 function isBanned(identity) {
   return !!identity && !!identity.bannedUntil && identity.bannedUntil > now();
@@ -866,8 +856,7 @@ function conversationBetween(aId, bId) {
   const pair = Object.values(state.conversations)
     .filter((c) => c.participants.includes(aId) && c.participants.includes(bId))
     .sort((x, y) => y.lastActivity - x.lastActivity);
-  return pair.find((c) => c.status === 'active') ||
-    pair.find((c) => c.saved) || null;
+  return pair.find((c) => c.status === 'active') || null;
 }
 // Start (or reopen) a direct private chat. Returns {conv} or {error,code}.
 function startDirectChat(identity, other) {
@@ -883,9 +872,6 @@ function startDirectChat(identity, other) {
       id: uid(),
       participants: [identity.id, other.id],
       messages: [],
-      saved: false,
-      saveRequests: {},
-      codes: {},
       status: 'active',
       endedBy: null,
       createdAt: now(),
@@ -895,14 +881,11 @@ function startDirectChat(identity, other) {
     };
     state.conversations[conv.id] = conv;
     bumpLifetime('chats');
-  } else if (conv.status === 'ended') {
-    conv.status = 'active'; // reopening a saved chat by tapping the person
-    conv.endedBy = null;
   }
   identity.currentConversationId = conv.id;
   // No accept step: an idle recipient goes straight into the chat. A
   // busy recipient keeps their current chat and finds this one waiting
-  // in old friends / the people list unread badge.
+  // in current chats / the people list unread badge.
   if (!isBusy(other) || other.currentConversationId === conv.id) {
     other.currentConversationId = conv.id;
   }
@@ -929,17 +912,15 @@ function applyReportBan(reported) {
 }
 
 // ---------------------------------------------------------- retention ----
-// When a private chat ends (leave / block / report+block / auto-ban)
-// and it was NOT saved by both people, its history is removed
-// automatically, right then, for both sides. The only exception is a
-// report snapshot: reporting keeps the last 10 messages in the report
-// itself for safety review. A saved chat is kept for
-// SAVED_CHAT_TTL_MS (2 days) from savedAt, then deleted whole —
-// messages, codes and all — so resume codes stop working at expiry.
-function savedAtOf(conv) {
-  // Chats saved before savedAt existed: approximate from last activity.
-  return conv.savedAt || conv.lastActivity || conv.createdAt || 0;
-}
+// "We keep no chat history: a chat is deleted as soon as you both
+// leave it. Only a reported chat is kept, for safety review."
+// Ending a chat (leave / block / report+block / auto-ban) deletes it
+// whole, right then, for both sides. The only exception is a report
+// snapshot: reporting keeps the last 10 messages in the report itself
+// for safety review. There is no save/resume: legacy saved chats from
+// before this policy are deleted if ended, and stripped of their
+// save/code fields if still active (they then delete on ending, like
+// any other chat).
 function deleteConversation(conv) {
   const participants = [...conv.participants];
   for (const pid of participants) {
@@ -949,8 +930,8 @@ function deleteConversation(conv) {
   delete state.conversations[conv.id];
   return participants;
 }
-// Delete expired saved chats, any ended unsaved chats (e.g. retained
-// from before this policy), and lobby messages older than the TTL.
+// Delete ended chats (including legacy saved ones), chats abandoned
+// unused for CHAT_IDLE_TTL_MS, and lobby messages older than the TTL.
 // Runs on a timer, at startup, and at the start of every API request
 // (on access), so expiry never depends on the timer alone. Returns
 // the identity ids whose screens need a refresh.
@@ -959,12 +940,15 @@ function pruneExpired() {
   const affected = new Set();
   let changed = false;
   for (const conv of Object.values(state.conversations)) {
-    const expiredSaved = conv.saved && t - savedAtOf(conv) >= SAVED_CHAT_TTL_MS;
-    // Ended unsaved: gone. Also an unsaved chat nobody has used for
-    // 2 days (both sides gone without leaving) is removed.
-    const endedUnsaved = !conv.saved && (conv.status === 'ended' ||
-      t - (conv.lastActivity || conv.createdAt || 0) >= SAVED_CHAT_TTL_MS);
-    if (expiredSaved || endedUnsaved) {
+    if (conv.saved || conv.savedAt || conv.saveRequests || conv.codes) {
+      delete conv.saved; delete conv.savedAt;
+      delete conv.saveRequests; delete conv.codes;
+      changed = true;
+    }
+    const ended = conv.status === 'ended';
+    const abandoned =
+      t - (conv.lastActivity || conv.createdAt || 0) >= CHAT_IDLE_TTL_MS;
+    if (ended || abandoned) {
       deleteConversation(conv).forEach((pid) => affected.add(pid));
       changed = true;
     }
@@ -989,24 +973,11 @@ function pruneAndNotify() {
 }
 
 function endConversation(conv, byId) {
-  if (conv.status === 'active') {
-    conv.status = 'ended';
-    conv.endedBy = byId;
-    conv.endedAt = now();
-  }
-  if (!conv.saved) {
-    // Unsaved: history auto-removed the moment the chat ends, for
-    // both sides (report snapshots, if any, live in the report).
-    const participants = deleteConversation(conv);
-    persist();
-    notifyIdentities(participants);
-    notifyPeopleChanged();
-    return;
-  }
-  const me = state.identities[byId];
-  if (me && me.currentConversationId === conv.id) me.currentConversationId = null;
+  // No chat history is kept: ending deletes the chat for both sides
+  // (a report snapshot, if any, lives in the report itself).
+  const participants = deleteConversation(conv);
   persist();
-  notifyConversation(conv);
+  notifyIdentities(participants);
   notifyPeopleChanged();
 }
 
@@ -1014,9 +985,8 @@ function endConversation(conv, byId) {
 setInterval(() => {
   const t = now();
   let changed = false;
-  pruneAndNotify(); // saved-chat 2-day expiry + lobby expiry
-  // Drop identities inactive for 180 days that have no conversations
-  // at all (identities in saved chats are kept with their chats).
+  pruneAndNotify(); // ended/abandoned chat + lobby expiry
+  // Drop identities inactive for 180 days that have no conversations.
   const chatOwners = new Set();
   Object.values(state.conversations).forEach((c) => {
     c.participants.forEach((p) => chatOwners.add(p));
@@ -1059,7 +1029,6 @@ function publicReplyTo(replyTo, identityId) {
 
 function publicConversation(conv, identity, sinceMsgId) {
   const partner = partnerOf(conv, identity.id);
-  const myCode = conv.codes[identity.id];
   // Incremental polls: when the client already has messages up to
   // sinceMsgId in this conversation, send only the newer ones instead of
   // the whole history every ~1.5s. Unknown/stale cursor -> full history.
@@ -1072,9 +1041,6 @@ function publicConversation(conv, identity, sinceMsgId) {
   return {
     id: conv.id,
     status: conv.status,
-    saved: conv.saved,
-    savedAt: conv.saved ? savedAtOf(conv) : null,
-    expiresAt: conv.saved ? savedAtOf(conv) + SAVED_CHAT_TTL_MS : null,
     endedByMe: conv.endedBy === identity.id,
     partnerLeft: conv.status === 'ended' && conv.endedBy !== identity.id,
     partner: {
@@ -1083,9 +1049,6 @@ function publicConversation(conv, identity, sinceMsgId) {
       online: now() - partner.lastSeen < 90 * 1000,
       typing: now() - (conv.typingAt[partner.id] || 0) < 4000,
     },
-    iRequestedSave: !!conv.saveRequests[identity.id],
-    partnerRequestedSave: !!conv.saveRequests[partner.id],
-    myResumeCode: myCode && myCode.plain ? myCode.plain : null, // shown until acknowledged
     partnerReadAt: conv.readAt[partner.id] || 0,
     messages: msgs.map((m) => ({
       id: m.id, mine: m.senderId === identity.id, text: m.text, ts: m.ts,
@@ -1113,38 +1076,14 @@ function countUnread(conv, identityId, readAt) {
   return n;
 }
 
-function savedChatsFor(identity) {
-  return Object.values(state.conversations)
-    .filter((c) => c.saved && c.participants.includes(identity.id))
-    .sort((a, b) => b.lastActivity - a.lastActivity)
-    .map((c) => {
-      const partner = partnerOf(c, identity.id);
-      const last = c.messages[c.messages.length - 1];
-      const readAt = c.readAt[identity.id] || 0;
-      return {
-        id: c.id,
-        partnerKey: personKey(partner.id),
-        partnerGender: partner.gender,
-        partnerCountryCode: publicCountry(partner).countryCode,
-        partnerCountryName: publicCountry(partner).countryName,
-        partnerOnline: now() - partner.lastSeen < 90 * 1000,
-        lastMessage: last ? last.text.slice(0, 80) : '',
-        lastActivity: c.lastActivity,
-        savedAt: savedAtOf(c),
-        expiresAt: savedAtOf(c) + SAVED_CHAT_TTL_MS,
-        unread: countUnread(c, identity.id, readAt),
-      };
-    });
-}
-
-// Old friends: past chat partners on this device's identity, one entry
-// per partner (latest/saved conversation represents them). Only gender,
-// country (flag), times and counts are exposed — no IP or other
-// personal information.
+// Current chats: partners in chats that are still active (ended chats
+// are deleted, so there is no history list). One entry per partner;
+// only gender, country (flag), times and counts are exposed — no IP
+// or other personal information.
 function friendsFor(identity) {
   const byPartner = new Map();
   for (const c of Object.values(state.conversations)) {
-    if (!c.participants.includes(identity.id)) continue;
+    if (c.status !== 'active' || !c.participants.includes(identity.id)) continue;
     const partner = partnerOf(c, identity.id);
     const prev = byPartner.get(partner.id);
     const entry = prev || {
@@ -1156,38 +1095,24 @@ function friendsFor(identity) {
       partnerOnline: now() - partner.lastSeen < 90 * 1000,
       lastActivity: c.lastActivity,
       messageCount: 0,
-      saved: false,
-      canOpen: false,
-      status: c.status,
+      canOpen: true,
+      status: 'active',
       unread: 0,
-      expiresAt: null,
-      _savedAt: 0,
     };
     entry.partnerCountryCode = publicCountry(partner).countryCode;
     entry.partnerCountryName = publicCountry(partner).countryName;
     entry.partnerOnline = now() - partner.lastSeen < 90 * 1000;
     entry.messageCount += c.messages.length;
-    entry.lastActivity = Math.max(entry.lastActivity, c.lastActivity);
-    entry.unread += countUnread(c, identity.id, c.readAt[identity.id] || 0);
-    if (c.status === 'active') { entry.status = 'active'; entry.canOpen = true; }
-    // A saved conversation is the one tapping the friend should reopen.
-    if (c.saved && c.lastActivity >= entry._savedAt) {
+    if (c.lastActivity >= entry.lastActivity) {
       entry.id = c.id;
-      entry.saved = true;
-      entry.canOpen = true;
-      entry.expiresAt = savedAtOf(c) + SAVED_CHAT_TTL_MS;
-      entry._savedAt = c.lastActivity;
-      if (entry.status !== 'active') entry.status = c.status;
-    } else if (!entry.saved && c.lastActivity >= entry.lastActivity) {
-      entry.id = c.id;
-      if (entry.status !== 'active') entry.status = c.status;
+      entry.lastActivity = c.lastActivity;
     }
+    entry.unread += countUnread(c, identity.id, c.readAt[identity.id] || 0);
     byPartner.set(partner.id, entry);
   }
   return [...byPartner.values()]
     .sort((a, b) => b.lastActivity - a.lastActivity)
-    .slice(0, 50)
-    .map(({ _savedAt, ...friend }) => friend);
+    .slice(0, 50);
 }
 
 // -------------------------------------------------------------- lobby ----
@@ -1222,8 +1147,8 @@ function stateFor(identity, opts = {}) {
     ? state.conversations[identity.currentConversationId] : null;
   const status = conv ? 'chatting' : 'idle';
   const since = conv && opts.convId === conv.id ? opts.sinceMsgId : null;
-  // People online + saved chats + old friends are shown on the home
-  // screen. The client asks for them with ?home=1 when it goes home
+  // People online + current chats are shown on the home screen.
+  // The client asks for them with ?home=1 when it goes home
   // mid-chat, so ordinary chat polls stay light.
   const showHomeLists = status === 'idle' || opts.home === true;
   return {
@@ -1241,14 +1166,13 @@ function stateFor(identity, opts = {}) {
     people: showHomeLists ? peopleFor(identity) : [],
     // Lobby is for the home screen; a private chat takes over.
     lobby: status === 'chatting' ? [] : publicLobby(identity),
-    savedChats: showHomeLists ? savedChatsFor(identity) : [],
     friends: showHomeLists ? friendsFor(identity) : [],
   };
 }
 
 // ------------------------------------------------------ real-time (SSE) --
 // Server-Sent Events push the same incremental state the poll returns,
-// the moment something happens (direct chat, message, typing, save, leave...),
+// the moment something happens (direct chat, message, typing, leave...),
 // so replies arrive instantly instead of on the next ~1.5s poll. The
 // client falls back to adaptive polling whenever SSE is unavailable.
 //
@@ -1506,7 +1430,7 @@ function serveStatic(req, res, pathname, query = new URLSearchParams()) {
 }
 
 async function handleApi(req, res, pathname, query = new URLSearchParams()) {
-  pruneAndNotify(); // retention on access: expired saved/lobby removed
+  pruneAndNotify(); // retention on access: ended/abandoned chats + lobby removed
   const ip = clientIp(req);
   const auth = () => identityByToken((req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
 
@@ -1720,37 +1644,9 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     return sendJson(res, 200, { token, state: stateFor(identity) });
   }
 
-  if (pathname === '/api/resume' && req.method === 'POST') {
-    if (rateLimited('resume:' + ip, 10, 10 * 60 * 1000)) {
-      return sendJson(res, 429, { error: ERR.tooMany });
-    }
-    if (body.adult !== true) return sendJson(res, 400, { error: ERR.needAdult });
-    if (!(await verifyHuman(body, ip))) {
-      return sendJson(res, 400, { error: ERR.humanFailed });
-    }
-    const codeHash = sha256(normalizeCode(body.code));
-    for (const conv of Object.values(state.conversations)) {
-      if (!conv.saved) continue;
-      for (const pid of conv.participants) {
-        const entry = conv.codes[pid];
-        if (entry && crypto.timingSafeEqual(Buffer.from(entry.hash), Buffer.from(codeHash))) {
-          const identity = state.identities[pid];
-          if (!identity) continue;
-          const token = newToken(); // rotate: old device token stops working
-          setIdentityToken(identity, token);
-          identity.lastSeen = now();
-          applyCountryFromRequest(identity, req); // update flag if moved
-          identity.currentConversationId = conv.id;
-          if (conv.status === 'ended') { conv.status = 'active'; conv.endedBy = null; }
-          conv.readAt[identity.id] = now();
-          persist();
-          notifyConversation(conv);
-          notifyPeopleChanged();
-          return sendJson(res, 200, { token, state: stateFor(identity) });
-        }
-      }
-    }
-    return sendJson(res, 404, { error: ERR.codeNotFound });
+  // No save/resume: chats cannot be reopened with a code.
+  if (pathname === '/api/resume') {
+    return sendJson(res, 404, { error: ERR.notFound });
   }
 
   // Everything below needs a valid identity token.
@@ -1831,7 +1727,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     return sendJson(res, 200, stateFor(identity));
   }
 
-  const convMatch = pathname.match(/^\/api\/conversations\/([a-f0-9]+)\/(messages|typing|read|save|save\/ack|code\/regenerate|leave|block|report|delete|open)$/);
+  const convMatch = pathname.match(/^\/api\/conversations\/([a-f0-9]+)\/(messages|typing|read|leave|block|report|open)$/);
   if (convMatch && req.method === 'POST') {
     const conv = state.conversations[convMatch[1]];
     const action = convMatch[2];
@@ -1844,14 +1740,13 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     }));
 
     if (action === 'open') {
-      // Saved chats reopen anytime; a direct chat someone started with
-      // you (still active) opens from old friends too. Ended unsaved
-      // chats stay closed.
-      if (!conv.saved && conv.status !== 'active') {
-        return sendJson(res, 400, { error: ERR.onlySavedReopen });
+      // Only a still-active direct chat (e.g. someone tapped you while
+      // you were busy) can be opened. Ended chats are deleted, so
+      // there is nothing to reopen.
+      if (conv.status !== 'active') {
+        return sendJson(res, 400, { error: ERR.chatEnded });
       }
       identity.currentConversationId = conv.id;
-      if (conv.status === 'ended') { conv.status = 'active'; conv.endedBy = null; }
       conv.readAt[identity.id] = now();
       persist();
       notifyConversation(conv);
@@ -1863,7 +1758,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       if (isBanned(identity)) {
         return sendJson(res, 403, { error: ERR.banned(identity) });
       }
-      if (conv.status !== 'active' && !conv.saved) {
+      if (conv.status !== 'active') {
         return sendJson(res, 400, { error: ERR.chatEnded });
       }
       if (identity.blocked.includes(partner.id) || partner.blocked?.includes(identity.id)) {
@@ -1879,7 +1774,6 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       }
       const contentError = messageContentError(text);
       if (contentError) return sendJson(res, 400, { error: contentError });
-      if (conv.status === 'ended' && conv.saved) { conv.status = 'active'; conv.endedBy = null; }
       const clientId = typeof body.clientId === 'string' &&
         /^[A-Za-z0-9-]{1,64}$/.test(body.clientId) ? body.clientId : null;
       const replyTo = makeReplyTo(conv.messages, body.replyToId);
@@ -1931,38 +1825,8 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       return sendJson(res, 200, { ok: true });
     }
 
-    if (action === 'save') {
-      if (conv.saved) return replyState();
-      conv.saveRequests[identity.id] = true;
-      if (conv.participants.every((p) => conv.saveRequests[p])) {
-        conv.saved = true;
-        conv.savedAt = now(); // kept 2 days from here, then deleted
-        bumpLifetime('saved');
-        for (const pid of conv.participants) {
-          const code = newResumeCode();
-          conv.codes[pid] = { hash: sha256(normalizeCode(code)), plain: code };
-        }
-      }
-      persist();
-      notifyConversation(conv);
-      return replyState();
-    }
 
-    if (action === 'save/ack') {
-      if (conv.codes[identity.id]) delete conv.codes[identity.id].plain;
-      persist();
-      notifyIdentity(identity.id);
-      return replyState();
-    }
 
-    if (action === 'code/regenerate') {
-      if (!conv.saved) return sendJson(res, 400, { error: ERR.chatNotSaved });
-      const code = newResumeCode();
-      conv.codes[identity.id] = { hash: sha256(normalizeCode(code)), plain: code };
-      persist();
-      notifyIdentity(identity.id);
-      return replyState();
-    }
 
     if (action === 'leave') {
       endConversation(conv, identity.id); // body.next legacy: no matching
@@ -1996,15 +1860,15 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       }
       const reportedIdentity = state.identities[partner.id];
       const bannedNow = applyReportBan(reportedIdentity);
-      if (bannedNow && conv.status === 'active' && body.block !== true) {
-        // End the chat for both sides right away (unsaved history is
-        // auto-removed; the report snapshot above is kept). When the
-        // reporter also blocks, endConversation below does this.
-        endConversation(conv, partner.id);
-      }
       if (body.block === true && !identity.blocked.includes(partner.id)) {
         identity.blocked.push(partner.id);
-        endConversation(conv, identity.id); // notifies both sides
+      }
+      if (body.block === true || bannedNow) {
+        // End (and delete) the chat for both sides right away; only
+        // the report snapshot above is kept, for safety review.
+        if (state.conversations[conv.id] === conv) {
+          endConversation(conv, identity.id); // notifies both sides
+        }
       }
       persist();
       notifyIdentities([identity.id, partner.id]);
@@ -2012,19 +1876,6 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       return replyState();
     }
 
-    if (action === 'delete') {
-      if (!conv.saved) return sendJson(res, 400, { error: ERR.onlySavedDelete });
-      const participants = [...conv.participants];
-      for (const pid of participants) {
-        const p = state.identities[pid];
-        if (p && p.currentConversationId === conv.id) p.currentConversationId = null;
-      }
-      delete state.conversations[conv.id];
-      persist();
-      notifyIdentities(participants);
-      notifyPeopleChanged();
-      return replyState();
-    }
   }
 
   return sendJson(res, 404, { error: ERR.notFound });

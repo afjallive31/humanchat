@@ -7,19 +7,17 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - Confirm you are 18+
 - See who is online (gender + country flag) and tap anyone to start a
   private chat instantly — no matching, no waiting, no accept step
-- If **both** of you agree, the chat is saved for **2 days only** and each of you gets a
-  **secret resume code** (`HC-XXXX-XXXX-XXXX`) to reopen the same chat within those
-  2 days, on any device, right where you left off. When an unsaved chat ends, its
-  history is **automatically removed**
+- **We keep no chat history: a chat is deleted as soon as you both leave it.
+  Only a reported chat is kept, for safety review. You must be 18 or older to
+  use this site.** There is no save/resume feature and no resume code
 - Tap **🏠 Home** while chatting to visit the home page without leaving the chat;
-  a "Back to chat" banner returns you. Home lists your saved chats (with their
-  2-day deletion time) and **old friends** (current partners + saved chats:
-  gender, last talked, message count) — tapping a saved friend reopens that chat
+  a "Back to chat" banner returns you. Home lists your **current chats** only
+  (gender, last talked, message count) — ended chats are deleted, not listed
 - Block and report are built in; anyone can join with anyone automatically
 - English / বাংলা interface toggle
 - Stylish product landing page: gradient/glass hero with live badge, trust
   chips and a chat preview, feature cards (no login, no ads, country flag,
-  Reels, save/resume, seen receipts) and how-it-works steps — system fonts
+  Reels, no chat history, seen receipts) and how-it-works steps — system fonts
   and inline SVG/CSS only, no external assets, mobile-first
 - Installable as an app (PWA): add it to the home screen; the service
   worker caches the static shell only, never chat/API data
@@ -37,11 +35,11 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   country flag per message, same phone/photo/email/profanity/spam filters
   and rate limit as private chat, realtime via SSE/polling. A private chat
   hides the lobby; it returns on the home screen. Lobby messages **auto-expire
-  after 2 days**, stored lobby history is capped at 200 messages, and the admin
+  after 1 day**, stored lobby history is capped at 200 messages, and the admin
   dashboard shows the lobby message count
 - Country flag: each person sees which country their partner is messaging
-  from (flag + country name in the chat header, saved chats and old-friends
-  list; also in the admin dashboard). Country comes from CDN/proxy headers
+  from (flag + country name in the chat header and current-chats list;
+  also in the admin dashboard). Country comes from CDN/proxy headers
   (`cf-ipcountry`, `x-vercel-ip-country`, `x-country-code`) when present,
   otherwise a free ip-api.com lookup of the client IP (first
   `x-forwarded-for` entry), cached per IP with a short timeout and silent
@@ -55,7 +53,7 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 ## How it works
 
 - One Node.js file (`server.js`), no framework, no build step. The web page is in `public/`.
-- Replies are instant: the server pushes direct-chat/message/typing/save/leave
+- Replies are instant: the server pushes direct-chat/message/typing/leave
   events over Server-Sent Events (`GET /api/events`) the moment they happen,
   with a 25-second heartbeat so proxies keep the stream open and multiple
   tabs per person supported. EventSource cannot send an Authorization
@@ -81,19 +79,21 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - Identity = a random token kept in the browser's local storage. No name, email or password.
 - Storage: if `DATABASE_URL` is set, state is kept in Postgres (one JSONB document —
   simple and fine for a small site). Otherwise a local `data.json` file is used (testing only).
-- Retention: when an unsaved private chat ends (leave / block / report+block /
-  auto-ban), its history is **automatically removed** for both sides; an unsaved
-  chat unused for 2 days is removed too. If both people save a chat, it is kept
-  **2 days from saving** (`savedAt`/`expiresAt` in API state, shown in the UI),
-  then deleted whole so resume codes stop working. Expiry is enforced by a
-  60-second cleanup timer, at startup, and on every API access. Lobby messages
-  auto-expire after 2 days (cap 200 stored). Report snapshots (last 10 messages)
-  and lifetime counters (counts only) are kept longer. Identities inactive for
+- Retention: **we keep no chat history**. When a private chat ends (leave /
+  block / report+block / auto-ban) it is **deleted whole** for both sides; a
+  chat abandoned unused for 1 day is removed too. There is no save/resume:
+  `/api/resume` and the old save/code actions return 404, and legacy saved
+  chats from before this policy are deleted if ended (save/code fields are
+  stripped if still active). Expiry is enforced by a 60-second cleanup timer,
+  at startup, and on every API access. Lobby messages auto-expire after 1 day
+  (cap 200 stored). Only a reported chat is kept, for safety review (report
+  snapshot, last 10 messages); lifetime counters are counts only. Identities
+  inactive for
   180 days with no conversations at all are removed. Each chat keeps at most the
   latest 2,000 messages.
 - Safety built in: 18+ confirmation, report (stores the last 10 messages for review),
   block (blocked pairs cannot start a chat again and are hidden from each
-  other's online list), rate limits on joining/resuming/messaging,
+  other's online list), rate limits on joining/messaging,
   1,000-character message limit. Reels/short-video links (Facebook, Instagram, YouTube
   Shorts, TikTok) may be shared and render as a tappable card; phone numbers (including
   Bengali digits), email addresses, and photos (image links/data URLs — there is no
@@ -138,9 +138,9 @@ Only the site owner can see site totals and moderation details:
 2. Open **`/admin`** on your site (e.g. `https://your-site.example/admin`) and sign in
    with that password.
 3. The dashboard (বাংলা + English) shows: how many people are **online**,
-   total users, total chats, **total messages**, saved chats, and reports. Review is
+   total users, total chats, **total messages**, and reports. Review is
    **report-only**: it lists only conversations somebody reported (created time,
-   status, participant genders, message count, saved or not) and lets the owner open
+   status, participant genders, message count) and lets the owner open
    those messages, plus the reports list with their snapshots. Chats nobody reported
    are not listed and their messages cannot be opened from the dashboard or API.
 
@@ -153,7 +153,7 @@ Security notes:
 - Sign-in sets a signed, expiring (2-hour, rotating/sliding) session token in an
   **HttpOnly, SameSite=Strict** cookie (`Secure` on HTTPS). Changing `ADMIN_PASSWORD`
   invalidates all existing admin sessions; logging out revokes that session.
-- The dashboard shows all-time lifetime counters (messages, people, chats, saved chats,
+- The dashboard shows all-time lifetime counters (messages, people, chats,
   reports, plus a last-30-days daily breakdown) that only ever increase — deleting a
   chat never lowers them — alongside currently-stored counts and online count.
 - The public home page carries a privacy note saying chats are not end-to-end
@@ -231,7 +231,7 @@ You need two free accounts: **GitHub** and **Render**. No card is required for t
    - Wait for the first deploy to finish (a few minutes), then open the service URL
      Render shows you, like `https://humanchat-xxxx.onrender.com`.
 3. **Test it** in two different browsers (or phone + computer): join as two people,
-   chat, save the chat on both sides, leave, and resume with the code.
+   chat, then leave — the chat is deleted and cannot be reopened.
 4. **Share the link.** That's the public website. Anyone in the world can open it.
 
 Manual alternative (without Blueprint): create a free **Postgres** database and a free
@@ -256,11 +256,11 @@ Cloudflare Turnstile is free and much stronger:
 - **The free web service sleeps** after 15 minutes without visitors. The next visitor
   waits up to about a minute while it wakes up. It includes 750 free instance-hours/month.
 - **The free Render Postgres database expires 30 days after creation**, with a 14-day
-  grace period to upgrade; after that Render deletes it **and all saved chats**.
+  grace period to upgrade; after that Render deletes it **and all stored data**.
   Before day 30, pick one:
   - upgrade the database to a paid plan in Render, or
   - point `DATABASE_URL` at another Postgres (for example a free Neon database) —
-    new saved chats then live there; export old data first with `pg_dump` if you want to keep it.
+    new data then lives there; export old data first with `pg_dump` if you want to keep it.
 - Local files on Render are wiped on restart — that's why the database matters.
   Never run the public site without `DATABASE_URL`.
 - **One instance only.** The app keeps state in one process synced to the database.
@@ -289,8 +289,9 @@ Cloudflare Turnstile is free and much stronger:
   ```sql
   SELECT jsonb_pretty(data->'reports') FROM humanchat_state WHERE id = 1;
   ```
-- Messages are stored as plain text in the database (not end-to-end encrypted) so that
-  saved chats can resume and reports can be reviewed. Say so in your privacy notice.
+- Messages pass through the server as plain text (not end-to-end encrypted) while
+  a chat is going; ended chats are deleted and only reported chats are kept, for
+  safety review. Say so in your privacy notice.
 - Bilingual **Privacy** (`/privacy`) and **Terms** (`/terms`) pages are included and
   linked from the home footer; review them and check the laws that apply to you (anonymous chat
   with strangers attracts misuse; the 18+ gate, block and report tools help but do not
@@ -305,7 +306,7 @@ Cloudflare Turnstile is free and much stronger:
 ```
 server.js        the whole backend (API, direct chat, storage, admin API)
 public/          index.html, style.css, app.js (EN/বাংলা UI); privacy.html, terms.html, robots.txt, sitemap.xml, og.svg; manifest.webmanifest, sw.js, icon-192.png, icon-512.png (PWA); admin.html + admin.js (owner dashboard at /admin)
-test/e2e.js      end-to-end test: two users, save, resume, report, block, restart, admin dashboard
+test/e2e.js      end-to-end test: two users, no-history deletion, report, block, restart, admin dashboard
 render.yaml      Render Blueprint (free web service + free Postgres)
 package.json     start/test scripts; only dependency is "pg"
 ```
