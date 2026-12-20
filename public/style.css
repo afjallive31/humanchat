@@ -82,17 +82,32 @@ input[type="text"], input[type="password"], #captchaAnswer, #resumeCode, #messag
 .chat-head { display: flex; justify-content: space-between; align-items: center; position: relative; padding: 12px 16px; }
 .partner-title { font-weight: 700; font-size: 17px; }
 .chat-actions { display: flex; gap: 6px; }
+/* Chat options dropdown: anchored directly under the ⋮ button in the
+   top-right of the chat header — never floating in the middle of the
+   screen. The [hidden] rule must win over display:flex below, otherwise
+   the menu stays visible over the messages at all times. */
+.menu-wrap { position: relative; flex: none; }
+.menu-btn { min-width: 40px; min-height: 40px; font-size: 20px; line-height: 1; padding: 6px 10px; }
+.chat-menu[hidden] { display: none !important; }
 .chat-menu {
-  position: absolute; right: 12px; top: 58px; background: var(--card2);
-  border: 1px solid var(--border); border-radius: 12px; padding: 6px; z-index: 10;
-  display: flex; flex-direction: column; min-width: 200px;
-  box-shadow: 0 10px 30px rgba(0,0,0,.5);
+  position: absolute; right: 0; top: calc(100% + 8px); background: var(--card2);
+  border: 1px solid var(--border); border-radius: 14px; padding: 6px; z-index: 30;
+  display: flex; flex-direction: column; gap: 2px;
+  width: min(240px, calc(100vw - 24px));
+  box-shadow: 0 12px 32px rgba(0,0,0,.55);
+  transform-origin: top right; animation: menu-in .12s ease-out;
 }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
 .chat-menu button {
   background: none; border: none; color: var(--text); text-align: left;
-  padding: 10px 12px; font-size: 15px; cursor: pointer; border-radius: 8px;
+  padding: 12px; min-height: 44px; font-size: 15px; cursor: pointer; border-radius: 9px;
+  display: flex; align-items: center; gap: 8px; width: 100%;
 }
-.chat-menu button:hover { background: var(--card); }
+.chat-menu button[hidden] { display: none !important; }
+.chat-menu button:hover, .chat-menu button:focus-visible { background: var(--card); outline: none; }
+.chat-menu .menu-item--warn { color: #fbbf24; }
+.chat-menu .menu-item--danger { color: var(--danger); }
+.chat-menu .menu-item--leave { border-top: 1px solid var(--border); border-radius: 0 0 9px 9px; margin-top: 4px; padding-top: 14px; }
 .banner {
   background: #14532d; border: 1px solid var(--accent); border-radius: 12px;
   padding: 12px 16px; margin-bottom: 12px; font-size: 14px;

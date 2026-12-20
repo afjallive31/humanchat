@@ -99,14 +99,16 @@
       <div class="chat-actions">
         <button id="saveBtn" class="ghost-btn" type="button" aria-label="Save chat" title="Save chat">💾 <span data-i18n="save">Save chat</span></button>
         <button id="nextBtn" class="ghost-btn" type="button" aria-label="Next partner" title="Next partner">⏭ <span data-i18n="next">Next</span></button>
-        <button id="menuBtn" class="ghost-btn" type="button" aria-label="Menu">⋯</button>
-      </div>
-      <div id="chatMenu" class="chat-menu" hidden>
-        <button id="reportBtn" type="button">🚩 <span data-i18n="report">Report</span></button>
-        <button id="blockBtn" type="button">🚫 <span data-i18n="block">Block</span></button>
-        <button id="regenCodeBtn" type="button" hidden>🔑 <span data-i18n="newCode">New resume code</span></button>
-        <button id="deleteChatBtn" type="button" hidden>🗑 <span data-i18n="deleteChat">Delete saved chat</span></button>
-        <button id="leaveBtn" type="button">🚪 <span data-i18n="leave">Leave chat</span></button>
+        <div class="menu-wrap">
+          <button id="menuBtn" class="ghost-btn menu-btn" type="button" aria-label="Menu / মেনু" title="Menu / মেনু" aria-haspopup="menu" aria-expanded="false" aria-controls="chatMenu">⋮</button>
+          <div id="chatMenu" class="chat-menu" role="menu" aria-label="Chat options / চ্যাটের অপশন" hidden>
+            <button id="reportBtn" class="menu-item menu-item--warn" type="button" role="menuitem">🚩 <span data-i18n="report">Report</span></button>
+            <button id="blockBtn" class="menu-item menu-item--danger" type="button" role="menuitem">🚫 <span data-i18n="block">Block</span></button>
+            <button id="regenCodeBtn" class="menu-item" type="button" role="menuitem" hidden>🔑 <span data-i18n="newCode">New resume code</span></button>
+            <button id="deleteChatBtn" class="menu-item menu-item--danger" type="button" role="menuitem" hidden>🗑 <span data-i18n="deleteChat">Delete saved chat</span></button>
+            <button id="leaveBtn" class="menu-item menu-item--leave" type="button" role="menuitem">🚪 <span data-i18n="leave">Leave chat</span></button>
+          </div>
+        </div>
       </div>
     </div>
 

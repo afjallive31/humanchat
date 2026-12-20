@@ -196,6 +196,7 @@ function render(state) {
   $('view-waiting').hidden = state.status !== 'waiting';
   $('view-chat').hidden = state.status !== 'chatting';
   document.body.classList.toggle('chatting', state.status === 'chatting');
+  if (state.status !== 'chatting') closeChatMenu();
   if (state.status === 'waiting') {
     $('waitingInfo').textContent = t().waitingHint;
   }
@@ -456,23 +457,47 @@ $('copyCodeBtn').onclick = async () => {
     setTimeout(() => { $('copyCodeBtn').textContent = t().copy; }, 1500);
   } catch (e) { /* user can copy manually */ }
 };
-$('menuBtn').onclick = () => { $('chatMenu').hidden = !$('chatMenu').hidden; };
+// Chat options menu: dropdown anchored under the ⋮ button (top-right of
+// the chat header). Closes on outside click, Escape, or choosing an item.
+function closeChatMenu() {
+  const menu = $('chatMenu');
+  if (menu && !menu.hidden) menu.hidden = true;
+  const btn = $('menuBtn');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+function toggleChatMenu() {
+  const menu = $('chatMenu');
+  const opening = menu.hidden;
+  menu.hidden = !opening;
+  $('menuBtn').setAttribute('aria-expanded', opening ? 'true' : 'false');
+  if (opening) {
+    const first = menu.querySelector('button:not([hidden])');
+    if (first) first.focus({ preventScroll: true });
+  }
+}
+$('menuBtn').onclick = (e) => { e.stopPropagation(); toggleChatMenu(); };
 document.addEventListener('click', (e) => {
-  if (!$('chatMenu').contains(e.target) && e.target !== $('menuBtn')) $('chatMenu').hidden = true;
+  if (!$('chatMenu').contains(e.target) && !$('menuBtn').contains(e.target)) closeChatMenu();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('chatMenu').hidden) {
+    closeChatMenu();
+    $('menuBtn').focus({ preventScroll: true });
+  }
 });
 $('nextBtn').onclick = () => { if (confirm(t().confirmNext)) convAction('leave', { next: true }); };
-$('leaveBtn').onclick = () => { $('chatMenu').hidden = true; convAction('leave', {}); };
+$('leaveBtn').onclick = () => { closeChatMenu(); convAction('leave', {}); };
 $('blockBtn').onclick = () => {
-  $('chatMenu').hidden = true;
+  closeChatMenu();
   if (confirm(t().confirmBlock)) convAction('block');
 };
-$('regenCodeBtn').onclick = () => { $('chatMenu').hidden = true; convAction('code/regenerate'); };
+$('regenCodeBtn').onclick = () => { closeChatMenu(); convAction('code/regenerate'); };
 $('deleteChatBtn').onclick = () => {
-  $('chatMenu').hidden = true;
+  closeChatMenu();
   if (confirm(t().confirmDelete)) convAction('delete');
 };
 
-$('reportBtn').onclick = () => { $('chatMenu').hidden = true; $('reportModal').hidden = false; };
+$('reportBtn').onclick = () => { closeChatMenu(); $('reportModal').hidden = false; };
 $('reportCancel').onclick = () => { $('reportModal').hidden = true; };
 document.querySelectorAll('#reportReasons .choice').forEach((btn) => {
   btn.onclick = () => {
