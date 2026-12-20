@@ -11,6 +11,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 
 const PORT = process.env.PORT || 3000;
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data.json');
@@ -505,18 +506,29 @@ function stateFor(identity) {
     status: conv ? 'chatting' : waiting ? 'waiting' : 'idle',
     conversation: conv ? publicConversation(conv, identity) : null,
     savedChats: savedChatsFor(identity),
-    online: onlineCount(),
-    waiting: state.queue.length,
+    // Online/waiting counts are owner-only (admin dashboard); never public.
   };
 }
 
 // ---------------------------------------------------------------- http -----
+const GZIP_MIN_BYTES = 512;
+function acceptsGzip(req) {
+  return /\bgzip\b/.test((req && req.headers['accept-encoding']) || '');
+}
+
 function sendJson(res, code, obj) {
-  const body = JSON.stringify(obj);
-  res.writeHead(code, {
+  let body = Buffer.from(JSON.stringify(obj), 'utf8');
+  const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-  });
+    Vary: 'Accept-Encoding',
+  };
+  if (body.length >= GZIP_MIN_BYTES && acceptsGzip(res.req)) {
+    body = zlib.gzipSync(body, { level: 6 });
+    headers['Content-Encoding'] = 'gzip';
+  }
+  headers['Content-Length'] = body.length;
+  res.writeHead(code, headers);
   res.end(body);
 }
 
@@ -547,20 +559,59 @@ function clientIp(req) {
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 
+const staticCache = new Map(); // full path -> {mtimeMs, size, etag, body, gzipBody}
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg']);
+
 function serveStatic(req, res, pathname) {
   const file = pathname === '/' ? 'index.html'
     : pathname === '/admin' ? 'admin.html'
     : pathname.replace(/^\/+/, '');
   const full = path.join(PUBLIC_DIR, file);
-  if (!full.startsWith(PUBLIC_DIR) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
+  let stat;
+  try { stat = fs.statSync(full); } catch (e) { stat = null; }
+  if (!full.startsWith(PUBLIC_DIR) || !stat || stat.isDirectory()) {
     res.writeHead(404, { 'Content-Type': 'text/plain' });
     return res.end('Not found');
   }
-  res.writeHead(200, {
-    'Content-Type': (MIME[path.extname(full)] || 'application/octet-stream') + '; charset=utf-8',
-    'Cache-Control': 'public, max-age=300',
-  });
-  fs.createReadStream(full).pipe(res);
+  let entry = staticCache.get(full);
+  if (!entry || entry.mtimeMs !== stat.mtimeMs || entry.size !== stat.size) {
+    const body = fs.readFileSync(full);
+    entry = {
+      mtimeMs: stat.mtimeMs,
+      size: stat.size,
+      etag: '"' + crypto.createHash('sha256').update(body).digest('hex').slice(0, 32) + '"',
+      body,
+      gzipBody: COMPRESSIBLE.has(path.extname(full)) && body.length >= GZIP_MIN_BYTES
+        ? zlib.gzipSync(body, { level: 6 }) : null,
+    };
+    staticCache.set(full, entry);
+  }
+  const ext = path.extname(full);
+  // HTML always revalidates so deploys show up at once; JS/CSS may be
+  // reused briefly, then revalidated cheaply with the ETag (304).
+  const cacheControl = ext === '.html'
+    ? 'no-cache'
+    : 'public, max-age=300, stale-while-revalidate=3600';
+  const headers = {
+    'Content-Type': (MIME[ext] || 'application/octet-stream') + '; charset=utf-8',
+    'Cache-Control': cacheControl,
+    ETag: entry.etag,
+    'Last-Modified': new Date(entry.mtimeMs).toUTCString(),
+    Vary: 'Accept-Encoding',
+  };
+  const ifNoneMatch = req.headers['if-none-match'];
+  if (ifNoneMatch && ifNoneMatch.split(',').map((v) => v.trim()).includes(entry.etag)) {
+    res.writeHead(304, headers);
+    return res.end();
+  }
+  let body = entry.body;
+  if (entry.gzipBody && acceptsGzip(req)) {
+    body = entry.gzipBody;
+    headers['Content-Encoding'] = 'gzip';
+  }
+  headers['Content-Length'] = body.length;
+  res.writeHead(200, headers);
+  res.end(req.method === 'HEAD' ? undefined : body);
 }
 
 async function handleApi(req, res, pathname) {
@@ -572,7 +623,8 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, { turnstileSiteKey: TURNSTILE_SITE_KEY || null });
   }
   if (pathname === '/api/stats') {
-    return sendJson(res, 200, { online: onlineCount(), waiting: state.queue.length });
+    // Online/waiting counts are private to the owner: see /api/admin/stats.
+    return sendJson(res, 404, { error: 'Not found.' });
   }
   if (pathname === '/api/challenge' && req.method === 'POST') {
     if (rateLimited('challenge:' + ip, 30, 10 * 60 * 1000)) {
@@ -882,7 +934,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (pathname.startsWith('/api/')) await handleApi(req, res, pathname);
-    else if (req.method === 'GET') serveStatic(req, res, pathname);
+    else if (req.method === 'GET' || req.method === 'HEAD') serveStatic(req, res, pathname);
     else { res.writeHead(405); res.end(); }
   } catch (e) {
     console.error('HumanChat error:', e);
