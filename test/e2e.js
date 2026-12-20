@@ -526,17 +526,23 @@ async function main() {
       /দুজনে রাজি হয়ে সেভ করলে/.test(privacyHtml) &&
       /both agree to save/.test(termsHtml) &&
       !/own device/.test(privacyHtml) && !/own device/.test(termsHtml));
-    // Saved friends must be impossible to miss (Afjal: saved chat not
-    // visible on home): FIRST card on home (before hero/join/people/
-    // lobby), always shown to a joined user with count even at 0,
-    // empty-state guidance, tap-to-reopen + expiry, and a
+    // Easy entry first (Afjal): Start Chatting prominent at the top,
+    // people online next, Saved friends a compact card below them
+    // (not a big first card) — still always shown to a joined user
+    // with count even at 0, tap-to-reopen + expiry, and a
     // "See on home / হোমে দেখুন" button in the saved banner.
-    check('saved friends is first on home, always shown with count (bilingual)',
-      homeHtml.indexOf('id="friendsCard"') > -1 &&
-      homeHtml.indexOf('id="friendsCard"') < homeHtml.indexOf('class="home-top"') &&
-      homeHtml.indexOf('id="friendsCard"') < homeHtml.indexOf('id="peopleCard"') &&
+    check('start first, people next, saved friends compact below (bilingual)',
+      homeHtml.indexOf('id="startBtn"') > -1 &&
+      homeHtml.indexOf('id="startBtn"') < homeHtml.indexOf('id="peopleCard"') &&
+      homeHtml.indexOf('id="peopleCard"') < homeHtml.indexOf('id="friendsCard"') &&
       homeHtml.indexOf('id="friendsCard"') < homeHtml.indexOf('id="lobbyCard"') &&
-      /class="card saved-friends-card" id="friendsCard"/.test(homeHtml) &&
+      /class="card saved-friends-card saved-friends-compact" id="friendsCard"/.test(homeHtml) &&
+      /\.saved-friends-compact \{/.test(css) &&
+      /#startBtn\.start-btn-big \{/.test(css) &&
+      /startHint: 'One tap/.test(appJs) &&
+      /startHint: 'এক চাপেই/.test(appJs) &&
+      /person-chat-icon/.test(appJs) && /\.person-item \{[^}]*min-height: 60px/.test(css) &&
+      /\.join-card \{ order: -1; \}/.test(css) &&
       /id="friendsTitle">💾 Saved friends \(0\)<\/h2>/.test(homeHtml) &&
       /id="savedFriendsCountBadge"/.test(homeHtml) &&
       /id="savedFriendsEmpty"[^>]*data-i18n="savedFriendsEmpty"/.test(homeHtml) &&
