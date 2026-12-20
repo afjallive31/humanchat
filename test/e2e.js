@@ -1,7 +1,7 @@
 'use strict';
 /* End-to-end test: two simulated users through the real HTTP API.
  * Covers human check, 18+ gate, online list + direct chat, messaging,
- * no-history deletion (no save/resume), report and block, restart. */
+ * mutual 2-day save, deletion, report and block, restart. */
 const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -220,7 +220,8 @@ async function main() {
       /id="adultCheck"/.test(homeHtml) && /id="captchaQuestion"/.test(homeHtml) &&
       /id="captchaAnswer"/.test(homeHtml) && /id="startBtn"/.test(homeHtml) &&
       !/id="savedCard"/.test(homeHtml) && /id="friendsCard"/.test(homeHtml) &&
-      !/id="resumeCode"|id="resumeBtn"|id="saveBtn"|id="saveBanner"|id="codeBanner"/.test(homeHtml) &&
+      !/id="resumeCode"|id="resumeBtn"|id="saveBtn"|id="codeBanner"/.test(homeHtml) &&
+      /id="saveBanner"[\s\S]*id="saveAcceptBtn"[\s\S]*id="saveDeclineBtn"/.test(homeHtml) &&
       /id="langToggle"/.test(homeHtml) &&
       /id="installBtn"/.test(homeHtml) && /data-i18n="privacyNote"/.test(homeHtml));
     const favicon = homeHtml.match(/\/favicon\.svg\?v=([a-f0-9]+)/);
@@ -256,9 +257,10 @@ async function main() {
       /দেশের নাম পতাকাসহ/.test(privacyHtml) &&
       /IP address are <strong>not shown<\/strong>/.test(privacyHtml) &&
       /Reels/.test(privacyHtml) &&
-      /We keep no chat history: a chat is deleted as soon as you both leave it\. Only a reported chat is kept, for safety review\. You must be 18 or older to use this site\./.test(privacyHtml) &&
-      /আমরা কোনো চ্যাট হিস্ট্রি রাখি না: দুজনে চ্যাট ছাড়লেই চ্যাটটা মুছে যায়। শুধু রিপোর্ট করা চ্যাট নিরাপত্তা পর্যালোচনার জন্য রাখা হয়। এই সাইট ব্যবহার করতে আপনার বয়স ১৮ বছর বা তার বেশি হতে হবে।/.test(privacyHtml) &&
-      !/kept for 2 days|Saved chats|সেভ করা চ্যাট/.test(privacyHtml) &&
+      /Chats are deleted when you leave them — unless you both agree to save: then the chat is kept on HumanChat for only 2 days/.test(privacyHtml) &&
+      /Only a reported chat is kept longer, for safety review\. You must be 18 or older to use this site\./.test(privacyHtml) &&
+      /দুজনে রাজি হয়ে সেভ করলে চ্যাটটা HumanChat-এ শুধু ২ দিনের জন্য থাকে/.test(privacyHtml) &&
+      /বন্ধু তালিকায়/.test(privacyHtml) && !/own device/.test(privacyHtml) &&
       /Lobby messages are automatically removed after 1 day/.test(privacyHtml) &&
       /লবির ম্যাসেজ ১ দিন পর অটোমেটিক মুছে যায়/.test(privacyHtml) &&
       !/reviewed by the site owner/.test(privacyHtml) &&
@@ -277,9 +279,10 @@ async function main() {
       /block and report anyone at any time/.test(termsHtml) &&
       /Only reported chats may be reviewed for safety; action may be taken against anyone found guilty\./.test(termsHtml) &&
       /শুধু রিপোর্ট করা চ্যাট নিরাপত্তার জন্য দেখা হতে পারে; দোষী হলে ব্যবস্থা নেওয়া হবে।/.test(termsHtml) &&
-      /We keep no chat history: a chat is deleted as soon as you both leave it\. Only a reported chat is kept, for safety review\. You must be 18 or older to use this site\./.test(termsHtml) &&
-      /আমরা কোনো চ্যাট হিস্ট্রি রাখি না: দুজনে চ্যাট ছাড়লেই চ্যাটটা মুছে যায়। শুধু রিপোর্ট করা চ্যাট নিরাপত্তা পর্যালোচনার জন্য রাখা হয়। এই সাইট ব্যবহার করতে আপনার বয়স ১৮ বছর বা তার বেশি হতে হবে।/.test(termsHtml) &&
-      !/kept for 2 days|Saved chats|সেভ করা চ্যাট|resume code/.test(termsHtml) &&
+      /Chats are deleted when you leave them — unless you both agree to save: then the chat is kept on HumanChat for only 2 days/.test(termsHtml) &&
+      /Only a reported chat is kept longer, for safety review\. You must be 18 or older to use this site\./.test(termsHtml) &&
+      /দুজনে রাজি হয়ে সেভ করলে চ্যাটটা HumanChat-এ শুধু ২ দিনের জন্য থাকে/.test(termsHtml) &&
+      /বন্ধু তালিকায়/.test(termsHtml) && !/own device|resume code/.test(termsHtml) &&
       !/kept until deleted/.test(termsHtml) &&
       !/All chats.*retained/.test(termsHtml) &&
       !/সব চ্যাটই.*সেভ থাকে/.test(termsHtml) &&
@@ -320,16 +323,17 @@ async function main() {
       /id="homeMenu"[\s\S]*href="\/privacy"[\s\S]*data-i18n="privacyLink"/.test(homeHtml) &&
       /id="homeMenu"[\s\S]*href="\/terms"[\s\S]*data-i18n="termsLink"/.test(homeHtml) &&
       !/footer-links/.test(homeHtml));
-    check('home privacy note: exact no-history policy + report-only line',
+    check('home privacy note: mutual 2-day save policy + report-only line',
       /country flag is shown to your chat partner/.test(homeHtml) &&
       /not end-to-end encrypted/.test(homeHtml) &&
-      /We keep no chat history: a chat is deleted as soon as you both leave it\. Only a reported chat is kept, for safety review\./.test(homeHtml) &&
+      /Chats are deleted when you leave them — unless you both agree to save: then the chat is kept on HumanChat for only 2 days, in your Saved friends list/.test(homeHtml) &&
+      /either of you can unsave\/delete it anytime/.test(homeHtml) &&
+      /Only a reported chat is kept longer, for safety review\./.test(homeHtml) &&
       /Action may be taken against anyone found guilty\./.test(homeHtml) &&
       /You must be 18 or older to use this site\./.test(homeHtml) &&
-      /No chat history/.test(homeHtml) &&
-      !/Save for 2 days|kept for 2 days/.test(homeHtml) &&
+      /No history unless both save/.test(homeHtml) &&
+      !/own device/.test(homeHtml) &&
       !/reviewed by the site owner/.test(homeHtml) &&
-      !/pick up the chat anytime/.test(homeHtml) &&
       !/All chats.*retained/.test(homeHtml));
     check('share preview: OG + Twitter meta, theme-color, versioned og image',
       /property="og:title"/.test(homeHtml) &&
@@ -499,25 +503,29 @@ async function main() {
       /hc_sound/.test(appJs) && /function toggleSound/.test(appJs) &&
       /function applySound/.test(appJs) &&
       /if \(!soundOn\) return;/.test(appJs));
-    // Save chat: LOCAL device download only (txt transcript from the
-    // messages already on the device), in chat ⋮ and home ⋮ while a
-    // chat is active; no server save endpoint is called.
-    check('save chat downloads txt to device only (both menus, bilingual)',
-      /id="chatMenu"[\s\S]*id="saveChatBtn"[^>]*hidden>💾 <span data-i18n="saveChat">Save chat on this device<\/span>/.test(homeHtml) &&
-      /id="homeMenu"[\s\S]*id="homeSaveBtn"[^>]*hidden>💾 <span id="homeSaveLabel">/.test(homeHtml) &&
-      /saveChat: 'Save chat on this device'/.test(appJs) &&
-      /saveChat: 'এই ডিভাইসে চ্যাট সেভ করুন'/.test(appJs) &&
-      /function buildTranscript/.test(appJs) &&
-      /new Blob\(\[buildTranscript\(conv\)\]/.test(appJs) &&
-      /text\/plain;charset=utf-8/.test(appJs) &&
-      /a\.download = 'humanchat-chat-'/.test(appJs) &&
-      /URL\.createObjectURL/.test(appJs) &&
-      !/api\('[^']*save/.test(appJs) &&
-      /saved only on your own device/.test(appJs) &&
-      /শুধু আপনার নিজের ডিভাইসেই সেভ হয়/.test(appJs) &&
-      /saved <strong>only on your own device<\/strong>/.test(privacyHtml) &&
-      /শুধু আপনার নিজের ডিভাইসেই/.test(privacyHtml) &&
-      /saved <strong>only on your own device<\/strong>/.test(termsHtml));
+    // Save chat: MUTUAL save on the site for 2 days (not a download).
+    // ⋮ Save -> partner Accept/Decline banner -> Saved friends list.
+    check('save chat is mutual 2-day save in both menus + banner (bilingual)',
+      /id="chatMenu"[\s\S]*id="saveChatBtn"[^>]*>💾 <span data-i18n="saveChat">Save chat for 2 days<\/span>/.test(homeHtml) &&
+      /id="homeMenu"[\s\S]*id="homeSaveBtn"[^>]*hidden>💾 <span id="homeSaveLabel">Save chat for 2 days<\/span>/.test(homeHtml) &&
+      /id="saveBanner"[\s\S]*id="saveBannerText"[\s\S]*id="saveAcceptBtn"[\s\S]*id="saveDeclineBtn"/.test(homeHtml) &&
+      /id="friendsTitle"/.test(homeHtml) &&
+      /saveChat: 'Save chat for 2 days'/.test(appJs) &&
+      /saveChat: '২ দিনের জন্য চ্যাট সেভ করুন'/.test(appJs) &&
+      /savedFriends: \(n\) => '💾 Saved friends \(' \+ n \+ '\)'/.test(appJs) &&
+      /বন্ধু তালিকা/.test(appJs) &&
+      /saveAccept: 'Accept'/.test(appJs) && /saveAccept: 'রাজি'/.test(appJs) &&
+      /saveDecline: 'Decline'/.test(appJs) && /saveDecline: 'রাজি নই'/.test(appJs) &&
+      /save-request/.test(appJs) && /save-accept/.test(appJs) &&
+      /save-decline/.test(appJs) && /unsave/.test(appJs) &&
+      /function renderSaveBanner/.test(appJs) &&
+      !/buildTranscript|a\.download|createObjectURL/.test(appJs) &&
+      /both agree to save/.test(appJs) &&
+      /দুজনে রাজি হয়ে সেভ করলে/.test(appJs) &&
+      /both agree to save/.test(privacyHtml) &&
+      /দুজনে রাজি হয়ে সেভ করলে/.test(privacyHtml) &&
+      /both agree to save/.test(termsHtml) &&
+      !/own device/.test(privacyHtml) && !/own device/.test(termsHtml));
     check('app.js human-check failure auto-fetches a fresh question',
       /handleJoinError/.test(appJs) &&
       /মানুষ-যাচাই/.test(appJs) && /newQuestion/.test(appJs) &&
@@ -788,7 +796,8 @@ async function main() {
       r.data.friends.length === 1 &&
       r.data.friends[0].partnerGender === 'male' &&
       r.data.friends[0].messageCount === 2 &&
-      !('saved' in r.data.friends[0]) && !('savedChats' in r.data) &&
+      r.data.friends[0].saved === false && r.data.savedFriendsCount === 0 &&
+      !('savedChats' in r.data) &&
       r.data.friends[0].status === 'active' &&
       r.data.friends[0].partnerCountryCode === 'AE' &&
       r.data.friends[0].partnerCountryName === 'United Arab Emirates' &&
@@ -862,11 +871,11 @@ async function main() {
       check(name, r.status === 200 && r.data.conversation.messages.length === expectedCount);
     }
 
-    // No save/resume: the endpoints are gone, state carries no
-    // saved/resume fields, and leaving deletes the chat for both.
+    // No download/resume-code save: old endpoints are gone; mutual
+    // save is save-request/save-accept/save-decline/unsave only.
     r = await api('/api/conversations/' + convId + '/save',
       { token: tokenA, body: {} });
-    check('save action removed (404)', r.status === 404);
+    check('old save/download action removed (404)', r.status === 404);
     r = await api('/api/conversations/' + convId + '/code/regenerate',
       { token: tokenA, body: {} });
     check('resume-code action removed (404)', r.status === 404);
@@ -874,16 +883,15 @@ async function main() {
     r = await api('/api/resume', { body: { code: 'HC-XXXX-XXXX-XXXX', adult: true, ...human } });
     check('resume endpoint removed (404)', r.status === 404);
     r = await api('/api/state?home=1', { token: tokenA });
-    check('state has no saved/resume fields',
+    check('state save status starts at none, no resume fields',
       !('savedChats' in r.data) &&
-      !('saved' in r.data.conversation) &&
+      r.data.conversation.save.status === 'none' &&
       !('myResumeCode' in r.data.conversation) &&
-      !('iRequestedSave' in r.data.conversation) &&
       r.data.conversation.messages.length === 8);
     // One more message (9 total) so the report snapshot below is full.
     r = await api('/api/conversations/' + convId + '/messages',
       { token: tokenA, body: { text: 'Last one before report' } });
-    check('chat still works with no save feature',
+    check('chat still works before any save request',
       r.data.conversation.messages.length === 9);
 
     // Report + block: chat deleted for both, snapshot kept.
@@ -1275,15 +1283,15 @@ async function main() {
     const lobbyJs = await res.text();
     check('client has bilingual lobby labels', lobbyJs.includes("lobbyTitle: 'Lobby'") &&
       lobbyJs.includes("lobbyTitle: 'লবি'") && lobbyJs.includes('/api/lobby/messages'));
-    check('client privacy text is bilingual exact no-history policy, device-only save',
-      lobbyJs.includes('We keep no chat history: a chat is deleted as soon as you both leave it. Only a reported chat is kept, for safety review.') &&
-      lobbyJs.includes('আমরা কোনো চ্যাট হিস্ট্রি রাখি না: দুজনে চ্যাট ছাড়লেই চ্যাটটা মুছে যায়। শুধু রিপোর্ট করা চ্যাট নিরাপত্তা পর্যালোচনার জন্য রাখা হয়।') &&
+    check('client privacy text is bilingual mutual 2-day save policy',
+      lobbyJs.includes('Chats are deleted when you leave them — unless you both agree to save: then the chat is kept on HumanChat for only 2 days, in your Saved friends list') &&
+      lobbyJs.includes('দুজনে রাজি হয়ে সেভ করলে চ্যাটটা HumanChat-এ শুধু ২ দিনের জন্য থাকে, আপনার বন্ধু তালিকায়') &&
       lobbyJs.includes('You must be 18 or older to use this site.') &&
       lobbyJs.includes('এই সাইট ব্যবহার করতে আপনার বয়স ১৮ বছর বা তার বেশি হতে হবে।') &&
       lobbyJs.includes('featNoHistoryT') &&
-      !lobbyJs.includes('kept for 2 days') &&
-      lobbyJs.includes('saved only on your own device') &&
-      !/api\('[^']*save/.test(lobbyJs) && !lobbyJs.includes('/api/resume'));
+      lobbyJs.includes('kept on HumanChat for only 2 days') &&
+      !lobbyJs.includes('own device') &&
+      lobbyJs.includes('save-request') && !lobbyJs.includes('/api/resume'));
     // A direct private chat takes over: lobby hidden and sending blocked.
     const tokenL3 = await joinUser('female', 'anyone');
     r = await startDirect(tokenL3, tokenL1);
@@ -1500,6 +1508,114 @@ async function main() {
     check('partner is home too after deletion',
       r.data.status === 'idle' && !r.data.conversation);
 
+    // --- Mutual save: both must agree, kept 2 days, Saved friends ---
+    const tokenS1 = await joinUser('female', 'anyone');
+    const tokenS2 = await joinUser('male', 'anyone');
+    r = await startDirect(tokenS1, tokenS2);
+    const savedConvId = r.data.conversation.id;
+    await api('/api/conversations/' + savedConvId + '/messages',
+      { token: tokenS1, body: { text: 'Save me for two days' } });
+    r = await api('/api/conversations/' + savedConvId + '/save-request',
+      { token: tokenS1, body: {} });
+    check('save request: requester sees pending_mine, not saved yet',
+      r.data.conversation.save.status === 'pending_mine' &&
+      typeof r.data.conversation.save.requestExpiresAt === 'number');
+    r = await api('/api/state', { token: tokenS2 });
+    check('partner sees pending_partner (Accept/Decline banner state)',
+      r.data.conversation.save.status === 'pending_partner');
+    const beforeAccept = Date.now();
+    r = await api('/api/conversations/' + savedConvId + '/save-accept',
+      { token: tokenS2, body: {} });
+    check('both agreed: saved for only 2 days from agreement',
+      r.data.conversation.save.status === 'saved' &&
+      r.data.conversation.save.savedUntil >= beforeAccept + 2 * 24 * 3600 * 1000 - 5000 &&
+      r.data.conversation.save.savedUntil <= Date.now() + 2 * 24 * 3600 * 1000 + 5000);
+    r = await api('/api/admin/conversations/' + savedConvId,
+      { cookie: retentionAdminCookie });
+    check('unreported saved chat stays invisible to admin (report-only)',
+      r.status === 404);
+    // Both leave: saved chat survives in Saved friends with count.
+    await api('/api/conversations/' + savedConvId + '/leave',
+      { token: tokenS1, body: {} });
+    r = await api('/api/conversations/' + savedConvId + '/leave',
+      { token: tokenS2, body: {} });
+    check('leaving a saved chat keeps it in Saved friends (count 1)',
+      r.data.status === 'idle' && r.data.savedFriendsCount === 1 &&
+      r.data.friends.some((f) => f.id === savedConvId && f.saved === true &&
+        typeof f.savedUntil === 'number' && f.messageCount === 1));
+    r = await api('/api/state', { token: tokenS1 });
+    check('requester also has the saved friend listed',
+      r.data.savedFriendsCount === 1 &&
+      r.data.friends.some((f) => f.id === savedConvId && f.saved === true));
+    // Reopen within 2 days and keep talking.
+    r = await api('/api/conversations/' + savedConvId + '/open',
+      { token: tokenS1, body: {} });
+    check('saved chat reopens with history intact',
+      r.data.status === 'chatting' &&
+      r.data.conversation.save.status === 'saved' &&
+      r.data.conversation.messages.some((m) => m.text === 'Save me for two days'));
+    await api('/api/conversations/' + savedConvId + '/messages',
+      { token: tokenS1, body: { text: 'Still here' } });
+    await api('/api/conversations/' + savedConvId + '/leave',
+      { token: tokenS1, body: {} });
+    // Unsave from Saved friends (not in chat) deletes for both.
+    r = await api('/api/conversations/' + savedConvId + '/unsave',
+      { token: tokenS1, body: {} });
+    check('unsave from Saved friends deletes the chat',
+      r.data.status === 'idle' && r.data.savedFriendsCount === 0 &&
+      !r.data.friends.some((f) => f.id === savedConvId));
+    r = await api('/api/state', { token: tokenS2 });
+    check('partner saved friend is gone after unsave-delete',
+      r.data.savedFriendsCount === 0 &&
+      !JSON.stringify(r.data).includes('Save me for two days'));
+    r = await api('/api/conversations/' + savedConvId + '/open',
+      { token: tokenS1, body: {} });
+    check('unsaved/deleted chat cannot be reopened', r.status === 404);
+
+    // Decline = not saved; re-request + accept + unsave inside chat.
+    const tokenS3 = await joinUser('female', 'anyone');
+    const tokenS4 = await joinUser('male', 'anyone');
+    r = await startDirect(tokenS3, tokenS4);
+    const declineConvId = r.data.conversation.id;
+    await api('/api/conversations/' + declineConvId + '/messages',
+      { token: tokenS3, body: { text: 'Please save' } });
+    await api('/api/conversations/' + declineConvId + '/save-request',
+      { token: tokenS3, body: {} });
+    r = await api('/api/conversations/' + declineConvId + '/save-decline',
+      { token: tokenS4, body: {} });
+    check('decline: partner back to none, chat not saved',
+      r.data.conversation.save.status === 'none');
+    r = await api('/api/state', { token: tokenS3 });
+    check('requester is told the save was declined',
+      r.data.conversation.save.status === 'declined' &&
+      r.data.savedFriendsCount === 0);
+    await api('/api/conversations/' + declineConvId + '/save-request',
+      { token: tokenS3, body: {} });
+    r = await api('/api/conversations/' + declineConvId + '/save-accept',
+      { token: tokenS4, body: {} });
+    check('re-request after decline can still be accepted',
+      r.data.conversation.save.status === 'saved');
+    r = await api('/api/conversations/' + declineConvId + '/unsave',
+      { token: tokenS3, body: {} });
+    check('unsave inside chat removes save but chat continues',
+      r.data.status === 'chatting' &&
+      r.data.conversation.save.status === 'none');
+    r = await api('/api/conversations/' + declineConvId + '/leave',
+      { token: tokenS3, body: {} });
+    check('after unsave, leaving deletes as usual',
+      r.data.status === 'idle' && r.data.savedFriendsCount === 0 &&
+      !JSON.stringify(r.data).includes('Please save'));
+
+    // Save-request timeout is seeded across the restart below.
+    const tokenS5 = await joinUser('female', 'anyone');
+    const tokenS6 = await joinUser('male', 'anyone');
+    r = await startDirect(tokenS5, tokenS6);
+    const timeoutConvId = r.data.conversation.id;
+    await api('/api/conversations/' + timeoutConvId + '/messages',
+      { token: tokenS5, body: { text: 'Answer in time?' } });
+    await api('/api/conversations/' + timeoutConvId + '/save-request',
+      { token: tokenS5, body: {} });
+
     // Legacy data from the old save/resume policy, seeded directly:
     // an ended saved chat (must be deleted), a still-active saved
     // chat (save/code fields stripped), an ended chat, a stale
@@ -1542,6 +1658,30 @@ async function main() {
       createdAt: Date.now() - 3 * 24 * 3600 * 1000,
       lastActivity: Date.now() - 3 * 24 * 3600 * 1000, readAt: {}, typingAt: {},
     };
+    if (aged.conversations[timeoutConvId] &&
+        aged.conversations[timeoutConvId].saveRequest) {
+      aged.conversations[timeoutConvId].saveRequest.expiresAt =
+        Date.now() - 1000; // partner never answered in 10 minutes
+    }
+    aged.conversations.savedexpired1 = {
+      id: 'savedexpired1', participants: ['seed-a', 'seed-b'],
+      messages: [{ id: 'savedmsg0', senderId: 'seed-a', text: 'saved but expired', ts: Date.now() - 3 * 24 * 3600 * 1000 }],
+      saved: true, savedAt: Date.now() - 3 * 24 * 3600 * 1000,
+      savedUntil: Date.now() - 24 * 3600 * 1000,
+      status: 'active', endedBy: null,
+      createdAt: Date.now() - 3 * 24 * 3600 * 1000,
+      lastActivity: Date.now() - 3 * 24 * 3600 * 1000, readAt: {}, typingAt: {},
+    };
+    aged.conversations.savedvalid1 = {
+      id: 'savedvalid1', participants: ['seed-a', 'seed-b'],
+      messages: [{ id: 'savedmsg1', senderId: 'seed-a', text: 'saved and valid', ts: Date.now() - 36 * 3600 * 1000 }],
+      saved: true, savedAt: Date.now() - 36 * 3600 * 1000,
+      savedUntil: Date.now() + 12 * 3600 * 1000,
+      codes: { 'seed-a': { hash: 'x', plain: 'HC-ZZZZ-ZZZZ-ZZZZ' } },
+      status: 'active', endedBy: null,
+      createdAt: Date.now() - 36 * 3600 * 1000,
+      lastActivity: Date.now() - 36 * 3600 * 1000, readAt: {}, typingAt: {},
+    };
     if (aged.lifetime) {
       aged.lifetime.totalSavedChatsEver = 5;
       for (const day of Object.values(aged.lifetime.daily || {})) day.saved = 2;
@@ -1580,6 +1720,21 @@ async function main() {
       !('codes' in pruned.conversations.legacysavedactive) &&
       !JSON.stringify(pruned).includes('HC-YYYY-YYYY-YYYY') &&
       !(pruned.lifetime && 'totalSavedChatsEver' in pruned.lifetime));
+    check('saved chat past 2 days auto-deleted; valid saved chat kept past idle TTL',
+      !pruned.conversations.savedexpired1 &&
+      !!pruned.conversations.savedvalid1 &&
+      pruned.conversations.savedvalid1.saved === true &&
+      !('codes' in pruned.conversations.savedvalid1) &&
+      !JSON.stringify(pruned).includes('HC-ZZZZ-ZZZZ-ZZZZ'));
+    r = await api('/api/state', { token: tokenS5 });
+    check('save-request timeout: not saved, requester told expired',
+      r.data.conversation && r.data.conversation.id === timeoutConvId &&
+      r.data.conversation.save.status === 'expired' &&
+      r.data.savedFriendsCount === 0);
+    r = await api('/api/conversations/' + timeoutConvId + '/save-accept',
+      { token: tokenS6, body: {} });
+    check('accepting after timeout is rejected (bilingual)',
+      r.status === 400 && /সময় শেষ|expired/.test(r.data.error || ''));
     r = await api('/api/admin/stats', { cookie: expiryAdminCookie });
     check('lifetime counters stay after retention deletions (counts only)',
       r.status === 200 && r.data.totalMessagesEver >= 13 &&
