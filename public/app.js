@@ -56,9 +56,8 @@ const I18N = {
     react: 'React', reactWith: (e) => 'React with ' + e,
     removeReaction: 'Remove my reaction',
     reactionsLabel: (list) => 'Reactions: ' + list,
-    replyingToYou: 'Replying to yourself', replyingToPartner: 'Replying to your partner',
-    replyingToLobby: 'Replying in the lobby',
-    quotedYou: 'You', quotedPartner: 'Your partner',
+    replyingToYou: 'Replying to you', replyingToStranger: 'Replying to Stranger',
+    quotedYou: 'You', quotedStranger: 'Stranger',
     installApp: '📲 Install app',
     copySiteLink: 'Copy site link', linkCopied: 'Link copied',
     themeDark: 'Dark', themeLight: 'Light', themeToggle: 'Dark or light mode',
@@ -156,9 +155,8 @@ const I18N = {
     react: 'রিএকশন', reactWith: (e) => e + ' রিএকশন দিন',
     removeReaction: 'আমার রিএকশন সরান',
     reactionsLabel: (list) => 'রিএকশন: ' + list,
-    replyingToYou: 'নিজের ম্যাসেজের রিপ্লাই', replyingToPartner: 'সঙ্গীর ম্যাসেজের রিপ্লাই',
-    replyingToLobby: 'লবিতে রিপ্লাই',
-    quotedYou: 'আপনি', quotedPartner: 'আপনার সঙ্গী',
+    replyingToYou: 'তোমার ম্যাসেজের রিপ্লাই', replyingToStranger: 'অপরিচিতের ম্যাসেজের রিপ্লাই',
+    quotedYou: 'তুমি', quotedStranger: 'অপরিচিত',
     installApp: '📲 অ্যাপ ইনস্টল করুন',
     copySiteLink: 'সাইটের লিংক কপি করুন', linkCopied: 'লিংক কপি হয়েছে',
     themeDark: 'ডার্ক', themeLight: 'লাইট', themeToggle: 'ডার্ক বা লাইট মোড',
@@ -1260,7 +1258,9 @@ function makeQuoteBlock(replyTo, container) {
   quote.dataset.quoteId = replyTo.id;
   const who = document.createElement('span');
   who.className = 'quote-who';
-  who.textContent = '↩ ' + (replyTo.mine ? t().quotedYou : t().quotedPartner);
+  // Quoted sender is just Stranger / You — no partner/gender label.
+  // (Country flag stays in the chat header / lobby message meta.)
+  who.textContent = '↩ ' + (replyTo.mine ? t().quotedYou : t().quotedStranger);
   const snippet = document.createElement('span');
   snippet.className = 'quote-text';
   snippet.textContent = quoteSnippet(replyTo.text);
@@ -1349,7 +1349,7 @@ function renderReplyPreview() {
   if (!preview) return; // stale shell without the preview markup
   if (!replyingTo) { preview.hidden = true; return; }
   $('replyLabel').textContent = '↩ ' +
-    (replyingTo.mine ? t().replyingToYou : t().replyingToPartner);
+    (replyingTo.mine ? t().replyingToYou : t().replyingToStranger);
   $('replyText').textContent = quoteSnippet(replyingTo.text);
   $('replyCancel').title = t().cancelReply;
   $('replyCancel').setAttribute('aria-label', t().cancelReply);
@@ -1369,7 +1369,8 @@ function renderLobbyReplyPreview() {
   const preview = $('lobbyReplyPreview');
   if (!preview) return; // stale shell without the preview markup
   if (!lobbyReplyingTo) { preview.hidden = true; return; }
-  $('lobbyReplyLabel').textContent = '↩ ' + t().replyingToLobby;
+  $('lobbyReplyLabel').textContent = '↩ ' +
+    (lobbyReplyingTo.mine ? t().replyingToYou : t().replyingToStranger);
   $('lobbyReplyText').textContent = quoteSnippet(lobbyReplyingTo.text);
   $('lobbyReplyCancel').title = t().cancelReply;
   $('lobbyReplyCancel').setAttribute('aria-label', t().cancelReply);
