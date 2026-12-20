@@ -206,10 +206,13 @@ async function main() {
     check('privacy page: bilingual, honest about encryption/owner review',
       res.status === 200 && /Privacy/.test(privacyHtml) && /গোপনীয়তা/.test(privacyHtml) &&
       /not end-to-end encrypted/.test(privacyHtml) &&
-      /site owner may review chats/.test(privacyHtml) &&
+      /For safety and moderation, chats may be reviewed by the site owner\./.test(privacyHtml) &&
+      /নিরাপত্তা ও মডারেশনের জন্য সাইট মালিক চ্যাট পর্যালোচনা করতে পারেন।/.test(privacyHtml) &&
       /phone numbers, photos and email addresses are blocked/.test(privacyHtml) &&
       /Reels/.test(privacyHtml) && /kept until it is deleted/.test(privacyHtml) &&
-      /Unsaved chats are deleted/.test(privacyHtml) &&
+      !/All chats.*retained/.test(privacyHtml) &&
+      !/সব চ্যাটই.*সেভ থাকে/.test(privacyHtml) &&
+      !/Unsaved chats are deleted/.test(privacyHtml) &&
       /do not sell your data/.test(privacyHtml) &&
       /id="hc-logo"/.test(privacyHtml) &&
       /\/style\.css\?v=[a-f0-9]+/.test(privacyHtml));
@@ -220,6 +223,10 @@ async function main() {
       /ব্যবহারের শর্তাবলি/.test(termsHtml) &&
       /No harassment, abuse, spam, scams or illegal content/.test(termsHtml) &&
       /block and report anyone at any time/.test(termsHtml) &&
+      /For safety and moderation, chats may be reviewed by the site owner\./.test(termsHtml) &&
+      /নিরাপত্তা ও মডারেশনের জন্য সাইট মালিক চ্যাট পর্যালোচনা করতে পারেন।/.test(termsHtml) &&
+      !/All chats.*retained/.test(termsHtml) &&
+      !/সব চ্যাটই.*সেভ থাকে/.test(termsHtml) &&
       /remove access/.test(termsHtml) && /18 or older/.test(termsHtml));
     res = await fetch(BASE + '/robots.txt');
     const robots = await res.text();
@@ -229,6 +236,9 @@ async function main() {
     check('home footer links to privacy and terms',
       /href="\/privacy" data-i18n="privacyLink"/.test(homeHtml) &&
       /href="\/terms" data-i18n="termsLink"/.test(homeHtml));
+    check('home privacy note uses the short moderation line',
+      /For safety and moderation, chats may be reviewed by the site owner\./.test(homeHtml) &&
+      !/All chats.*retained/.test(homeHtml));
     check('share preview: OG + Twitter meta, theme-color, versioned og image',
       /property="og:title"/.test(homeHtml) &&
       /property="og:description"[^>]*লগিন নেই/.test(homeHtml) &&
@@ -592,6 +602,15 @@ async function main() {
       r.data.totalConversations >= 1 && r.data.savedChats === 1 &&
       r.data.reportsCount === 1 && r.data.totalIdentities >= 2 &&
       typeof r.data.online === 'number' && typeof r.data.waiting === 'number');
+    const lifetimeBefore = r.data.lifetime || {};
+    check('admin stats include all-time lifetime counters + daily series',
+      r.data.totalMessagesEver >= 13 && r.data.totalUsersEver >= 4 &&
+      r.data.totalChatsEver >= 2 && r.data.totalSavedChatsEver >= 1 &&
+      r.data.totalReportsEver >= 1 &&
+      lifetimeBefore.totalMessagesEver === r.data.totalMessagesEver &&
+      Array.isArray(r.data.daily) && r.data.daily.length >= 1 &&
+      r.data.daily[r.data.daily.length - 1].messages >= 1 &&
+      typeof r.data.daily[r.data.daily.length - 1].date === 'string');
     check('admin session cookie rotates on use',
       /hc_admin=/.test(r.headers.get('set-cookie') || ''));
 
@@ -610,6 +629,34 @@ async function main() {
     r = await api('/api/admin/reports', { cookie: adminCookie });
     check('admin reports list', r.status === 200 && r.data.reportsCount === 1 &&
       r.data.reports[0].reason === 'Spam or scam');
+
+    // All chats are retained: the ended, unsaved SSE chat is still
+    // listed and openable by the admin (no 30-minute auto-delete).
+    r = await api('/api/admin/conversations/' + conv2Id, { cookie: adminCookie });
+    check('ended unsaved chat is retained and openable in admin',
+      r.status === 200 && r.data.conversation.saved === false &&
+      r.data.conversation.status === 'ended' &&
+      r.data.conversation.messages.some((m) => m.text === 'Fallback poll hello'));
+
+    // Lifetime counters must survive chat deletion: delete the saved
+    // chat, stored counts drop, all-time totals stay exactly the same.
+    // B's token rotated during the restart-resume above; resume again
+    // with the code to get a fresh token for the delete.
+    human = await solveChallenge();
+    r = await api('/api/resume', { body: { code: codeB, adult: true, ...human } });
+    const tokenB2 = r.data.token;
+    r = await api('/api/conversations/' + convId + '/delete',
+      { token: tokenB2, body: {} });
+    check('saved chat can be deleted by a participant', r.status === 200);
+    r = await api('/api/admin/stats', { cookie: adminCookie });
+    check('lifetime counters never decrease after chat deletion',
+      r.status === 200 && r.data.savedChats === 0 &&
+      r.data.totalMessages < 13 &&
+      r.data.totalMessagesEver === lifetimeBefore.totalMessagesEver &&
+      r.data.totalUsersEver === lifetimeBefore.totalUsersEver &&
+      r.data.totalChatsEver === lifetimeBefore.totalChatsEver &&
+      r.data.totalSavedChatsEver === lifetimeBefore.totalSavedChatsEver &&
+      r.data.totalReportsEver === lifetimeBefore.totalReportsEver);
 
     r = await api('/api/admin/logout', { cookie: adminCookie, body: {} });
     check('admin logout', r.status === 200);
