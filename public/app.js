@@ -11,7 +11,7 @@ const I18N = {
     featNoAdsT: 'Zero ads', featNoAdsD: 'Nothing interrupting your conversation. Ever.',
     featFlagT: 'Country flags', featFlagD: 'See which country your partner is chatting from.',
     featReelsT: 'Share Reels', featReelsD: 'Send Reels links safely — phone numbers and photos stay blocked.',
-    featNoHistoryT: 'No chat history', featNoHistoryD: 'We keep no chat history: a chat is deleted as soon as you both leave it. Only a reported chat is kept, for safety review.',
+    featNoHistoryT: 'No chat history', featNoHistoryD: 'We keep no chat history: a chat is deleted as soon as you both leave it. Only a reported chat is kept, for safety review. If you tap Save chat, a copy is saved only on your own device.',
     featSeenT: 'Instant + seen', featSeenD: 'Messages arrive instantly, with ✓✓ seen receipts.',
     howTitle: 'How it works',
     step1T: 'Choose & confirm', step1D: 'Pick your gender and prove you are human — just once, never again on this device.',
@@ -29,7 +29,7 @@ const I18N = {
     peopleEmpty: 'No one else is online right now. Talk in the lobby below, or check back in a moment.',
     personOnline: 'Online', personBusy: 'Chatting now', tapToChat: 'Tap to chat',
     safetyHint: 'You can share Reels links, but phone numbers and photos are not allowed. Never share your address, passwords or money with a stranger. You can block and report anyone at any time.',
-    privacyNote: 'Privacy: your country flag is shown to your chat partner. Chats are not end-to-end encrypted. We keep no chat history: a chat is deleted as soon as you both leave it. Only a reported chat is kept, for safety review. You must be 18 or older to use this site. Action may be taken against anyone found guilty.',
+    privacyNote: 'Privacy: your country flag is shown to your chat partner. Chats are not end-to-end encrypted. We keep no chat history: a chat is deleted as soon as you both leave it. Only a reported chat is kept, for safety review. If you tap Save chat, a copy is saved only on your own device — we do not keep it. You must be 18 or older to use this site. Action may be taken against anyone found guilty.',
     fromCountry: (c) => 'from ' + c,
     home: 'Home', backToChat: 'Back to chat',
     backToChatWith: (g) => '💬 You have an ongoing chat with a ' + g + '.',
@@ -52,6 +52,10 @@ const I18N = {
     quotedYou: 'You', quotedPartner: 'Your partner',
     installApp: '📲 Install app',
     themeDark: 'Dark', themeLight: 'Light', themeToggle: 'Dark or light mode',
+    soundOn: 'Sound on', soundOff: 'Sound off', soundToggle: 'Message sound on or off',
+    saveChat: 'Save chat on this device', saveChatEmpty: 'There are no messages to save yet.',
+    transcriptTitle: 'HumanChat chat', transcriptWith: 'Chat with',
+    transcriptSaved: 'Saved on your device only — HumanChat keeps no chat history.',
     reportTitle: 'Report this person',
     reportHint: 'Your report and the last few messages will be stored for safety review.',
     rHarass: 'Harassment or abuse', rSexual: 'Sexual content', rSpam: 'Spam or scam', rMinor: 'Seems under 18',
@@ -87,7 +91,7 @@ const I18N = {
     featNoAdsT: 'বিজ্ঞাপন একদম নেই', featNoAdsD: 'কথার মাঝে কোনো বিরক্তি নেই। কখনোই না।',
     featFlagT: 'দেশের পতাকা', featFlagD: 'সঙ্গী কোন দেশ থেকে ম্যাসেজ করছেন, পতাকাসহ দেখুন।',
     featReelsT: 'রিলস শেয়ার করুন', featReelsD: 'নিরাপদে রিলসের লিংক পাঠান — ফোন নম্বর ও ছবি ব্লক থাকে।',
-    featNoHistoryT: 'চ্যাট হিস্ট্রি থাকে না', featNoHistoryD: 'আমরা কোনো চ্যাট হিস্ট্রি রাখি না: দুজনে চ্যাট ছাড়লেই চ্যাটটা মুছে যায়। শুধু রিপোর্ট করা চ্যাট নিরাপত্তা পর্যালোচনার জন্য রাখা হয়।',
+    featNoHistoryT: 'চ্যাট হিস্ট্রি থাকে না', featNoHistoryD: 'আমরা কোনো চ্যাট হিস্ট্রি রাখি না: দুজনে চ্যাট ছাড়লেই চ্যাটটা মুছে যায়। শুধু রিপোর্ট করা চ্যাট নিরাপত্তা পর্যালোচনার জন্য রাখা হয়। চ্যাট সেভ চাপলে কপিটি শুধু আপনার নিজের ডিভাইসেই সেভ হয়।',
     featSeenT: 'সাথে সাথে + দেখেছেন', featSeenD: 'ম্যাসেজ পৌঁছায় সাথে সাথে, ✓✓ দেখেছেন চিহ্নসহ।',
     howTitle: 'কীভাবে কাজ করে',
     step1T: 'বেছে নিন ও নিশ্চিত করুন', step1D: 'নিজের জেন্ডার বেছে নিন, মানুষ কিনা প্রমাণ করুন — মাত্র একবার, এই ডিভাইসে আর কখনো নয়।',
@@ -105,7 +109,7 @@ const I18N = {
     peopleEmpty: 'এখন আর কেউ অনলাইনে নেই। নিচের লবিতে কথা বলুন, অথবা একটু পরে আবার দেখুন।',
     personOnline: 'অনলাইনে আছেন', personBusy: 'এখন চ্যাটে আছেন', tapToChat: 'চ্যাট করতে চাপ দিন',
     safetyHint: 'রিলসের লিংক শেয়ার করতে পারবেন, কিন্তু ফোন নম্বর ও ছবি দেওয়া যাবে না। অপরিচিত কাউকে ঠিকানা, পাসওয়ার্ড বা টাকা দেবেন না। যেকোনো সময় ব্লক ও রিপোর্ট করতে পারবেন।',
-    privacyNote: 'গোপনীয়তা: আপনার দেশের পতাকা চ্যাট সঙ্গীকে দেখানো হয়। চ্যাট এন্ড-টু-এন্ড এনক্রিপ্টেড নয়। আমরা কোনো চ্যাট হিস্ট্রি রাখি না: দুজনে চ্যাট ছাড়লেই চ্যাটটা মুছে যায়। শুধু রিপোর্ট করা চ্যাট নিরাপত্তা পর্যালোচনার জন্য রাখা হয়। এই সাইট ব্যবহার করতে আপনার বয়স ১৮ বছর বা তার বেশি হতে হবে। দোষী হলে ব্যবস্থা নেওয়া হবে।',
+    privacyNote: 'গোপনীয়তা: আপনার দেশের পতাকা চ্যাট সঙ্গীকে দেখানো হয়। চ্যাট এন্ড-টু-এন্ড এনক্রিপ্টেড নয়। আমরা কোনো চ্যাট হিস্ট্রি রাখি না: দুজনে চ্যাট ছাড়লেই চ্যাটটা মুছে যায়। শুধু রিপোর্ট করা চ্যাট নিরাপত্তা পর্যালোচনার জন্য রাখা হয়। চ্যাট সেভ চাপলে কপিটি শুধু আপনার নিজের ডিভাইসেই সেভ হয় — আমরা রাখি না। এই সাইট ব্যবহার করতে আপনার বয়স ১৮ বছর বা তার বেশি হতে হবে। দোষী হলে ব্যবস্থা নেওয়া হবে।',
     fromCountry: (c) => c + ' থেকে',
     home: 'হোম', backToChat: 'চ্যাটে ফিরুন',
     backToChatWith: (g) => '💬 একজন ' + g + '-এর সঙ্গে আপনার চ্যাট চলছে।',
@@ -129,6 +133,10 @@ const I18N = {
     quotedYou: 'আপনি', quotedPartner: 'আপনার সঙ্গী',
     installApp: '📲 অ্যাপ ইনস্টল করুন',
     themeDark: 'ডার্ক', themeLight: 'লাইট', themeToggle: 'ডার্ক বা লাইট মোড',
+    soundOn: 'সাউন্ড চালু', soundOff: 'সাউন্ড বন্ধ', soundToggle: 'ম্যাসেজের সাউন্ড চালু বা বন্ধ',
+    saveChat: 'এই ডিভাইসে চ্যাট সেভ করুন', saveChatEmpty: 'সেভ করার মতো এখনো কোনো ম্যাসেজ নেই।',
+    transcriptTitle: 'HumanChat চ্যাট', transcriptWith: 'চ্যাট সঙ্গী',
+    transcriptSaved: 'শুধু আপনার ডিভাইসেই সেভ হয়েছে — HumanChat কোনো চ্যাট হিস্ট্রি রাখে না।',
     reportTitle: 'এই ব্যক্তিকে রিপোর্ট করুন',
     reportHint: 'আপনার রিপোর্ট ও শেষ কয়েকটি ম্যাসেজ নিরাপত্তা পর্যালোচনার জন্য রাখা হবে।',
     rHarass: 'হয়রানি বা গালাগালি', rSexual: 'যৌন বিষয়বস্তু', rSpam: 'স্প্যাম বা প্রতারণা', rMinor: 'বয়স ১৮-এর কম মনে হচ্ছে',
@@ -236,6 +244,30 @@ function applyTheme() {
   if (meta) meta.setAttribute('content', theme === 'dark' ? '#0f172a' : '#f1f5f9');
 }
 
+// Message sound on/off: remembered on this device, default on.
+// The toggle lives inside both ⋮ menus (home + chat), like theme.
+let soundOn = localStorage.getItem('hc_sound') !== 'off';
+function applySound() {
+  [['soundToggle', 'soundToggleLabel'],
+   ['chatSoundToggle', 'chatSoundToggleLabel']].forEach(([btnId, labelId]) => {
+    const btn = $(btnId);
+    if (btn) {
+      btn.setAttribute('aria-label', t().soundToggle);
+      btn.title = t().soundToggle;
+      btn.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
+      if (btn.firstChild) btn.firstChild.textContent = soundOn ? '🔊 ' : '🔇 ';
+    }
+    const label = $(labelId);
+    if (label) label.textContent = soundOn ? t().soundOn : t().soundOff;
+  });
+}
+function toggleSound() {
+  soundOn = !soundOn;
+  localStorage.setItem('hc_sound', soundOn ? 'on' : 'off');
+  applySound();
+  if (soundOn) { unlockAudio(); beep(); } // hear that it is back on
+}
+
 // Keep --app-height equal to the REAL visible height. On some phone
 // browsers 100dvh is taller than the visible screen, which pushed the
 // composer below the fold; visualViewport.height is what the user can
@@ -280,6 +312,7 @@ function applyLang() {
   const chatLangLabel = $('chatLangToggleLabel');
   if (chatLangLabel) chatLangLabel.textContent = langLabel;
   applyTheme();
+  applySound();
   $('messageInput').placeholder = t().typeMessage;
   $('lobbyInput').placeholder = t().lobbyPlaceholder;
   $('sendBtn').setAttribute('aria-label', t().send);
@@ -423,6 +456,28 @@ function updateHomeMenuChatItems(state) {
   } else {
     delete leaveBtn.dataset.convId;
   }
+  // Save chat (home ⋮): only while the current chat's messages are on
+  // this device (home mid-chat). The copy downloads to this device
+  // only — the server keeps no history (reported chats aside).
+  const saveBtn = $('homeSaveBtn');
+  if (saveBtn) {
+    const conv = state && state.conversation;
+    const hasMessages = !!(conv && (conv.messages || []).some((m) => !m.pending));
+    saveBtn.hidden = !hasMessages;
+    if (hasMessages) {
+      const partner = conv.partner || {};
+      const country = partnerCountryLabel(partner);
+      const label = $('homeSaveLabel');
+      if (label) label.textContent = t().saveChat + ' (' +
+        genderLabel(partner.gender) + (country ? ' · ' + country : '') + ')';
+    }
+  }
+  // Chat ⋮ Save chat: shown while the open chat has messages to save.
+  const chatSaveBtn = $('saveChatBtn');
+  if (chatSaveBtn) {
+    const conv = state && state.conversation;
+    chatSaveBtn.hidden = !(conv && (conv.messages || []).some((m) => !m.pending));
+  }
 }
 function renderSignature(state) {
   const conv = state.conversation;
@@ -470,6 +525,7 @@ function unlockAudio() {
 document.addEventListener('pointerdown', unlockAudio);
 document.addEventListener('keydown', unlockAudio);
 function beep() {
+  if (!soundOn) return; // ⋮ menu sound toggle (remembered on device)
   if (!audioCtx || audioCtx.state !== 'running') return;
   try {
     const t0 = audioCtx.currentTime;
@@ -1176,6 +1232,10 @@ function toggleTheme() {
 }
 $('themeToggle').onclick = () => { closeHomeMenu(); toggleTheme(); };
 $('chatThemeToggle').onclick = () => { closeChatMenu(); toggleTheme(); };
+const soundToggleEl = $('soundToggle');
+if (soundToggleEl) soundToggleEl.onclick = () => { closeHomeMenu(); toggleSound(); };
+const chatSoundToggleEl = $('chatSoundToggle');
+if (chatSoundToggleEl) chatSoundToggleEl.onclick = () => { closeChatMenu(); toggleSound(); };
 if (window.matchMedia) {
   const mq = matchMedia('(prefers-color-scheme: light)');
   const onSystemTheme = () => { if (!themePref) applyTheme(); };
@@ -1371,10 +1431,10 @@ $('backToChatBtn').onclick = () => {
   $('messageInput').focus({ preventScroll: true });
 };
 // ⋮ dropdown menus: every shortcut lives inside the three dots.
-// Home/topbar ⋮: Home, Leave chat (only while a chat is active),
-// theme, language, install, Privacy, Terms (topbar itself stays
-// clean — brand + ⋮ only). Chat ⋮: Home, theme, language, Report,
-// Block, Leave. Anchored under their button;
+// Home/topbar ⋮: Home, Save chat + Leave chat (only while a chat is
+// active), theme, sound, language, install, Privacy, Terms (topbar
+// itself stays clean — brand + ⋮ only). Chat ⋮: Home, theme, sound,
+// language, Save chat, Report, Block, Leave. Anchored under button;
 // close on outside click, Escape, or choosing an item; arrow keys
 // move between items.
 const DROPDOWN_MENUS = [
@@ -1439,6 +1499,58 @@ document.addEventListener('keydown', (e) => {
     }
   });
 });
+// Save chat: LOCAL device save only. Builds a plain-text transcript
+// from the messages already on this device and downloads it as a
+// .txt file. Nothing is sent to or kept on the server — the
+// no-history policy is unchanged (only reported chats are kept).
+function buildTranscript(conv) {
+  const partner = conv.partner || {};
+  const country = partnerCountryLabel(partner);
+  const lines = [
+    t().transcriptTitle,
+    t().transcriptWith + ': ' + genderLabel(partner.gender) +
+      (country ? ' · ' + country : ''),
+    new Date().toLocaleString(),
+    t().transcriptSaved,
+    '',
+  ];
+  (conv.messages || []).filter((m) => !m.pending).forEach((m) => {
+    if (m.replyTo && m.replyTo.text) {
+      lines.push('  ↩ ' + (m.replyTo.mine ? t().quotedYou : t().quotedPartner) +
+        ': ' + m.replyTo.text);
+    }
+    const when = new Date(m.ts).toLocaleString([], {
+      day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+    });
+    lines.push('[' + when + '] ' + (m.mine ? t().quotedYou : t().quotedPartner) +
+      ': ' + m.text);
+  });
+  return lines.join('\n') + '\n';
+}
+function saveCurrentChat(errorId) {
+  closeAllMenus();
+  const conv = currentState && currentState.conversation;
+  if (!conv || !(conv.messages || []).some((m) => !m.pending)) {
+    showError(errorId, t().saveChatEmpty);
+    return;
+  }
+  showError(errorId, '');
+  const blob = new Blob([buildTranscript(conv)],
+    { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'humanchat-chat-' + stamp + '.txt';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+const saveChatBtnEl = $('saveChatBtn');
+if (saveChatBtnEl) saveChatBtnEl.onclick = () => saveCurrentChat('chatError');
+const homeSaveBtnEl = $('homeSaveBtn');
+if (homeSaveBtnEl) homeSaveBtnEl.onclick = () => saveCurrentChat('joinError');
 $('leaveBtn').onclick = () => leaveChatById(convId(), 'chatError');
 const homeLeaveBtnEl = $('homeLeaveBtn');
 if (homeLeaveBtnEl) {

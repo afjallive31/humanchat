@@ -45,9 +45,11 @@
       <button id="homeMenuBtn" class="ghost-btn menu-btn" type="button" aria-label="Menu / মেনু" title="Menu / মেনু" aria-haspopup="menu" aria-expanded="false" aria-controls="homeMenu">⋮</button>
       <div id="homeMenu" class="dropdown-menu home-menu" role="menu" aria-label="Options / অপশন" hidden>
         <button id="homeMenuHomeBtn" class="menu-item" type="button" role="menuitem" aria-label="Home / হোম" title="Home / হোম">🏠 <span data-i18n="home">Home</span></button>
+        <button id="homeSaveBtn" class="menu-item" type="button" role="menuitem" aria-label="Save chat on this device / এই ডিভাইসে চ্যাট সেভ করুন" title="Save chat on this device / এই ডিভাইসে চ্যাট সেভ করুন" hidden>💾 <span id="homeSaveLabel">Save chat on this device</span></button>
         <button id="homeLeaveBtn" class="menu-item menu-item--leave" type="button" role="menuitem" aria-label="Leave chat / চ্যাট ছাড়ুন" title="Leave chat / চ্যাট ছাড়ুন" hidden>🚪 <span id="homeLeaveLabel">Leave chat</span></button>
         <div class="menu-sep" role="separator" aria-hidden="true"></div>
         <button id="themeToggle" class="menu-item theme-toggle" type="button" role="menuitem" aria-label="Dark or light mode / ডার্ক বা লাইট মোড" title="Dark or light mode / ডার্ক বা লাইট মোড">🌙 <span id="themeToggleLabel">Dark</span></button>
+        <button id="soundToggle" class="menu-item sound-toggle" type="button" role="menuitem" aria-label="Message sound on or off / ম্যাসেজের সাউন্ড চালু বা বন্ধ" title="Message sound on or off / ম্যাসেজের সাউন্ড চালু বা বন্ধ" aria-pressed="true">🔊 <span id="soundToggleLabel">Sound on</span></button>
         <button id="langToggle" class="menu-item lang-toggle" type="button" role="menuitem" aria-label="Change language / ভাষা বদলান" title="Change language / ভাষা বদলান">🌐 <span id="langToggleLabel">বাংলা</span></button>
         <button id="installBtn" class="menu-item" type="button" role="menuitem" hidden>📲 Install app</button>
         <div class="menu-sep" role="separator" aria-hidden="true"></div>
@@ -115,7 +117,7 @@
       <p id="joinError" class="error" hidden></p>
       <button id="startBtn" class="primary-btn" type="button" data-i18n="start">Start Chatting</button>
       <p class="hint" data-i18n="safetyHint">You can share Reels links, but phone numbers and photos are not allowed. Never share your address, passwords or money with a stranger. You can block and report anyone at any time.</p>
-      <p class="hint" data-i18n="privacyNote">Privacy: your country flag is shown to your chat partner. Chats are not end-to-end encrypted. We keep no chat history: a chat is deleted as soon as you both leave it. Only a reported chat is kept, for safety review. You must be 18 or older to use this site. Action may be taken against anyone found guilty.</p>
+      <p class="hint" data-i18n="privacyNote">Privacy: your country flag is shown to your chat partner. Chats are not end-to-end encrypted. We keep no chat history: a chat is deleted as soon as you both leave it. Only a reported chat is kept, for safety review. If you tap Save chat, a copy is saved only on your own device — we do not keep it. You must be 18 or older to use this site. Action may be taken against anyone found guilty.</p>
     </div>
 
     </div>
@@ -162,7 +164,7 @@
         <article class="feature-card">
           <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></span>
           <h3 data-i18n="featNoHistoryT">No chat history</h3>
-          <p data-i18n="featNoHistoryD">We keep no chat history: a chat is deleted as soon as you both leave it. Only a reported chat is kept, for safety review.</p>
+          <p data-i18n="featNoHistoryD">We keep no chat history: a chat is deleted as soon as you both leave it. Only a reported chat is kept, for safety review. If you tap Save chat, a copy is saved only on your own device.</p>
         </article>
         <article class="feature-card">
           <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12l4 4L14 8M10 16l1.5 1.5L20 9"/></svg></span>
@@ -217,8 +219,10 @@
           <div id="chatMenu" class="dropdown-menu chat-menu" role="menu" aria-label="Chat options / চ্যাটের অপশন" hidden>
             <button id="homeBtn" class="menu-item" type="button" role="menuitem" aria-label="Home / হোম" title="Home / হোম">🏠 <span data-i18n="home">Home</span></button>
             <button id="chatThemeToggle" class="menu-item theme-toggle" type="button" role="menuitem" aria-label="Dark or light mode / ডার্ক বা লাইট মোড" title="Dark or light mode / ডার্ক বা লাইট মোড">🌙 <span id="chatThemeToggleLabel">Dark</span></button>
+            <button id="chatSoundToggle" class="menu-item sound-toggle" type="button" role="menuitem" aria-label="Message sound on or off / ম্যাসেজের সাউন্ড চালু বা বন্ধ" title="Message sound on or off / ম্যাসেজের সাউন্ড চালু বা বন্ধ" aria-pressed="true">🔊 <span id="chatSoundToggleLabel">Sound on</span></button>
             <button id="chatLangToggle" class="menu-item lang-toggle" type="button" role="menuitem" aria-label="Change language / ভাষা বদলান" title="Change language / ভাষা বদলান">🌐 <span id="chatLangToggleLabel">বাংলা</span></button>
             <div class="menu-sep" role="separator" aria-hidden="true"></div>
+            <button id="saveChatBtn" class="menu-item" type="button" role="menuitem" aria-label="Save chat on this device / এই ডিভাইসে চ্যাট সেভ করুন" title="Save chat on this device / এই ডিভাইসে চ্যাট সেভ করুন" hidden>💾 <span data-i18n="saveChat">Save chat on this device</span></button>
             <button id="reportBtn" class="menu-item menu-item--warn" type="button" role="menuitem">🚩 <span data-i18n="report">Report</span></button>
             <button id="blockBtn" class="menu-item menu-item--danger" type="button" role="menuitem">🚫 <span data-i18n="block">Block</span></button>
             <button id="leaveBtn" class="menu-item menu-item--leave" type="button" role="menuitem" aria-label="Leave chat / চ্যাট ছাড়ুন" title="Leave chat / চ্যাট ছাড়ুন">🚪 <span data-i18n="leave">Leave chat</span></button>
