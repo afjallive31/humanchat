@@ -207,6 +207,7 @@ const t = () => I18N[lang];
 
 // Dark / light mode: default follows the system, the toggle choice is
 // remembered on this device. boot.js already applied it pre-paint.
+// The toggle itself lives inside the ⋮ menus (home + chat).
 let themePref = localStorage.getItem('hc_theme'); // 'dark'|'light'|null=system
 function resolvedTheme() {
   if (themePref) return themePref;
@@ -217,16 +218,20 @@ function applyTheme() {
   const theme = resolvedTheme();
   document.documentElement.dataset.theme = theme;
   document.documentElement.dataset.themePref = themePref || 'system';
-  const btn = $('themeToggle');
-  if (btn) {
-    btn.setAttribute('aria-label', t().themeToggle);
-    btn.title = t().themeToggle;
-    btn.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
-  }
-  const label = $('themeToggleLabel');
-  if (label) label.textContent = theme === 'dark' ? t().themeDark : t().themeLight;
-  if (btn && btn.firstChild) btn.firstChild.textContent =
-    (theme === 'dark' ? '🌙 ' : '☀️ ');
+  // Theme shortcut lives in both ⋮ menus (home + chat); keep in sync.
+  [['themeToggle', 'themeToggleLabel'],
+   ['chatThemeToggle', 'chatThemeToggleLabel']].forEach(([btnId, labelId]) => {
+    const btn = $(btnId);
+    if (btn) {
+      btn.setAttribute('aria-label', t().themeToggle);
+      btn.title = t().themeToggle;
+      btn.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
+      if (btn.firstChild) btn.firstChild.textContent =
+        (theme === 'dark' ? '🌙 ' : '☀️ ');
+    }
+    const label = $(labelId);
+    if (label) label.textContent = theme === 'dark' ? t().themeDark : t().themeLight;
+  });
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', theme === 'dark' ? '#0f172a' : '#f1f5f9');
 }
@@ -270,7 +275,10 @@ function applyLang() {
     const key = el.getAttribute('data-i18n');
     if (typeof t()[key] === 'string') el.textContent = t()[key];
   });
-  $('langToggleLabel').textContent = lang === 'en' ? 'বাংলা' : 'English';
+  const langLabel = lang === 'en' ? 'বাংলা' : 'English';
+  $('langToggleLabel').textContent = langLabel;
+  const chatLangLabel = $('chatLangToggleLabel');
+  if (chatLangLabel) chatLangLabel.textContent = langLabel;
   applyTheme();
   $('messageInput').placeholder = t().typeMessage;
   $('lobbyInput').placeholder = t().lobbyPlaceholder;
@@ -379,6 +387,42 @@ function countryLabel(code, name) {
 }
 function partnerCountryLabel(partner) {
   return partner ? countryLabel(partner.countryCode, partner.countryName) : '';
+}
+// Homepage ⋮ also carries Leave chat while a chat is still active
+// (Afjal: Home and Leave inside the three dots). The ongoing chat
+// wins; otherwise the most recent current chat ("Your chats") is the
+// one Leave ends, named by gender + flag so it is never ambiguous.
+// No active chat -> the item stays hidden.
+function activeChatForLeave(state) {
+  if (!state) return null;
+  if (state.status === 'chatting' && state.conversation) {
+    const partner = state.conversation.partner || {};
+    return {
+      id: state.conversation.id,
+      label: genderLabel(partner.gender) +
+        (partnerCountryLabel(partner) ? ' · ' + partnerCountryLabel(partner) : ''),
+    };
+  }
+  const friend = (state.friends || []).find((f) => f.canOpen && f.id);
+  if (!friend) return null;
+  const country = countryLabel(friend.partnerCountryCode, friend.partnerCountryName);
+  return {
+    id: friend.id,
+    label: genderLabel(friend.partnerGender) + (country ? ' · ' + country : ''),
+  };
+}
+function updateHomeMenuChatItems(state) {
+  const leaveBtn = $('homeLeaveBtn');
+  if (!leaveBtn) return; // stale cached shell without the item
+  const active = activeChatForLeave(state);
+  leaveBtn.hidden = !active;
+  if (active) {
+    leaveBtn.dataset.convId = active.id;
+    const label = $('homeLeaveLabel');
+    if (label) label.textContent = t().leave + ' (' + active.label + ')';
+  } else {
+    delete leaveBtn.dataset.convId;
+  }
 }
 function renderSignature(state) {
   const conv = state.conversation;
@@ -533,6 +577,9 @@ function render(state) {
   if (state.status !== 'chatting') homeOverride = false;
   detectNotifications(currentState, state);
   currentState = state;
+  // Before the signature shortcut: the homepage ⋮ Leave item must
+  // track the active chat even when nothing else on screen changed.
+  updateHomeMenuChatItems(state);
   const signature = renderSignature(state);
   if (signature === lastRenderSignature) return; // nothing changed: skip DOM work
   lastRenderSignature = signature;
@@ -1122,21 +1169,25 @@ document.querySelectorAll('#genderRow .choice').forEach((btn) => {
   };
 });
 $('captchaRefresh').onclick = loadChallenge;
-$('themeToggle').onclick = () => {
+function toggleTheme() {
   themePref = resolvedTheme() === 'dark' ? 'light' : 'dark';
   localStorage.setItem('hc_theme', themePref);
   applyTheme();
-};
+}
+$('themeToggle').onclick = () => { closeHomeMenu(); toggleTheme(); };
+$('chatThemeToggle').onclick = () => { closeChatMenu(); toggleTheme(); };
 if (window.matchMedia) {
   const mq = matchMedia('(prefers-color-scheme: light)');
   const onSystemTheme = () => { if (!themePref) applyTheme(); };
   if (mq.addEventListener) mq.addEventListener('change', onSystemTheme);
 }
-$('langToggle').onclick = () => {
+function toggleLang() {
   lang = lang === 'en' ? 'bn' : 'en';
   localStorage.setItem('hc_lang', lang);
   applyLang();
-};
+}
+$('langToggle').onclick = () => { closeHomeMenu(); toggleLang(); };
+$('chatLangToggle').onclick = () => { closeChatMenu(); toggleLang(); };
 
 function validateJoin() {
   if (!selectedGender) throw new Error(t().pickGender);
@@ -1268,14 +1319,23 @@ async function convAction(action, body = {}) {
   } catch (e) { showError('chatError', e.message); return false; }
 }
 
-// Home mid-chat: switch to the home view WITHOUT leaving the chat, then
-// fetch the home lists (people + current chats) for it.
-$('homeBtn').onclick = async () => {
-  closeChatMenu();
+// Home: switch to the home view WITHOUT leaving any chat, then fetch
+// the home lists (people + current chats) for it. Used by 🏠 Home in
+// both ⋮ menus — from the chat menu it goes home mid-chat; from the
+// homepage menu it returns to the top of home and refreshes the lists.
+async function goHome() {
+  closeAllMenus();
+  // Already on home (idle, or home mid-chat): just back to the top —
+  // SSE/polling already keep the lists fresh, no extra round trip.
+  if (!currentState || currentState.status !== 'chatting' || homeOverride) {
+    window.scrollTo(0, 0);
+    return;
+  }
   homeOverride = true;
-  if (currentState) render(currentState);
+  render(currentState);
   connectEvents(); // home lists (people/friends) pushed while on home
   window.scrollTo(0, 0);
+  if (!token) return;
   try {
     const cursor = msgCursor();
     const params = new URLSearchParams({ home: '1' });
@@ -1285,42 +1345,106 @@ $('homeBtn').onclick = async () => {
     }
     render(await api('/api/state?' + params.toString()));
   } catch (e) { /* next poll retries with home=1 */ }
-};
+}
+$('homeBtn').onclick = goHome;
+const homeMenuHomeBtnEl = $('homeMenuHomeBtn');
+if (homeMenuHomeBtnEl) homeMenuHomeBtnEl.onclick = goHome;
+// Leave chat: ends + deletes that chat for both sides (no history).
+// From the chat ⋮ it leaves the open chat; from the homepage ⋮ it
+// leaves the active chat named in the item, without reopening it.
+async function leaveChatById(id, errorId) {
+  if (!id) return;
+  closeAllMenus();
+  try {
+    showError(errorId, '');
+    homeOverride = false;
+    clearReplyingTo();
+    render(await api('/api/conversations/' + id + '/leave',
+      { body: { ...msgCursor() } }));
+    window.scrollTo(0, 0);
+  } catch (e) { showError(errorId, e.message); }
+}
 $('backToChatBtn').onclick = () => {
   homeOverride = false;
   if (currentState) render(currentState);
   connectEvents();
   $('messageInput').focus({ preventScroll: true });
 };
-// Chat options menu: dropdown anchored under the ⋮ button (top-right of
-// the chat header). Closes on outside click, Escape, or choosing an item.
-function closeChatMenu() {
-  const menu = $('chatMenu');
+// ⋮ dropdown menus: every shortcut lives inside the three dots.
+// Home/topbar ⋮: Home, Leave chat (only while a chat is active),
+// theme, language, install, Privacy, Terms (topbar itself stays
+// clean — brand + ⋮ only). Chat ⋮: Home, theme, language, Report,
+// Block, Leave. Anchored under their button;
+// close on outside click, Escape, or choosing an item; arrow keys
+// move between items.
+const DROPDOWN_MENUS = [
+  { btnId: 'homeMenuBtn', menuId: 'homeMenu' },
+  { btnId: 'menuBtn', menuId: 'chatMenu' },
+];
+function closeMenu(btnId, menuId) {
+  const menu = $(menuId);
   if (menu && !menu.hidden) menu.hidden = true;
-  const btn = $('menuBtn');
+  const btn = $(btnId);
   if (btn) btn.setAttribute('aria-expanded', 'false');
 }
-function toggleChatMenu() {
-  const menu = $('chatMenu');
-  const opening = menu.hidden;
-  menu.hidden = !opening;
-  $('menuBtn').setAttribute('aria-expanded', opening ? 'true' : 'false');
-  if (opening) {
-    const first = menu.querySelector('button:not([hidden])');
-    if (first) first.focus({ preventScroll: true });
-  }
+function closeHomeMenu() { closeMenu('homeMenuBtn', 'homeMenu'); }
+function closeChatMenu() { closeMenu('menuBtn', 'chatMenu'); }
+function closeAllMenus() { DROPDOWN_MENUS.forEach((m) => closeMenu(m.btnId, m.menuId)); }
+function menuItems(menu) {
+  return [...menu.querySelectorAll('[role="menuitem"]:not([hidden])')];
 }
-$('menuBtn').onclick = (e) => { e.stopPropagation(); toggleChatMenu(); };
+function toggleMenu(btnId, menuId) {
+  const menu = $(menuId);
+  const opening = menu.hidden;
+  closeAllMenus();
+  if (!opening) return;
+  menu.hidden = false;
+  $(btnId).setAttribute('aria-expanded', 'true');
+  const first = menuItems(menu)[0];
+  if (first) first.focus({ preventScroll: true });
+}
+DROPDOWN_MENUS.forEach(({ btnId, menuId }) => {
+  $(btnId).onclick = (e) => { e.stopPropagation(); toggleMenu(btnId, menuId); };
+  $(menuId).addEventListener('keydown', (e) => {
+    const items = menuItems($(menuId));
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = e.key === 'ArrowDown'
+        ? items[(i + 1) % items.length]
+        : items[(i - 1 + items.length) % items.length];
+      if (next) next.focus({ preventScroll: true });
+    } else if (e.key === 'Home' && items[0]) {
+      e.preventDefault(); items[0].focus({ preventScroll: true });
+    } else if (e.key === 'End' && items.length) {
+      e.preventDefault(); items[items.length - 1].focus({ preventScroll: true });
+    } else if (e.key === 'Tab') {
+      closeMenu(btnId, menuId);
+    }
+  });
+});
 document.addEventListener('click', (e) => {
-  if (!$('chatMenu').contains(e.target) && !$('menuBtn').contains(e.target)) closeChatMenu();
+  DROPDOWN_MENUS.forEach(({ btnId, menuId }) => {
+    if (!$(menuId).contains(e.target) && !$(btnId).contains(e.target)) {
+      closeMenu(btnId, menuId);
+    }
+  });
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !$('chatMenu').hidden) {
-    closeChatMenu();
-    $('menuBtn').focus({ preventScroll: true });
-  }
+  if (e.key !== 'Escape') return;
+  DROPDOWN_MENUS.forEach(({ btnId, menuId }) => {
+    if (!$(menuId).hidden) {
+      closeMenu(btnId, menuId);
+      $(btnId).focus({ preventScroll: true });
+    }
+  });
 });
-$('leaveBtn').onclick = () => { closeChatMenu(); convAction('leave', {}); };
+$('leaveBtn').onclick = () => leaveChatById(convId(), 'chatError');
+const homeLeaveBtnEl = $('homeLeaveBtn');
+if (homeLeaveBtnEl) {
+  homeLeaveBtnEl.onclick = () =>
+    leaveChatById(homeLeaveBtnEl.dataset.convId, 'joinError');
+}
 // Quick Next / পরের জন: one tap, no confirmation. The server ends and
 // deletes this chat, then auto-opens a chat with another online person
 // (or returns the online-people list if nobody else is around). The
@@ -1438,6 +1562,7 @@ window.addEventListener('appinstalled', () => {
   $('installBtn').hidden = true;
 });
 $('installBtn').onclick = async () => {
+  closeHomeMenu();
   if (!deferredInstallPrompt) return;
   deferredInstallPrompt.prompt();
   await deferredInstallPrompt.userChoice.catch(() => {});
