@@ -21,6 +21,14 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - Installable as an app (PWA): add it to the home screen; the service
   worker caches the static shell only, never chat/API data
 - ✓ sent / ✓✓ seen receipts
+- Quote-reply / কোট-রিপ্লাই: tap, long-press, swipe right, or use the ↩
+  button on a specific message to reply to it (Messenger style). The
+  composer shows the quoted message with a cancel ✕; the sent bubble
+  shows the quote above the reply text, and tapping the quote scrolls
+  to and highlights the original. Works in private chat and the lobby.
+  The server validates `replyToId` against the same conversation/lobby
+  (invalid ids are ignored) and stores a snippet snapshot, so the quote
+  survives history caps; sender identity ids are never exposed
 - Lobby / লবি: a public waiting-room chat, so if no match is available yet
   people can still talk with everyone who is waiting (also shown on the home
   screen after joining). Latest 50 messages shown, gender + country flag per

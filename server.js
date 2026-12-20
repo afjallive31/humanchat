@@ -984,6 +984,30 @@ setInterval(() => {
 }, 60 * 1000).unref();
 
 // --------------------------------------------------------- serialization ---
+// Quote-reply: a reply stores a snapshot of the quoted message so the
+// quote still shows even if the original later falls out of the capped
+// history. Only the snippet + who sent it (mine/theirs) go to clients;
+// never a sender identity id.
+const REPLY_SNIPPET_LEN = 200;
+function makeReplyTo(messages, replyToId) {
+  if (typeof replyToId !== 'string' || !replyToId) return null;
+  const original = messages.find((m) => m.id === replyToId);
+  if (!original) return null; // invalid/foreign id: ignored, plain message
+  return {
+    id: original.id,
+    text: String(original.text || '').slice(0, REPLY_SNIPPET_LEN),
+    senderId: original.senderId,
+  };
+}
+function publicReplyTo(replyTo, identityId) {
+  if (!replyTo || !replyTo.id) return null;
+  return {
+    id: replyTo.id,
+    text: String(replyTo.text || '').slice(0, REPLY_SNIPPET_LEN),
+    mine: replyTo.senderId === identityId,
+  };
+}
+
 function publicConversation(conv, identity, sinceMsgId) {
   const partner = partnerOf(conv, identity.id);
   const myCode = conv.codes[identity.id];
@@ -1020,6 +1044,7 @@ function publicConversation(conv, identity, sinceMsgId) {
       // Echoed so the sender's optimistic (instant) bubble can be
       // reconciled with the confirmed message instead of duplicating.
       ...(m.clientId ? { clientId: m.clientId } : {}),
+      ...(m.replyTo ? { replyTo: publicReplyTo(m.replyTo, identity.id) } : {}),
     })),
     messagesPartial: partial,
     messageCount: conv.messages.length,
@@ -1129,6 +1154,7 @@ function publicLobby(identity) {
       text: m.text,
       ts: m.ts,
       ...(m.clientId ? { clientId: m.clientId } : {}),
+      ...(m.replyTo ? { replyTo: publicReplyTo(m.replyTo, identity.id) } : {}),
     };
   });
 }
@@ -1582,6 +1608,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
             senderCountryCode: (countryOf[m.senderId] || {}).countryCode || null,
             senderCountryName: (countryOf[m.senderId] || {}).countryName || null,
             text: m.text, ts: m.ts,
+            ...(m.replyTo ? { replyTo: { id: m.replyTo.id, text: m.replyTo.text } } : {}),
           })),
         },
       });
@@ -1738,10 +1765,12 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     const clientId = typeof body.clientId === 'string' &&
       /^[A-Za-z0-9-]{1,64}$/.test(body.clientId) ? body.clientId : null;
     const lobby = ensureLobby();
+    const lobbyReplyTo = makeReplyTo(lobby, body.replyToId);
     lobby.push({
       id: uid(), senderId: identity.id, gender: identity.gender,
       ...publicCountry(identity), text, ts: now(),
       ...(clientId ? { clientId } : {}),
+      ...(lobbyReplyTo ? { replyTo: lobbyReplyTo } : {}),
     });
     if (lobby.length > LOBBY_MAX_MESSAGES) {
       state.lobby = lobby.slice(-LOBBY_MAX_MESSAGES);
@@ -1797,9 +1826,11 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       if (conv.status === 'ended' && conv.saved) { conv.status = 'active'; conv.endedBy = null; }
       const clientId = typeof body.clientId === 'string' &&
         /^[A-Za-z0-9-]{1,64}$/.test(body.clientId) ? body.clientId : null;
+      const replyTo = makeReplyTo(conv.messages, body.replyToId);
       conv.messages.push({
         id: uid(), senderId: identity.id, text, ts: now(),
         ...(clientId ? { clientId } : {}),
+        ...(replyTo ? { replyTo } : {}),
       });
       bumpLifetime('messages');
       if (conv.messages.length > MAX_MESSAGES_PER_CHAT) {
