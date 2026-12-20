@@ -26,8 +26,12 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   logo + ⋮ (🏠 Home, 💾 Save chat + 🚪 Leave chat — shown only while a chat
   is still active, named by partner gender + flag, Leave ending that chat
   from home — theme 🌙/☀️, message sound 🔊/🔇, English/বাংলা language,
-  install app, Privacy, Terms); the chat ⋮ holds Home, theme, sound,
-  language, Save chat, Report, Block and Leave chat. Save chat is the
+  install app, 🔗 Copy site link / সাইটের লিংক কপি করুন — copies
+  https://humanchat.pages.dev/ (clipboard API + fallback, bilingual
+  "Link copied / লিংক কপি হয়েছে" toast) so it can be pasted e.g. in a
+  Facebook comment — Privacy, Terms); the chat ⋮ holds Home, theme,
+  sound, language, copy site link, Save chat, Report, Block and
+  Leave chat. Save chat is the
   mutual 2-day save above (request → partner Accept/Decline → Saved
   friends); the sound on/off choice is remembered on the device.
   Menus close on outside tap/Escape and support arrow keys.
