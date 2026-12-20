@@ -43,7 +43,6 @@ function fmtTime(ts) {
 
 const STAT_LABELS = [
   ['online', '🟢 অনলাইনে / Online now'],
-  ['waiting', '⏳ অপেক্ষায় / Waiting'],
   ['totalMessagesEver', '✉️ সর্বমোট ম্যাসেজ (সবসময়) / Total messages (all time)'],
   ['totalUsersEver', '👥 সর্বমোট মানুষ (সবসময়) / Total people (all time)'],
   ['totalChatsEver', '💬 সর্বমোট চ্যাট (সবসময়) / Total chats (all time)'],

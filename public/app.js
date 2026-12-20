@@ -3,7 +3,7 @@ const I18N = {
   en: {
     tagline: 'Talk to a real human, anywhere in the world.',
     heroBadge: 'Real people · Worldwide · 18+',
-    chipNoLogin: '✓ No login', chipNoAds: '✓ No ads', chipFree: '✓ Free', chipInstant: '⚡ Instant match',
+    chipNoLogin: '✓ No login', chipNoAds: '✓ No ads', chipFree: '✓ Free', chipInstant: '⚡ Talk to anyone',
     previewHi: 'Hi! Where are you from?', previewReply: 'Hello! Nice to meet you 👋', previewSeen: '✓✓ Seen',
     joinTitle: 'Start in seconds',
     featuresTitle: 'Why people love HumanChat',
@@ -14,16 +14,19 @@ const I18N = {
     featSaveT: 'Save & resume', featSaveD: 'Both agree, get a secret code, and pick up the chat anytime.',
     featSeenT: 'Instant + seen', featSeenD: 'Messages arrive instantly, with ✓✓ seen receipts.',
     howTitle: 'How it works',
-    step1T: 'Choose & confirm', step1D: 'Pick your gender, who you want to meet, and prove you are human.',
-    step2T: 'Get matched instantly', step2D: 'We connect you with a real person somewhere in the world.',
+    step1T: 'Choose & confirm', step1D: 'Pick your gender and prove you are human.',
+    step2T: 'Pick a person', step2D: 'See who is online — gender and country flag — and tap anyone to chat directly.',
     step3T: 'Chat, save, return', step3D: 'Enjoy the conversation — save it together and resume anytime.',
     sub: 'No login. No ads. Just choose your gender, prove you are human, and start chatting.',
     yourGender: 'Your gender', female: 'Woman', male: 'Man', nonbinary: 'Non-binary', other: 'Other',
     genderHint: 'Shown to your chat partner as the gender you chose. Without login it cannot be verified — please be honest.',
-    chatWith: 'I want to chat with', anyone: 'Anyone',
     adult: 'I am 18 years or older and I will treat people with respect.',
     humanLabel: 'Prove you are human',
-    start: 'Start chatting',
+    start: 'Join & see who\'s online',
+    peopleTitle: 'People online',
+    peopleHint: 'Tap a person to start a private chat with them directly.',
+    peopleEmpty: 'No one else is online right now. Talk in the lobby below, or check back in a moment.',
+    personOnline: 'Online', personBusy: 'Chatting now', tapToChat: 'Tap to chat',
     safetyHint: 'You can share Reels links, but phone numbers and photos are not allowed. Never share your address, passwords or money with a stranger. You can block and report anyone at any time.',
     privacyNote: 'Privacy: your country flag is shown to your chat partner. Chats are not end-to-end encrypted. For safety and moderation, chats may be reviewed by the site owner.',
     fromCountry: (c) => 'from ' + c,
@@ -31,7 +34,7 @@ const I18N = {
     home: 'Home', backToChat: 'Back to chat',
     backToChatWith: (g) => '💬 You have an ongoing chat with a ' + g + '.',
     oldFriends: 'Old friends',
-    friendsHint: 'People you have talked with on this device. Tap a saved friend to reopen that chat.',
+    friendsHint: 'People you have talked with on this device. Tap a friend to open that chat.',
     friendSaved: '💾 Saved', friendEnded: 'Ended', friendActive: 'Chatting now',
     friendMessages: (n) => n + (n === 1 ? ' message' : ' messages'),
     lastTalked: 'Last talked',
@@ -39,17 +42,12 @@ const I18N = {
     resumeHint: 'Enter the secret code you received when you and your partner saved the chat. It works on any device.',
     resumeBtn: 'Resume chat',
     resumeNote: 'The human check and 18+ confirmation above also apply when resuming.',
-    waitingTitle: 'Looking for someone to chat with…', cancel: 'Cancel',
     lobbyTitle: 'Lobby',
-    lobbyHint: 'No match yet? Talk here with everyone who is waiting. Your gender and country flag are shown. Phone numbers and photos are blocked.',
+    lobbyHint: 'Talk here with everyone who is online. Your gender and country flag are shown. Phone numbers and photos are blocked.',
     lobbyEmpty: 'No lobby messages yet — say hello! 👋',
-    lobbyPlaceholder: 'Message the lobby…', lobbyYou: 'You',
-    queueExpiredTitle: 'No one joined yet',
-    queueExpiredHint: 'We could not find someone to chat with in time. Tap “Search again” to keep looking.',
-    searchAgain: 'Search again',
-    queueExpiredFlash: '⏳ Search timed out',
+    lobbyPlaceholder: 'Message the lobby…', lobbyYou: 'You', cancel: 'Cancel',
     bannedNotice: 'You are temporarily banned after repeated reports. Please try again later.',
-    save: 'Save chat', next: 'Next', report: 'Report', block: 'Block',
+    save: 'Save chat', report: 'Report', block: 'Block',
     newCode: 'New resume code', deleteChat: 'Delete saved chat', leave: 'Leave chat',
     codeIntro: 'Your secret resume code — keep it safe. Anyone with this code can reopen this chat as you.',
     copy: 'Copy', copied: 'Copied!', savedIt: 'I saved it',
@@ -67,9 +65,8 @@ const I18N = {
     footer: 'HumanChat · No login · No ads · 18+ only · Be kind',
     privacyLink: 'Privacy', termsLink: 'Terms',
     newQuestion: 'A new question is shown above — please answer it.',
-    matchedTitle: '💬 Matched! Say hello',
+    matchedTitle: '💬 New chat! Say hello',
     newMessageTitle: '💬 New message',
-    waitingHint: 'Hang tight — we will connect you as soon as someone joins.',
     partnerIs: (g) => 'Chatting with a ' + g,
     chosenGender: 'Gender chosen by them (not verified)',
     partnerOnline: 'Online', partnerOffline: 'Away right now',
@@ -81,9 +78,8 @@ const I18N = {
     saveWaitingPartner: 'You asked to save. Waiting for your partner to agree…',
     partnerWantsSave: 'Your partner wants to save this chat. Tap “Save chat” if you agree.',
     chatSaved: '✅ Chat saved. You can leave and resume later with your code.',
-    confirmBlock: 'Block this person? You will never be matched with them again.',
+    confirmBlock: 'Block this person? They will not be able to chat with you again.',
     confirmDelete: 'Delete this saved chat for both of you? This cannot be undone.',
-    confirmNext: 'Leave this person and find someone new?',
     watchReel: 'Watch reel',
     pickGender: 'Please choose your gender first.',
     needAdult: 'Please confirm you are 18 or older.',
@@ -95,7 +91,7 @@ const I18N = {
   bn: {
     tagline: 'পৃথিবীর যেকোনো জায়গার একজন আসল মানুষের সঙ্গে কথা বলুন।',
     heroBadge: 'আসল মানুষ · সারা বিশ্ব · ১৮+',
-    chipNoLogin: '✓ লগিন নেই', chipNoAds: '✓ বিজ্ঞাপন নেই', chipFree: '✓ ফ্রি', chipInstant: '⚡ সাথে সাথে ম্যাচ',
+    chipNoLogin: '✓ লগিন নেই', chipNoAds: '✓ বিজ্ঞাপন নেই', chipFree: '✓ ফ্রি', chipInstant: '⚡ যেকোনো কারো সঙ্গে কথা বলুন',
     previewHi: 'হাই! আপনি কোন দেশ থেকে?', previewReply: 'হ্যালো! পরিচিত হয়ে ভালো লাগলো 👋', previewSeen: '✓✓ দেখেছেন',
     joinTitle: 'কয়েক সেকেন্ডেই শুরু করুন',
     featuresTitle: 'কেন মানুষ HumanChat পছন্দ করে',
@@ -106,16 +102,19 @@ const I18N = {
     featSaveT: 'সেভ করে ফিরে আসুন', featSaveD: 'দুজনে রাজি হলেই গোপন কোড পাবেন, যেকোনো সময় চ্যাটে ফিরতে পারবেন।',
     featSeenT: 'সাথে সাথে + দেখেছেন', featSeenD: 'ম্যাসেজ পৌঁছায় সাথে সাথে, ✓✓ দেখেছেন চিহ্নসহ।',
     howTitle: 'কীভাবে কাজ করে',
-    step1T: 'বেছে নিন ও নিশ্চিত করুন', step1D: 'নিজের জেন্ডার ও কার সঙ্গে কথা বলতে চান বেছে নিন, মানুষ কিনা প্রমাণ করুন।',
-    step2T: 'সাথে সাথে ম্যাচ', step2D: 'পৃথিবীর কোনো এক জায়গার আসল মানুষের সঙ্গে যুক্ত করে দেবো।',
+    step1T: 'বেছে নিন ও নিশ্চিত করুন', step1D: 'নিজের জেন্ডার বেছে নিন, মানুষ কিনা প্রমাণ করুন।',
+    step2T: 'একজনকে বেছে নিন', step2D: 'কে কে অনলাইনে আছেন দেখুন — জেন্ডার ও দেশের পতাকাসহ — যেকোনো একজনকে চাপ দিলেই সরাসরি চ্যাট।',
     step3T: 'চ্যাট করুন, সেভ করুন, ফিরে আসুন', step3D: 'গল্প জমুক — দুজনে সেভ করে যেকোনো সময় আবার ফিরে আসুন।',
     sub: 'লগিন নেই। বিজ্ঞাপন নেই। শুধু নিজের জেন্ডার বেছে নিন, মানুষ কিনা প্রমাণ করুন, আর চ্যাট শুরু করুন।',
     yourGender: 'আপনার জেন্ডার', female: 'নারী', male: 'পুরুষ', nonbinary: 'নন-বাইনারি', other: 'অন্যান্য',
     genderHint: 'আপনি যেটা বেছে নেবেন সেটাই সঙ্গীকে দেখানো হবে। লগিন ছাড়া যাচাই করা যায় না — অনুগ্রহ করে সত্যিটা বেছে নিন।',
-    chatWith: 'আমি কথা বলতে চাই', anyone: 'যেকোনো কারো সঙ্গে',
     adult: 'আমার বয়স ১৮ বছর বা তার বেশি এবং আমি সবার সঙ্গে ভদ্র আচরণ করবো।',
     humanLabel: 'প্রমাণ করুন আপনি মানুষ',
-    start: 'চ্যাট শুরু করুন',
+    start: 'যোগ দিন ও দেখুন কে অনলাইনে',
+    peopleTitle: 'অনলাইনে যারা আছেন',
+    peopleHint: 'যেকোনো একজনকে চাপ দিলেই তার সঙ্গে সরাসরি প্রাইভেট চ্যাট শুরু হবে।',
+    peopleEmpty: 'এখন আর কেউ অনলাইনে নেই। নিচের লবিতে কথা বলুন, অথবা একটু পরে আবার দেখুন।',
+    personOnline: 'অনলাইনে আছেন', personBusy: 'এখন চ্যাটে আছেন', tapToChat: 'চ্যাট করতে চাপ দিন',
     safetyHint: 'রিলসের লিংক শেয়ার করতে পারবেন, কিন্তু ফোন নম্বর ও ছবি দেওয়া যাবে না। অপরিচিত কাউকে ঠিকানা, পাসওয়ার্ড বা টাকা দেবেন না। যেকোনো সময় ব্লক ও রিপোর্ট করতে পারবেন।',
     privacyNote: 'গোপনীয়তা: আপনার দেশের পতাকা চ্যাট সঙ্গীকে দেখানো হয়। চ্যাট এন্ড-টু-এন্ড এনক্রিপ্টেড নয়। নিরাপত্তা ও মডারেশনের জন্য সাইট মালিক চ্যাট পর্যালোচনা করতে পারেন।',
     fromCountry: (c) => c + ' থেকে',
@@ -123,7 +122,7 @@ const I18N = {
     home: 'হোম', backToChat: 'চ্যাটে ফিরুন',
     backToChatWith: (g) => '💬 একজন ' + g + '-এর সঙ্গে আপনার চ্যাট চলছে।',
     oldFriends: 'পুরান বন্ধু',
-    friendsHint: 'এই ডিভাইস থেকে যাদের সঙ্গে কথা বলেছেন। সেভ করা বন্ধুতে চাপ দিলে সেই চ্যাট আবার খুলবে।',
+    friendsHint: 'এই ডিভাইস থেকে যাদের সঙ্গে কথা বলেছেন। বন্ধুতে চাপ দিলে সেই চ্যাট খুলবে।',
     friendSaved: '💾 সেভ করা', friendEnded: 'শেষ হয়েছে', friendActive: 'এখন চ্যাট চলছে',
     friendMessages: (n) => n + 'টি ম্যাসেজ',
     lastTalked: 'শেষ কথা',
@@ -131,17 +130,13 @@ const I18N = {
     resumeHint: 'চ্যাট সেভ করার সময় পাওয়া গোপন কোডটা বসান। যেকোনো ডিভাইস থেকে কাজ করবে।',
     resumeBtn: 'চ্যাটে ফিরুন',
     resumeNote: 'ফিরে আসার সময়ও উপরের মানুষ-যাচাই ও ১৮+ নিশ্চিতকরণ লাগবে।',
-    waitingTitle: 'কথা বলার মতো কাউকে খুঁজছি…', cancel: 'বাতিল',
+    cancel: 'বাতিল',
     lobbyTitle: 'লবি',
-    lobbyHint: 'ম্যাচ হয়নি এখনো? অপেক্ষায় থাকা সবার সঙ্গে এখানে কথা বলুন। আপনার জেন্ডার ও দেশের পতাকা দেখানো হবে। ফোন নম্বর ও ছবি ব্লক থাকে।',
+    lobbyHint: 'অনলাইনে থাকা সবার সঙ্গে এখানে কথা বলুন। আপনার জেন্ডার ও দেশের পতাকা দেখানো হবে। ফোন নম্বর ও ছবি ব্লক থাকে।',
     lobbyEmpty: 'লবিতে এখনো কোনো ম্যাসেজ নেই — হ্যালো বলুন! 👋',
     lobbyPlaceholder: 'লবিতে ম্যাসেজ লিখুন…', lobbyYou: 'আপনি',
-    queueExpiredTitle: 'এখনো কেউ আসেনি',
-    queueExpiredHint: 'সময়ের মধ্যে কথা বলার মতো কাউকে পাওয়া যায়নি। আবার খুঁজতে “আবার খুঁজুন” চাপুন।',
-    searchAgain: 'আবার খুঁজুন',
-    queueExpiredFlash: '⏳ খোঁজার সময় শেষ',
     bannedNotice: 'অনেক রিপোর্ট পাওয়ায় আপনি সাময়িকভাবে ব্যান হয়েছেন। পরে আবার চেষ্টা করুন।',
-    save: 'চ্যাট সেভ', next: 'পরের জন', report: 'রিপোর্ট', block: 'ব্লক',
+    save: 'চ্যাট সেভ', report: 'রিপোর্ট', block: 'ব্লক',
     newCode: 'নতুন কোড', deleteChat: 'সেভ করা চ্যাট মুছুন', leave: 'চ্যাট ছাড়ুন',
     codeIntro: 'আপনার গোপন কোড — যত্নে রাখুন। এই কোড যার কাছে থাকবে সে আপনার হয়ে এই চ্যাট খুলতে পারবে।',
     copy: 'কপি', copied: 'কপি হয়েছে!', savedIt: 'সেভ করেছি',
@@ -159,9 +154,8 @@ const I18N = {
     footer: 'HumanChat · লগিন নেই · বিজ্ঞাপন নেই · শুধু ১৮+ · ভদ্র থাকুন',
     privacyLink: 'গোপনীয়তা', termsLink: 'শর্তাবলি',
     newQuestion: 'উপরে নতুন প্রশ্ন দেওয়া হয়েছে — অনুগ্রহ করে উত্তর দিন।',
-    matchedTitle: '💬 ম্যাচ হয়েছে! হ্যালো বলুন',
+    matchedTitle: '💬 নতুন চ্যাট! হ্যালো বলুন',
     newMessageTitle: '💬 নতুন ম্যাসেজ',
-    waitingHint: 'একটু অপেক্ষা করুন — কেউ এলেই সঙ্গে সঙ্গে যুক্ত করে দেওয়া হবে।',
     partnerIs: (g) => 'কথা হচ্ছে একজন ' + g + '-এর সঙ্গে',
     chosenGender: 'তাদের বেছে নেওয়া জেন্ডার (যাচাই করা নয়)',
     partnerOnline: 'অনলাইনে আছেন', partnerOffline: 'এখন দূরে আছেন',
@@ -173,9 +167,8 @@ const I18N = {
     saveWaitingPartner: 'আপনি সেভ করতে চেয়েছেন। সঙ্গীর সম্মতির অপেক্ষা…',
     partnerWantsSave: 'আপনার সঙ্গী চ্যাটটা সেভ করতে চান। রাজি হলে “চ্যাট সেভ” চাপুন।',
     chatSaved: '✅ চ্যাট সেভ হয়েছে। কোড দিয়ে পরে আবার ফিরে আসতে পারবেন।',
-    confirmBlock: 'এই ব্যক্তিকে ব্লক করবেন? এরপর আর কখনো তার সঙ্গে ম্যাচ হবে না।',
+    confirmBlock: 'এই ব্যক্তিকে ব্লক করবেন? এরপর তিনি আপনার সঙ্গে চ্যাট করতে পারবেন না।',
     confirmDelete: 'দুজনের জন্যই সেভ করা চ্যাটটা মুছে ফেলবেন? এটা ফেরানো যাবে না।',
-    confirmNext: 'এই ব্যক্তিকে ছেড়ে নতুন কাউকে খুঁজবেন?',
     watchReel: 'রিলস দেখুন',
     pickGender: 'আগে আপনার জেন্ডার বেছে নিন।',
     needAdult: 'অনুগ্রহ করে নিশ্চিত করুন আপনার বয়স ১৮ বা তার বেশি।',
@@ -193,7 +186,6 @@ let lang = localStorage.getItem('hc_lang') ||
     .toLowerCase().startsWith('bn') ? 'bn' : 'en');
 let token = localStorage.getItem('hc_token') || null;
 let selectedGender = localStorage.getItem('hc_gender') || null;
-let selectedWant = 'anyone';
 let challenge = null;
 let turnstileSiteKey = null;
 let turnstileToken = null;
@@ -206,7 +198,6 @@ let renderedLastId = null;
 let seenReceiptState = { id: null, seen: false }; // for seen pop animation
 let endedShownFor = null;
 let homeOverride = false; // viewing home while a chat is still active
-let dismissedQueueExpiredAt = null; // expiry notice the user dismissed
 let bannedNoticeShown = false;
 let lastRenderSignature = null;
 let reportReason = 'Harassment or abuse';
@@ -348,14 +339,14 @@ function renderSignature(state) {
   const msgs = conv ? conv.messages : [];
   const last = msgs[msgs.length - 1];
   return JSON.stringify([
-    lang, state.status, homeOverride, state.queueExpiredAt || null,
-    dismissedQueueExpiredAt, state.bannedUntil || null,
+    lang, state.status, homeOverride, state.bannedUntil || null,
+    (state.people || []).map((p) => [p.key, p.gender, p.countryCode, p.busy, p.unread]),
     state.me ? state.me.countryCode : null,
     (state.lobby || []).map((m) => [m.id, m.mine, m.gender, m.countryCode, m.replyTo && m.replyTo.id]),
     (state.savedChats || []).map((c) => [c.id, c.unread, c.lastActivity, c.lastMessage,
       c.partnerCountryCode]),
     (state.friends || []).map((f) => [f.id, f.saved, f.status, f.messageCount,
-      f.lastActivity, f.unread, f.partnerOnline, f.partnerCountryCode]),
+      f.lastActivity, f.unread, f.partnerOnline, f.partnerCountryCode, f.canOpen]),
     conv ? [conv.id, conv.status, conv.saved, conv.iRequestedSave,
       conv.partnerRequestedSave, conv.myResumeCode, conv.partner.gender,
       conv.partner.online, conv.partner.typing, conv.partner.countryCode,
@@ -427,19 +418,16 @@ function stopTitleFlash() {
 }
 function notify(kind) {
   beep();
-  flashTitle(kind === 'matched' ? t().matchedTitle
-    : kind === 'expired' ? t().queueExpiredFlash : t().newMessageTitle);
+  flashTitle(kind === 'matched' ? t().matchedTitle : t().newMessageTitle);
 }
 // Detect a fresh match / new incoming messages by comparing with the
 // previous state. The very first render never notifies.
 function detectNotifications(prev, next) {
   if (!prev || !next) return;
-  if (prev.status === 'waiting' && next.status === 'chatting' && next.conversation) {
+  // Someone tapped you: a direct chat appeared while you were on home.
+  if (prev.status !== 'chatting' && next.status === 'chatting' && next.conversation &&
+      (!prev.conversation || prev.conversation.id !== next.conversation.id)) {
     notify('matched');
-    return;
-  }
-  if (prev.status === 'waiting' && next.status === 'idle' && next.queueExpiredAt) {
-    notify('expired'); // beep + title flash if the tab is hidden
     return;
   }
   const pc = prev.conversation;
@@ -494,14 +482,10 @@ function render(state) {
   lastRenderSignature = signature;
   // Home can be viewed mid-chat without leaving it: the chat keeps
   // polling in the background and the banner leads back to it.
-  const showExpired = state.status === 'idle' && !!state.queueExpiredAt &&
-    state.queueExpiredAt !== dismissedQueueExpiredAt;
-  const showHome = (state.status === 'idle' && !showExpired) ||
+  const showHome = state.status === 'idle' ||
     (homeOverride && state.status === 'chatting');
   const showChat = state.status === 'chatting' && !homeOverride;
   $('view-home').hidden = !showHome;
-  $('view-waiting').hidden = state.status !== 'waiting';
-  $('view-queue-expired').hidden = !showExpired;
   $('view-chat').hidden = !showChat;
   renderLobby(state);
   if (state.bannedUntil && state.bannedUntil > Date.now() && state.status === 'idle') {
@@ -513,12 +497,6 @@ function render(state) {
   }
   document.body.classList.toggle('chatting', showChat);
   if (!showChat) closeChatMenu();
-  if (state.status === 'waiting') {
-    const myCountry = state.me
-      ? countryLabel(state.me.countryCode, state.me.countryName) : '';
-    $('waitingInfo').textContent = t().waitingHint +
-      (myCountry ? ' ' + myCountry : '');
-  }
   const backBanner = $('backToChatBanner');
   backBanner.hidden = !(homeOverride && state.status === 'chatting' && state.conversation);
   if (!backBanner.hidden) {
@@ -527,6 +505,52 @@ function render(state) {
       t().backToChatWith(genderLabel(state.conversation.partner.gender)) +
       (backCountry ? ' ' + t().fromCountry(backCountry) : '');
   }
+  // People online: tap anyone to start a private chat directly.
+  const people = state.people || [];
+  const peopleCard = $('peopleCard');
+  if (peopleCard) {
+    peopleCard.hidden = !token || !showHome;
+    $('peopleEmpty').hidden = people.length > 0;
+    const peopleList = $('peopleList');
+    peopleList.textContent = '';
+    people.forEach((person) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'saved-item person-item';
+      const main = document.createElement('span');
+      main.className = 'friend-main';
+      const title = document.createElement('span');
+      const personCountry = countryLabel(person.countryCode, person.countryName);
+      title.textContent = '🟢 ' + genderIcon(person.gender) + ' ' +
+        genderLabel(person.gender) +
+        (personCountry ? ' · ' + personCountry : '');
+      const meta = document.createElement('span');
+      meta.className = 'friend-meta';
+      meta.textContent = (person.busy ? t().personBusy : t().personOnline) +
+        ' · ' + t().tapToChat;
+      main.append(title, meta);
+      const right = document.createElement('span');
+      if (person.unread > 0) {
+        const badge = document.createElement('span');
+        badge.className = 'badge';
+        badge.textContent = person.unread + ' ' + t().unread;
+        right.appendChild(badge);
+      }
+      btn.append(main, right);
+      btn.onclick = async () => {
+        btn.disabled = true;
+        showError('peopleError', '');
+        try {
+          homeOverride = false;
+          render(await api('/api/people/' + person.key + '/chat', { body: {} }));
+          $('messageInput').focus({ preventScroll: true });
+        } catch (e) { showError('peopleError', e.message); }
+        finally { btn.disabled = false; }
+      };
+      peopleList.appendChild(btn);
+    });
+  }
+
   // saved chats on home
   const saved = state.savedChats || [];
   $('savedCard').hidden = saved.length === 0;
@@ -564,9 +588,10 @@ function render(state) {
   const friendList = $('friendsList');
   friendList.textContent = '';
   friends.forEach((friend) => {
-    const item = document.createElement(friend.saved ? 'button' : 'div');
+    const canOpen = friend.saved || friend.canOpen;
+    const item = document.createElement(canOpen ? 'button' : 'div');
     item.className = 'saved-item friend-item';
-    if (friend.saved) item.type = 'button';
+    if (canOpen) item.type = 'button';
     const main = document.createElement('span');
     main.className = 'friend-main';
     const title = document.createElement('span');
@@ -596,7 +621,7 @@ function render(state) {
       : friend.saved ? t().friendSaved : t().friendEnded;
     right.appendChild(pill);
     item.append(main, right);
-    if (friend.saved) {
+    if (canOpen) {
       item.onclick = async () => {
         try {
           homeOverride = false;
@@ -958,8 +983,7 @@ function pollDelay() {
   const status = currentState ? currentState.status : 'idle';
   // On the home screen mid-chat, poll a little slower: the banner and
   // lists don't need chat-speed updates.
-  let delay = status === 'chatting' ? (homeOverride ? 3000 : 1500)
-    : status === 'waiting' ? 2000 : 8000;
+  let delay = status === 'chatting' ? (homeOverride ? 3000 : 1500) : 4000;
   if (pollFailures > 0) delay = Math.min(delay * 2 ** pollFailures, 20000);
   return delay;
 }
@@ -968,11 +992,11 @@ function schedulePoll() {
   if (pollTimer) clearTimeout(pollTimer);
   const status = currentState ? currentState.status : 'idle';
   if (document.hidden && !sseConnected &&
-      !(token && (status === 'waiting' || status === 'chatting'))) {
+      !(token && status === 'chatting')) {
     return; // paused; visibilitychange resumes
   }
-  // While hidden but waiting/chatting without SSE, poll slower (5s) —
-  // just enough for the match/new-message title flash to fire. With SSE
+  // While hidden but chatting without SSE, poll slower (5s) —
+  // just enough for the new-message title flash to fire. With SSE
   // live, events arrive instantly even hidden; poll is a 30s safety net.
   const delay = document.hidden && !sseConnected
     ? Math.max(pollDelay(), 5000) : pollDelay();
@@ -1009,7 +1033,7 @@ async function poll() {
 }
 
 // ------------------------------------------------------ real-time (SSE) --
-// Instant delivery: the server pushes state the moment a match, message
+// Instant delivery: the server pushes state the moment a direct chat, message
 // or typing happens. EventSource cannot send an Authorization header, so
 // we fetch a short-lived single-use ticket first (the long-lived token
 // never goes in a URL). Any SSE failure falls back to adaptive polling
@@ -1094,12 +1118,6 @@ document.querySelectorAll('#genderRow .choice').forEach((btn) => {
     document.querySelectorAll('#genderRow .choice').forEach((b) => b.classList.toggle('selected', b === btn));
   };
 });
-document.querySelectorAll('#wantRow .choice').forEach((btn) => {
-  btn.onclick = () => {
-    selectedWant = btn.dataset.want;
-    document.querySelectorAll('#wantRow .choice').forEach((b) => b.classList.toggle('selected', b === btn));
-  };
-});
 $('captchaRefresh').onclick = loadChallenge;
 $('langToggle').onclick = () => {
   lang = lang === 'en' ? 'bn' : 'en';
@@ -1119,7 +1137,7 @@ $('startBtn').onclick = async () => {
     validateJoin();
     $('startBtn').disabled = true;
     const joined = await api('/api/join', {
-      body: { gender: selectedGender, wantGender: selectedWant, adult: true, queue: true, ...humanBody() },
+      body: { gender: selectedGender, adult: true, ...humanBody() },
     });
     if (joined.token) { token = joined.token; localStorage.setItem('hc_token', token); }
     homeOverride = false;
@@ -1174,28 +1192,6 @@ $('lobbyForm').onsubmit = async (e) => {
   } catch (err) {
     showError('lobbyError', err.message);
   } finally { $('lobbySendBtn').disabled = false; input.focus(); }
-};
-
-$('cancelWaitBtn').onclick = async () => {
-  try { render(await api('/api/queue/leave', { body: {} })); } catch (e) { /* poll fixes */ }
-};
-// Queue search expired: one tap to search again (same identity/gender
-// choices), or dismiss back to home.
-$('searchAgainBtn').onclick = async () => {
-  showError('queueExpiredError', '');
-  try {
-    $('searchAgainBtn').disabled = true;
-    render(await api('/api/queue', { body: {} }));
-    connectEvents();
-  } catch (e) {
-    showError('queueExpiredError', e.message);
-  } finally { $('searchAgainBtn').disabled = false; }
-};
-$('expiredHomeBtn').onclick = async () => {
-  dismissedQueueExpiredAt = currentState ? currentState.queueExpiredAt : null;
-  lastRenderSignature = null;
-  if (currentState) render(currentState);
-  try { render(await api('/api/queue/leave', { body: {} })); } catch (e) { /* poll fixes */ }
 };
 
 function convId() { return currentState && currentState.conversation && currentState.conversation.id; }
@@ -1271,7 +1267,6 @@ document.addEventListener('keydown', (e) => {
     $('menuBtn').focus({ preventScroll: true });
   }
 });
-$('nextBtn').onclick = () => { if (confirm(t().confirmNext)) convAction('leave', { next: true }); };
 $('leaveBtn').onclick = () => { closeChatMenu(); convAction('leave', {}); };
 $('blockBtn').onclick = () => {
   closeChatMenu();

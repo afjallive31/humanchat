@@ -60,7 +60,7 @@
         <li data-i18n="chipNoLogin">✓ No login</li>
         <li data-i18n="chipNoAds">✓ No ads</li>
         <li data-i18n="chipFree">✓ Free</li>
-        <li data-i18n="chipInstant">⚡ Instant match</li>
+        <li data-i18n="chipInstant">⚡ Talk to anyone</li>
       </ul>
       <div class="hero-chat-preview" aria-hidden="true">
         <div class="preview-row theirs"><span class="preview-flag">🇧🇩</span><span class="preview-bubble" data-i18n="previewHi">Hi! Where are you from?</span></div>
@@ -80,14 +80,6 @@
       </div>
       <p class="hint" data-i18n="genderHint">Shown to your chat partner as the gender you chose. Without login it cannot be verified — please be honest.</p>
 
-      <label class="field-label" data-i18n="chatWith">I want to chat with</label>
-      <div class="choice-row" id="wantRow" role="radiogroup">
-        <button type="button" class="choice selected" data-want="anyone" data-i18n="anyone">Anyone</button>
-        <button type="button" class="choice" data-want="female">♀ <span data-i18n="female">Woman</span></button>
-        <button type="button" class="choice" data-want="male">♂ <span data-i18n="male">Man</span></button>
-        <button type="button" class="choice" data-want="nonbinary">⚧ <span data-i18n="nonbinary">Non-binary</span></button>
-      </div>
-
       <label class="check-row">
         <input type="checkbox" id="adultCheck">
         <span data-i18n="adult">I am 18 years or older and I will treat people with respect.</span>
@@ -105,11 +97,19 @@
       </div>
 
       <p id="joinError" class="error" hidden></p>
-      <button id="startBtn" class="primary-btn" type="button" data-i18n="start">Start chatting</button>
+      <button id="startBtn" class="primary-btn" type="button" data-i18n="start">Join &amp; see who's online</button>
       <p class="hint" data-i18n="safetyHint">You can share Reels links, but phone numbers and photos are not allowed. Never share your address, passwords or money with a stranger. You can block and report anyone at any time.</p>
       <p class="hint" data-i18n="privacyNote">Privacy: your country flag is shown to your chat partner. Chats are not end-to-end encrypted. For safety and moderation, chats may be reviewed by the site owner.</p>
     </div>
 
+    </div>
+
+    <div class="card" id="peopleCard" hidden>
+      <h2 data-i18n="peopleTitle">People online</h2>
+      <p class="hint" data-i18n="peopleHint">Tap a person to start a private chat with them directly.</p>
+      <p id="peopleError" class="error" hidden></p>
+      <div id="peopleList"></div>
+      <p id="peopleEmpty" class="hint" data-i18n="peopleEmpty" hidden>No one else is online right now. Talk in the lobby below, or check back in a moment.</p>
     </div>
 
     <div class="card" id="savedCard" hidden>
@@ -163,8 +163,8 @@
     <section class="home-section how" aria-labelledby="howTitle">
       <h2 class="section-title" id="howTitle" data-i18n="howTitle">How it works</h2>
       <ol class="steps">
-        <li><span class="step-num">1</span><div><h3 data-i18n="step1T">Choose &amp; confirm</h3><p data-i18n="step1D">Pick your gender, who you want to meet, and prove you are human.</p></div></li>
-        <li><span class="step-num">2</span><div><h3 data-i18n="step2T">Get matched instantly</h3><p data-i18n="step2D">We connect you with a real person somewhere in the world.</p></div></li>
+        <li><span class="step-num">1</span><div><h3 data-i18n="step1T">Choose &amp; confirm</h3><p data-i18n="step1D">Pick your gender and prove you are human.</p></div></li>
+        <li><span class="step-num">2</span><div><h3 data-i18n="step2T">Pick a person</h3><p data-i18n="step2D">See who is online — gender and country flag — and tap anyone to chat directly.</p></div></li>
         <li><span class="step-num">3</span><div><h3 data-i18n="step3T">Chat, save, return</h3><p data-i18n="step3D">Enjoy the conversation — save it together and resume anytime.</p></div></li>
       </ol>
     </section>
@@ -181,20 +181,10 @@
     </div>
   </section>
 
-  <!-- WAITING -->
-  <section id="view-waiting" class="view" hidden>
-    <div class="card center">
-      <div class="spinner" aria-hidden="true"></div>
-      <h2 data-i18n="waitingTitle">Looking for someone to chat with…</h2>
-      <p class="sub" id="waitingInfo" data-i18n="waitingHint">Hang tight — we will connect you as soon as someone joins.</p>
-      <button id="cancelWaitBtn" class="secondary-btn" type="button" data-i18n="cancel">Cancel</button>
-    </div>
-  </section>
-
-  <!-- LOBBY: public waiting-room chat, shown while waiting / on home -->
+  <!-- LOBBY: public chat, shown on home after joining -->
   <section id="lobbyCard" class="card lobby-card" hidden aria-labelledby="lobbyTitle">
     <h2 id="lobbyTitle">💬 <span data-i18n="lobbyTitle">Lobby</span></h2>
-    <p class="hint" data-i18n="lobbyHint">No match yet? Talk here with everyone who is waiting. Your gender and country flag are shown. Phone numbers and photos are blocked.</p>
+    <p class="hint" data-i18n="lobbyHint">Talk here with everyone who is online. Your gender and country flag are shown. Phone numbers and photos are blocked.</p>
     <div id="lobbyMessages" class="lobby-messages" aria-live="polite"></div>
     <p id="lobbyEmpty" class="hint" data-i18n="lobbyEmpty">No lobby messages yet — say hello! 👋</p>
     <p id="lobbyError" class="error" hidden></p>
@@ -212,18 +202,6 @@
     </form>
   </section>
 
-  <!-- QUEUE EXPIRED -->
-  <section id="view-queue-expired" class="view" hidden>
-    <div class="card center">
-      <div class="queue-expired-icon" aria-hidden="true">⏳</div>
-      <h2 data-i18n="queueExpiredTitle">No one joined yet</h2>
-      <p class="sub" data-i18n="queueExpiredHint">We could not find someone to chat with in time. Tap “Search again” to keep looking.</p>
-      <p id="queueExpiredError" class="error" hidden></p>
-      <button id="searchAgainBtn" class="primary-btn" type="button" data-i18n="searchAgain">Search again</button>
-      <button id="expiredHomeBtn" class="secondary-btn" type="button" data-i18n="home">Home</button>
-    </div>
-  </section>
-
   <!-- CHAT -->
   <section id="view-chat" class="view" hidden>
     <div class="chat-head card">
@@ -234,7 +212,6 @@
       <div class="chat-actions">
         <button id="homeBtn" class="ghost-btn" type="button" aria-label="Home / হোম" title="Home / হোম">🏠 <span data-i18n="home">Home</span></button>
         <button id="saveBtn" class="ghost-btn" type="button" aria-label="Save chat" title="Save chat">💾 <span data-i18n="save">Save chat</span></button>
-        <button id="nextBtn" class="ghost-btn" type="button" aria-label="Next partner" title="Next partner">⏭ <span data-i18n="next">Next</span></button>
         <div class="menu-wrap">
           <button id="menuBtn" class="ghost-btn menu-btn" type="button" aria-label="Menu / মেনু" title="Menu / মেনু" aria-haspopup="menu" aria-expanded="false" aria-controls="chatMenu">⋮</button>
           <div id="chatMenu" class="chat-menu" role="menu" aria-label="Chat options / চ্যাটের অপশন" hidden>
