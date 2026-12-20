@@ -58,6 +58,24 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   (deleted unless mutually saved, same as Leave), then a chat with another online person
   opens automatically (idle people first, never the partner just left). If
   nobody else is online, you land on the online-people list instead
+- When the stranger leaves, the chat stays on screen as an ended
+  card instead of silently dropping home: red/green header dots,
+  **Stranger left / অপরিচিত চলে গেছেন** with flag + From country
+  (no online count — counts stay owner-only), a red
+  **Stranger left the chat. / অপরিচিত চ্যাট ছেড়ে গেছেন।** system
+  line, then **Chat over. Talk to someone new? / চ্যাট শেষ। নতুন
+  কারো সাথে কথা বলবে?** with **Home** and **New chat / নতুন চ্যাট**
+  side by side (New chat auto-connects with someone new, never the
+  stranger who just left; nobody else online → home auto-waiting).
+  The composer disappears and the ended chat is read-only. A
+  full-width **🔖 Save chat** button appears below only while the
+  mutual 2-day save can still work (conversation still active,
+  partner there to accept) and reuses that flow — once the stranger
+  has left it is hidden, because the unsaved chat is already deleted
+  server-side; there is no save-on-this-phone/download. The ended
+  view is only the copy already on that screen (memory only, never
+  stored); chats you end yourself (leave/next/block/report) do not
+  show the card
 - Tap **⋮ → 🏠 Home** while chatting to visit the home page without leaving the chat;
   a "Back to chat" banner returns you. **Messaging comes first on
   home**: the join card with a big **Start Chatting / কথা শুরু করো**

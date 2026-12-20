@@ -1136,16 +1136,19 @@ function nextCandidate(identity, excludeId) {
 // current chats with an unread badge, like a tapped direct chat).
 // Nobody eligible -> the presser becomes the waiter and the next
 // Start pairs with them. Already chatting -> never hijack that chat.
-function tryAutoConnect(identity) {
+function tryAutoConnect(identity, excludeId = null) {
   if (!identity || isBanned(identity)) return null;
   if (isBusy(identity)) { clearAutoWaiting(identity); return null; }
   identity.currentConversationId = null; // stale/ended pointer, if any
   // A direct chat that arrived while busy is still waiting unread:
   // Start opens that one instead of creating yet another chat. (A
   // mutually saved chat the user left on purpose is not reopened.)
+  // The ended card's New chat excludes the stranger who just left,
+  // so their still-open chat is not reopened either.
   const waitingChat = Object.values(state.conversations)
     .filter((c) => c.status === 'active' &&
-      c.participants.includes(identity.id) && !isSavedChat(c))
+      c.participants.includes(identity.id) && !isSavedChat(c) &&
+      (!excludeId || !c.participants.includes(excludeId)))
     .sort((a, b) => b.lastActivity - a.lastActivity)[0];
   if (waitingChat) {
     clearAutoWaiting(identity);
@@ -1155,7 +1158,7 @@ function tryAutoConnect(identity) {
     return waitingChat;
   }
   const eligible = Object.values(state.identities)
-    .filter((other) => autoEligible(identity, other));
+    .filter((other) => other.id !== excludeId && autoEligible(identity, other));
   const waiters = eligible
     .filter((other) => !isBusy(other) && isAutoWaiting(other))
     .sort((a, b) => a.autoWaitingSince - b.autoWaitingSince);
@@ -1440,6 +1443,9 @@ function publicConversation(conv, identity, sinceMsgId) {
     endedByMe: conv.endedBy === identity.id,
     partnerLeft: conv.status === 'ended' && conv.endedBy !== identity.id,
     partner: {
+      // Opaque handle (same as the people list) so the ended card's
+      // New chat can exclude the stranger who just left.
+      key: personKey(partner.id),
       gender: partner.gender, // chosen by the partner; not verified
       ...publicCountry(partner), // flag + country name; never the IP
       online: now() - partner.lastSeen < 90 * 1000,
@@ -2146,7 +2152,10 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       return sendJson(res, 429, { error: ERR.tooFast });
     }
     if (isBanned(identity)) return sendJson(res, 403, { error: ERR.banned(identity) });
-    tryAutoConnect(identity);
+    // Ended card New chat: exclude the stranger who just left.
+    const excluded = body.excludePersonKey
+      ? identityByPersonKey(body.excludePersonKey) : null;
+    tryAutoConnect(identity, excluded ? excluded.id : null);
     return sendJson(res, 200, stateFor(identity));
   }
   // Stop waiting for an auto-connect (e.g. the user started typing in
