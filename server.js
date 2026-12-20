@@ -636,7 +636,7 @@ function staticEntry(full) {
   const version = crypto.createHash('sha256').update(body).digest('hex').slice(0, 12);
   if (path.extname(full) === '.html') {
     let html = body.toString('utf8');
-    for (const asset of ['app.js', 'style.css', 'admin.js']) {
+    for (const asset of ['app.js', 'style.css', 'admin.js', 'favicon.svg']) {
       const assetEntry = staticEntry(path.join(PUBLIC_DIR, asset));
       if (assetEntry) {
         html = html.split('"/' + asset + '"')
