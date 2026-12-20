@@ -10,7 +10,11 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - **We keep no chat history: a chat is deleted as soon as you both leave it.
   Only a reported chat is kept, for safety review. You must be 18 or older to
   use this site.** There is no save/resume feature and no resume code
-- **Dark / light mode**: 🌙/☀️ toggle in the top bar; default follows the
+- **Three-dot (⋮) menus hold every shortcut**: the home top bar is just the
+  logo + ⋮ (theme 🌙/☀️, English/বাংলা language, install app, Privacy,
+  Terms); the chat ⋮ holds Home, theme, language, Report, Block and Leave.
+  Menus close on outside tap/Escape and support arrow keys.
+- **Dark / light mode**: 🌙/☀️ toggle in the ⋮ menus; default follows the
   system, the choice is remembered on the device (applied pre-paint by
   `public/boot.js`, which also starts the bootstrap fetch in parallel with
   CSS/JS so Start Chatting needs fewer round trips; returning users with
@@ -21,11 +25,10 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   history is deleted (same as Leave), then a chat with another online person
   opens automatically (idle people first, never the partner just left). If
   nobody else is online, you land on the online-people list instead
-- Tap **🏠 Home** while chatting to visit the home page without leaving the chat;
+- Tap **⋮ → 🏠 Home** while chatting to visit the home page without leaving the chat;
   a "Back to chat" banner returns you. Home lists your **current chats** only
   (gender, last talked, message count) — ended chats are deleted, not listed
 - Block and report are built in; anyone can join with anyone automatically
-- English / বাংলা interface toggle
 - Stylish product landing page: gradient/glass hero with live badge, trust
   chips and a chat preview, feature cards (no login, no ads, country flag,
   Reels, no chat history, seen receipts) and how-it-works steps — system fonts
@@ -308,7 +311,7 @@ Cloudflare Turnstile is free and much stronger:
   a chat is going; ended chats are deleted and only reported chats are kept, for
   safety review. Say so in your privacy notice.
 - Bilingual **Privacy** (`/privacy`) and **Terms** (`/terms`) pages are included and
-  linked from the home footer; review them and check the laws that apply to you (anonymous chat
+  linked from the home ⋮ menu; review them and check the laws that apply to you (anonymous chat
   with strangers attracts misuse; the 18+ gate, block and report tools help but do not
   remove your responsibility as the operator).
 - **SEO**: `/sitemap.xml` (home, privacy, terms) referenced from `robots.txt`, plus
