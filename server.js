@@ -31,7 +31,6 @@ const MAX_MESSAGE_LEN = 1000;
 const MAX_MESSAGES_PER_CHAT = 2000;
 const CHALLENGE_TTL_MS = 10 * 60 * 1000; // signed challenges stay valid 10 minutes
 const QUEUE_STALE_MS = 5 * 60 * 1000;
-const UNSAVED_ENDED_TTL_MS = 30 * 60 * 1000;
 
 // Every user-facing error is bilingual (বাংলা + English); the client
 // shows it as-is, so Bengali users are never stuck with English-only text.
@@ -67,6 +66,7 @@ let state = {
   queue: [],         // [{identityId, ts}]
   conversations: {}, // id -> {id, participants:[a,b], messages:[], saved, saveRequests:{}, codes:{id:{hash,plain}}, status, endedBy, createdAt, lastActivity, readAt:{}, typingAt:{}}
   reports: [],       // [{id, reporterId, reportedId, conversationId, reason, recentMessages, ts}]
+  lifetime: null,    // persistent all-time counters, see ensureLifetime()
 };
 
 let pgPool = null;
@@ -328,16 +328,125 @@ function clearAdminCookie(res) {
   res.setHeader('Set-Cookie', ADMIN_COOKIE + '=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
 }
 
+
+// ------------------------------------------------- lifetime counters ----
+// All-time totals for the owner dashboard. These only ever increase:
+// deleting/expireing chats, trimming messages, dropping old identities
+// or old reports must never make the owner's numbers go down. They live
+// in the persisted state, so they survive restarts/deploys with the data.
+const LIFETIME_FIELDS = {
+  messages: 'totalMessagesEver',
+  users: 'totalUsersEver',
+  chats: 'totalChatsEver',
+  saved: 'totalSavedChatsEver',
+  reports: 'totalReportsEver',
+};
+const dayFmt = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+function dayKey(ts) { return dayFmt.format(new Date(ts)); }
+function emptyDay() { return { messages: 0, users: 0, chats: 0, saved: 0, reports: 0 }; }
+
+function storedCounts() {
+  const conversations = Object.values(state.conversations);
+  return {
+    messages: conversations.reduce((sum, c) => sum + c.messages.length, 0),
+    users: Object.keys(state.identities).length,
+    chats: conversations.length,
+    saved: conversations.filter((c) => c.saved).length,
+    reports: state.reports.length,
+  };
+}
+
+// Create/normalize counters. On first run, seed from whatever data is
+// already stored (including per-day history from timestamps) so numbers
+// from before this feature are not lost. Afterwards, totals are raised
+// to at least the currently-stored counts — never lowered.
+function ensureLifetime() {
+  const fresh = !state.lifetime || typeof state.lifetime !== 'object';
+  if (fresh) {
+    state.lifetime = {
+      totalMessagesEver: 0, totalUsersEver: 0, totalChatsEver: 0,
+      totalSavedChatsEver: 0, totalReportsEver: 0, daily: {},
+    };
+  }
+  const lt = state.lifetime;
+  if (!lt.daily || typeof lt.daily !== 'object') lt.daily = {};
+  let changed = fresh;
+  for (const field of Object.values(LIFETIME_FIELDS)) {
+    if (!Number.isFinite(lt[field]) || lt[field] < 0) { lt[field] = 0; changed = true; }
+  }
+  if (fresh) {
+    const cutoff = now() - 30 * 24 * 3600 * 1000;
+    const seedDay = (kind, ts) => {
+      if (!ts || ts < cutoff) return;
+      const key = dayKey(ts);
+      if (!lt.daily[key]) lt.daily[key] = emptyDay();
+      lt.daily[key][kind] += 1;
+    };
+    Object.values(state.identities).forEach((i) => seedDay('users', i.createdAt));
+    Object.values(state.conversations).forEach((c) => {
+      seedDay('chats', c.createdAt);
+      if (c.saved) seedDay('saved', c.lastActivity || c.createdAt);
+      c.messages.forEach((m) => seedDay('messages', m.ts));
+    });
+    state.reports.forEach((r) => seedDay('reports', r.ts));
+  }
+  const stored = storedCounts();
+  for (const [kind, field] of Object.entries(LIFETIME_FIELDS)) {
+    if (lt[field] < stored[kind]) { lt[field] = stored[kind]; changed = true; }
+  }
+  // Keep only the last 30 days of daily breakdown (totals stay forever).
+  const keys = Object.keys(lt.daily).sort();
+  while (keys.length > 30) { delete lt.daily[keys.shift()]; changed = true; }
+  return changed;
+}
+
+function bumpLifetime(kind) {
+  // Cheap path: full seeding/max-check runs at load and on admin reads,
+  // not on every message.
+  if (!state.lifetime) ensureLifetime();
+  const lt = state.lifetime;
+  lt[LIFETIME_FIELDS[kind]] += 1;
+  const key = dayKey(now());
+  if (!lt.daily[key]) lt.daily[key] = emptyDay();
+  lt.daily[key][kind] += 1;
+  const keys = Object.keys(lt.daily).sort();
+  while (keys.length > 30) delete lt.daily[keys.shift()];
+  // Caller already persist()s for the underlying change.
+}
+
+function lifetimeStats() {
+  ensureLifetime();
+  const lt = state.lifetime;
+  const daily = Object.keys(lt.daily).sort().map((date) => ({
+    date, ...emptyDay(), ...lt.daily[date],
+  }));
+  return {
+    totalMessagesEver: lt.totalMessagesEver,
+    totalUsersEver: lt.totalUsersEver,
+    totalChatsEver: lt.totalChatsEver,
+    totalSavedChatsEver: lt.totalSavedChatsEver,
+    totalReportsEver: lt.totalReportsEver,
+    daily,
+  };
+}
+
 function adminStats() {
   const conversations = Object.values(state.conversations);
+  const lifetime = lifetimeStats();
   return {
     online: onlineCount(),
     waiting: state.queue.length,
+    // Currently-stored counts (can go down as old chats expire)…
     totalIdentities: Object.keys(state.identities).length,
     totalConversations: conversations.length,
     totalMessages: conversations.reduce((sum, c) => sum + c.messages.length, 0),
     savedChats: conversations.filter((c) => c.saved).length,
     reportsCount: state.reports.length,
+    // …and all-time counters that never go down.
+    ...lifetime,
+    lifetime,
   };
 }
 
@@ -478,6 +587,7 @@ function tryMatch(identity) {
       typingAt: {},
     };
     state.conversations[conv.id] = conv;
+    bumpLifetime('chats');
     other.currentConversationId = conv.id;
     identity.currentConversationId = conv.id;
     persist();
@@ -523,26 +633,18 @@ setInterval(() => {
     return keep;
   });
   if (state.queue.length !== queueBefore) changed = true;
-  for (const id of Object.keys(state.conversations)) {
-    const conv = state.conversations[id];
-    if (!conv.saved && conv.status === 'ended' && t - (conv.endedAt || conv.lastActivity) > UNSAVED_ENDED_TTL_MS) {
-      for (const pid of conv.participants) {
-        const p = state.identities[pid];
-        if (p && p.currentConversationId === id) p.currentConversationId = null;
-        notifyIds.add(pid);
-      }
-      delete state.conversations[id];
-      changed = true;
-    }
-  }
-  // Drop identities inactive for 180 days that hold no saved chat.
-  const savedOwners = new Set();
+  // All conversations are retained (owner's decision): ended unsaved
+  // chats are NOT auto-deleted, so the admin can open any past chat.
+  // Users still cannot reopen an unsaved ended chat.
+  // Drop identities inactive for 180 days that have no conversations
+  // at all (identities in retained chats are kept with their chats).
+  const chatOwners = new Set();
   Object.values(state.conversations).forEach((c) => {
-    if (c.saved) c.participants.forEach((p) => savedOwners.add(p));
+    c.participants.forEach((p) => chatOwners.add(p));
   });
   for (const id of Object.keys(state.identities)) {
     const ident = state.identities[id];
-    if (t - ident.lastSeen > 180 * 24 * 3600 * 1000 && !savedOwners.has(id)) {
+    if (t - ident.lastSeen > 180 * 24 * 3600 * 1000 && !chatOwners.has(id)) {
       if (ident.tokenHash) tokenIndex.delete(ident.tokenHash);
       delete state.identities[id];
       changed = true;
@@ -1079,6 +1181,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
         createdAt: now(), lastSeen: now(), blocked: [], currentConversationId: null,
       };
       state.identities[identity.id] = identity;
+      bumpLifetime('users');
       tokenIndex.set(identity.tokenHash, identity.id);
     } else {
       identity.gender = body.gender;
@@ -1211,6 +1314,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
         id: uid(), senderId: identity.id, text, ts: now(),
         ...(clientId ? { clientId } : {}),
       });
+      bumpLifetime('messages');
       if (conv.messages.length > MAX_MESSAGES_PER_CHAT) {
         conv.messages = conv.messages.slice(-MAX_MESSAGES_PER_CHAT);
       }
@@ -1245,6 +1349,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       conv.saveRequests[identity.id] = true;
       if (conv.participants.every((p) => conv.saveRequests[p])) {
         conv.saved = true;
+        bumpLifetime('saved');
         for (const pid of conv.participants) {
           const code = newResumeCode();
           conv.codes[pid] = { hash: sha256(normalizeCode(code)), plain: code };
@@ -1295,7 +1400,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
         })),
         ts: now(),
       });
-      if (state.reports.length > 1000) state.reports = state.reports.slice(-1000);
+      bumpLifetime('reports');
       if (body.block === true && !identity.blocked.includes(partner.id)) {
         identity.blocked.push(partner.id);
         endConversation(conv, identity.id); // notifies both sides
@@ -1345,6 +1450,7 @@ server.headersTimeout = 80000;
 
 loadState().then(() => {
   rebuildTokenIndex();
+  if (ensureLifetime()) persist(); // seed all-time counters from stored data
   server.listen(PORT, () => console.log('HumanChat listening on port ' + PORT));
 }).catch((e) => {
   console.error('HumanChat failed to start:', e);

@@ -47,8 +47,12 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - Identity = a random token kept in the browser's local storage. No name, email or password.
 - Storage: if `DATABASE_URL` is set, state is kept in Postgres (one JSONB document —
   simple and fine for a small site). Otherwise a local `data.json` file is used (testing only).
-- Unsaved chats are deleted 30 minutes after they end. Saved chats stay until a participant
-  deletes them. Identities inactive for 180 days with no saved chat are removed.
+- All chats are retained: ended unsaved chats are **not** auto-deleted, so the owner can
+  open any past chat in the admin dashboard (users still cannot reopen an unsaved ended
+  chat). Saved chats stay until a participant deletes them. Identities inactive for
+  180 days with no conversations at all are removed. Each chat keeps at most the latest
+  2,000 messages. Note storage grows over time — state is one JSONB document, so for a
+  busy site plan a move to proper tables / archiving.
 - Safety built in: 18+ confirmation, report (stores the last 10 messages for review),
   block (blocked pairs are never re-matched), rate limits on joining/resuming/messaging,
   1,000-character message limit. Reels/short-video links (Facebook, Instagram, YouTube
@@ -91,8 +95,9 @@ Security notes:
 - Sign-in sets a signed, expiring (2-hour, rotating/sliding) session token in an
   **HttpOnly, SameSite=Strict** cookie (`Secure` on HTTPS). Changing `ADMIN_PASSWORD`
   invalidates all existing admin sessions; logging out revokes that session.
-- Totals count what is currently stored: unsaved chats are deleted 30 minutes after
-  they end, and each chat keeps at most the latest 2,000 messages.
+- The dashboard shows all-time lifetime counters (messages, people, chats, saved chats,
+  reports, plus a last-30-days daily breakdown) that only ever increase — deleting a
+  chat never lowers them — alongside currently-stored counts and online/waiting.
 - Because the owner can review chats, the public home page carries a privacy note
   saying chats are not end-to-end encrypted and the owner may review chats and
   reports for safety/moderation. Keep that note if you change the home page.
