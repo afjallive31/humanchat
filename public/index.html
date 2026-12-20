@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>HumanChat — talk to a real human, no login, no ads</title>
 <meta name="description" content="HumanChat connects you with another person anywhere in the world. No login, no ads. Choose your gender, prove you are human, and start chatting. Save a chat together and resume it later with a secret code.">
 <link rel="stylesheet" href="/style.css">
@@ -12,7 +12,6 @@
 <header class="topbar">
   <div class="brand">💬 HumanChat</div>
   <div class="topbar-right">
-    <span id="stats" class="stats"></span>
     <button id="langToggle" class="ghost-btn" type="button">বাংলা</button>
   </div>
 </header>
@@ -85,7 +84,7 @@
     <div class="card center">
       <div class="spinner" aria-hidden="true"></div>
       <h2 data-i18n="waitingTitle">Looking for someone to chat with…</h2>
-      <p class="sub" id="waitingInfo"></p>
+      <p class="sub" id="waitingInfo" data-i18n="waitingHint">Hang tight — we will connect you as soon as someone joins.</p>
       <button id="cancelWaitBtn" class="secondary-btn" type="button" data-i18n="cancel">Cancel</button>
     </div>
   </section>
@@ -93,13 +92,13 @@
   <!-- CHAT -->
   <section id="view-chat" class="view" hidden>
     <div class="chat-head card">
-      <div>
+      <div class="partner-info">
         <div id="partnerTitle" class="partner-title"></div>
         <div id="partnerSub" class="hint"></div>
       </div>
       <div class="chat-actions">
-        <button id="saveBtn" class="ghost-btn" type="button">💾 <span data-i18n="save">Save chat</span></button>
-        <button id="nextBtn" class="ghost-btn" type="button">⏭ <span data-i18n="next">Next</span></button>
+        <button id="saveBtn" class="ghost-btn" type="button" aria-label="Save chat" title="Save chat">💾 <span data-i18n="save">Save chat</span></button>
+        <button id="nextBtn" class="ghost-btn" type="button" aria-label="Next partner" title="Next partner">⏭ <span data-i18n="next">Next</span></button>
         <button id="menuBtn" class="ghost-btn" type="button" aria-label="Menu">⋯</button>
       </div>
       <div id="chatMenu" class="chat-menu" hidden>
@@ -123,11 +122,11 @@
     <div id="messages" class="messages"></div>
     <div id="typingRow" class="typing" hidden></div>
 
+    <p id="chatError" class="error chat-error" hidden></p>
     <form id="sendForm" class="send-row">
-      <input id="messageInput" autocomplete="off" maxlength="1000">
+      <input id="messageInput" autocomplete="off" maxlength="1000" enterkeyhint="send">
       <button class="primary-btn send-btn" type="submit" data-i18n="send">Send</button>
     </form>
-    <p id="chatError" class="error" hidden></p>
   </section>
 </main>
 

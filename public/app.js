@@ -27,7 +27,7 @@ const I18N = {
     rHarass: 'Harassment or abuse', rSexual: 'Sexual content', rSpam: 'Spam or scam', rMinor: 'Seems under 18',
     reportBlockLabel: 'Also block this person and end the chat', reportSend: 'Send report',
     footer: 'HumanChat · No login · No ads · 18+ only · Be kind',
-    online: 'online now', waiting: 'waiting',
+    waitingHint: 'Hang tight — we will connect you as soon as someone joins.',
     partnerIs: (g) => 'Chatting with a ' + g,
     chosenGender: 'Gender chosen by them (not verified)',
     partnerOnline: 'Online', partnerOffline: 'Away right now',
@@ -77,7 +77,7 @@ const I18N = {
     rHarass: 'হয়রানি বা গালাগালি', rSexual: 'যৌন বিষয়বস্তু', rSpam: 'স্প্যাম বা প্রতারণা', rMinor: 'বয়স ১৮-এর কম মনে হচ্ছে',
     reportBlockLabel: 'এই ব্যক্তিকে ব্লক করে চ্যাট শেষও করুন', reportSend: 'রিপোর্ট পাঠান',
     footer: 'HumanChat · লগিন নেই · বিজ্ঞাপন নেই · শুধু ১৮+ · ভদ্র থাকুন',
-    online: 'জন অনলাইনে', waiting: 'জন অপেক্ষায়',
+    waitingHint: 'একটু অপেক্ষা করুন — কেউ এলেই সঙ্গে সঙ্গে যুক্ত করে দেওয়া হবে।',
     partnerIs: (g) => 'কথা হচ্ছে একজন ' + g + '-এর সঙ্গে',
     chosenGender: 'তাদের বেছে নেওয়া জেন্ডার (যাচাই করা নয়)',
     partnerOnline: 'অনলাইনে আছেন', partnerOffline: 'এখন দূরে আছেন',
@@ -112,6 +112,7 @@ let turnstileToken = null;
 let currentState = null;
 let pollTimer = null;
 let lastMessageCount = -1;
+let lastRenderSignature = null;
 let reportReason = 'Harassment or abuse';
 
 const $ = (id) => document.getElementById(id);
@@ -147,7 +148,7 @@ async function loadChallenge() {
     challenge = await api('/api/challenge', { body: {} });
     $('captchaQuestion').textContent = challenge.question;
     $('captchaAnswer').value = '';
-  } catch (e) { /* stats poll will retry */ }
+  } catch (e) { /* next poll will retry */ }
 }
 
 function humanBody() {
@@ -172,14 +173,31 @@ function genderIcon(g) {
   return { female: '♀', male: '♂', nonbinary: '⚧', other: '●' }[g] || '●';
 }
 
+function renderSignature(state) {
+  const conv = state.conversation;
+  const msgs = conv ? conv.messages : [];
+  const last = msgs[msgs.length - 1];
+  return JSON.stringify([
+    lang, state.status,
+    (state.savedChats || []).map((c) => [c.id, c.unread, c.lastActivity, c.lastMessage]),
+    conv ? [conv.id, conv.status, conv.saved, conv.iRequestedSave,
+      conv.partnerRequestedSave, conv.myResumeCode, conv.partner.gender,
+      conv.partner.online, conv.partner.typing, msgs.length,
+      last ? last.id : null] : null,
+  ]);
+}
+
 function render(state) {
   currentState = state;
-  $('stats').textContent = state.online + ' ' + t().online + ' · ' + state.waiting + ' ' + t().waiting;
+  const signature = renderSignature(state);
+  if (signature === lastRenderSignature) return; // nothing changed: skip DOM work
+  lastRenderSignature = signature;
   $('view-home').hidden = state.status !== 'idle';
   $('view-waiting').hidden = state.status !== 'waiting';
   $('view-chat').hidden = state.status !== 'chatting';
+  document.body.classList.toggle('chatting', state.status === 'chatting');
   if (state.status === 'waiting') {
-    $('waitingInfo').textContent = state.waiting + ' ' + t().waiting + ' · ' + state.online + ' ' + t().online;
+    $('waitingInfo').textContent = t().waitingHint;
   }
   // saved chats on home
   const saved = state.savedChats || [];
@@ -303,28 +321,52 @@ function renderChat(conv) {
   $('typingRow').textContent = conv.partner.typing ? t().typing : '';
   if (count !== lastMessageCount) {
     lastMessageCount = count;
-    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
   }
 }
 
+let pollInFlight = false;
+let pollFailures = 0;
+
+function pollDelay() {
+  if (!token) return 10000; // nothing to fetch until joined; just re-check
+  const status = currentState ? currentState.status : 'idle';
+  let delay = (status === 'waiting' || status === 'chatting') ? 1200 : 6000;
+  if (pollFailures > 0) delay = Math.min(delay * 2 ** pollFailures, 20000);
+  return delay;
+}
+
+function schedulePoll() {
+  if (pollTimer) clearTimeout(pollTimer);
+  if (document.hidden) return; // paused; visibilitychange resumes
+  pollTimer = setTimeout(poll, pollDelay());
+}
+
 async function poll() {
+  if (pollInFlight) return;
+  if (!token) { schedulePoll(); return; } // counts are not public: no stats polling
+  pollInFlight = true;
   try {
-    if (token) render(await api('/api/state'));
-    else {
-      const stats = await api('/api/stats');
-      $('stats').textContent = stats.online + ' ' + t().online + ' · ' + stats.waiting + ' ' + t().waiting;
-    }
+    render(await api('/api/state'));
+    pollFailures = 0;
   } catch (e) {
+    pollFailures += 1;
     if (/Session expired/.test(e.message)) {
       token = null; localStorage.removeItem('hc_token');
-      render({ status: 'idle', savedChats: [], online: 0, waiting: 0 });
+      lastRenderSignature = null;
+      render({ status: 'idle', savedChats: [] });
     }
+  } finally {
+    pollInFlight = false;
+    schedulePoll();
   }
 }
 
 function startPolling() {
-  if (pollTimer) clearInterval(pollTimer);
-  pollTimer = setInterval(poll, 1500);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) poll();
+  });
+  schedulePoll();
 }
 
 // ------------------------------------------------------------- events ------

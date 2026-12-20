@@ -16,7 +16,6 @@ body {
 }
 .brand { font-size: 20px; font-weight: 700; }
 .topbar-right { display: flex; gap: 10px; align-items: center; }
-.stats { color: var(--muted); font-size: 13px; }
 main { flex: 1; width: 100%; max-width: 640px; margin: 0 auto; padding: 16px; }
 h1 { font-size: 26px; line-height: 1.25; margin: 8px 0; }
 h2 { font-size: 18px; margin: 4px 0 10px; }
@@ -138,4 +137,45 @@ main.admin-main { max-width: 860px; }
 @media (max-width: 480px) {
   h1 { font-size: 22px; }
   .chat-actions .ghost-btn { padding: 7px 9px; font-size: 13px; }
+}
+
+/* Chat screen: clean full-height layout. Nothing floats over the messages —
+   the site topbar/footer are hidden while chatting, the partner header is a
+   compact bar at the top, messages scroll in the middle, and the composer
+   is pinned to the bottom above the mobile safe area. */
+body.chatting { height: 100dvh; overflow: hidden; }
+body.chatting .topbar, body.chatting .footer { display: none; }
+body.chatting main { padding: 0; min-height: 0; display: flex; flex-direction: column; }
+body.chatting #view-chat { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+body.chatting #view-chat[hidden] { display: none; }
+body.chatting .chat-head {
+  margin: 0; border-radius: 0; border-left: none; border-right: none; border-top: none;
+  padding: calc(10px + env(safe-area-inset-top)) 14px 10px; gap: 10px; flex: none;
+}
+.partner-info { min-width: 0; flex: 1; }
+.partner-title, #partnerSub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#partnerSub { margin: 2px 0 0; font-size: 12px; }
+.chat-actions { flex: none; align-items: center; }
+body.chatting .banner { margin: 10px 14px 0; flex: none; }
+body.chatting .messages {
+  flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 14px 14px 10px;
+}
+body.chatting .typing { flex: none; padding: 2px 16px 6px; min-height: 20px; }
+.chat-error { margin: 0; padding: 6px 16px 0; flex: none; }
+body.chatting .send-row {
+  position: static; flex: none; align-items: center; gap: 10px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: var(--bg); border-top: 1px solid var(--border);
+}
+.send-row #messageInput {
+  flex: 1; min-width: 0; height: 48px; border-radius: 999px;
+  padding: 0 18px; background: var(--card);
+}
+.send-row #messageInput:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+.send-btn { height: 48px; padding: 0 24px; flex: none; }
+@media (max-width: 480px) {
+  .chat-actions .ghost-btn span { display: none; } /* icon-only Save/Next on phones */
+  .chat-actions .ghost-btn { padding: 8px 11px; font-size: 15px; }
+  .send-btn { padding: 0 20px; }
 }
