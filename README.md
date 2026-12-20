@@ -64,6 +64,13 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   equivalent) plus the chosen-gender/online sub-line always show
   in full, wrapping to a second line on narrow phones instead of
   truncating with an ellipsis
+- At the start of a private chat, a small card shows **You are
+  now chatting with a stranger. Say hi! / তুমি এখন একজন
+  অপরিচিতের সঙ্গে চ্যাট করছো। হাই বলো!** plus the late-night
+  safety tip box (never share phone number/home address, never
+  meet a stranger alone) — always, at all times, in English or
+  বাংলা. The ✕ dismisses it for that chat only (memory only);
+  no online count is shown
 - When the stranger leaves, the chat stays on screen as an ended
   card instead of silently dropping home: red/green header dots,
   **Stranger left / অপরিচিত চলে গেছেন** with flag + From country
