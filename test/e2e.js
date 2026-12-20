@@ -1,6 +1,6 @@
 'use strict';
 /* End-to-end test: two simulated users through the real HTTP API.
- * Covers human check, 18+ gate, matching, messaging, mutual save,
+ * Covers human check, 18+ gate, online list + direct chat, messaging, mutual save,
  * resume code (incl. after a server restart), report and block. */
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -61,13 +61,22 @@ async function solveChallenge() {
   return { challengeId: data.challengeId, answer };
 }
 
-async function joinUser(gender, wantGender, headers) {
+async function joinUser(gender, _legacyWant, headers) {
   const human = await solveChallenge();
   const { status, data } = await api('/api/join', {
-    body: { gender, wantGender, adult: true, ...human }, headers,
+    body: { gender, adult: true, ...human }, headers,
   });
   if (status !== 200) throw new Error('join failed: ' + JSON.stringify(data));
   return data.token;
+}
+
+// Tap a person in the online list: instant direct private chat,
+// no matching and no accept step.
+async function startDirect(fromToken, toToken) {
+  const toState = await api('/api/state', { token: toToken });
+  const key = toState.data.me && toState.data.me.key;
+  if (!key) throw new Error('no person key in state');
+  return api('/api/people/' + key + '/chat', { token: fromToken, body: {} });
 }
 
 // Open an SSE stream the way the browser does: short-lived single-use
@@ -159,7 +168,7 @@ async function main() {
       res.headers.get('content-encoding') === 'gzip' &&
       /no-cache/.test(res.headers.get('cache-control') || ''));
     const homeHtml = await res.text();
-    check('home page shows no online/waiting counts',
+    check('home page shows no public online counts',
       !/id="stats"/.test(homeHtml) && !/online now/.test(homeHtml));
 
     // Performance: versioned asset URLs are immutable-cached for a year.
@@ -203,8 +212,11 @@ async function main() {
       /data-i18n="featuresTitle"/.test(homeHtml) &&
       /data-i18n="howTitle"/.test(homeHtml) &&
       /class="card join-card"/.test(homeHtml));
-    check('home landing keeps all join hooks (gender/want/18+/human/start)',
-      /id="genderRow"/.test(homeHtml) && /id="wantRow"/.test(homeHtml) &&
+    check('home landing keeps join hooks, no matching UI (gender/18+/human/start/people)',
+      /id="genderRow"/.test(homeHtml) && !/id="wantRow"/.test(homeHtml) &&
+      !/id="view-waiting"/.test(homeHtml) && !/id="view-queue-expired"/.test(homeHtml) &&
+      !/id="nextBtn"/.test(homeHtml) && /id="peopleCard"/.test(homeHtml) &&
+      /id="peopleList"/.test(homeHtml) && /data-i18n="peopleTitle"/.test(homeHtml) &&
       /id="adultCheck"/.test(homeHtml) && /id="captchaQuestion"/.test(homeHtml) &&
       /id="captchaAnswer"/.test(homeHtml) && /id="startBtn"/.test(homeHtml) &&
       /id="savedCard"/.test(homeHtml) && /id="friendsCard"/.test(homeHtml) &&
@@ -380,12 +392,12 @@ async function main() {
       /startsWith\('bn'\) \? 'bn' : 'en'/.test(appJs) &&
       /localStorage\.getItem\('hc_lang'\)/.test(appJs) &&
       /localStorage\.setItem\('hc_lang', lang\)/.test(appJs));
-    check('app.js match/new-message sound + title flash, unlocked by interaction',
+    check('app.js new-chat/new-message sound + title flash, unlocked by interaction',
       /AudioContext/.test(appJs) && /createOscillator/.test(appJs) &&
       /pointerdown', unlockAudio/.test(appJs) &&
       /flashTitle/.test(appJs) && /document\.hidden/.test(appJs) &&
       /detectNotifications/.test(appJs) &&
-      /নতুন ম্যাসেজ/.test(appJs) && /ম্যাচ হয়েছে/.test(appJs));
+      /নতুন ম্যাসেজ/.test(appJs) && /নতুন চ্যাট/.test(appJs));
     check('app.js uses SSE with ticket auth and polling fallback',
       /new EventSource\('\/api\/events\?'/.test(appJs) &&
       /\/api\/events\/ticket/.test(appJs) &&
@@ -400,12 +412,14 @@ async function main() {
       /handleJoinError/.test(appJs) &&
       /মানুষ-যাচাই/.test(appJs) && /newQuestion/.test(appJs) &&
       /নতুন প্রশ্ন দেওয়া হয়েছে/.test(appJs));
-    // Queue expiry notice + one-tap search again (bilingual).
-    check('queue-expired view with search-again button exists',
-      /id="view-queue-expired"[^>]*hidden[\s\S]*id="searchAgainBtn"[^>]*data-i18n="searchAgain"/.test(homeHtml) &&
-      /queueExpiredAt/.test(appJs) && /আবার খুঁজুন/.test(appJs) &&
-      /Search again/.test(appJs) && /খোঁজার সময় শেষ/.test(appJs) &&
-      /notify\('expired'\)/.test(appJs));
+    // No matching: online-people list, tap = instant direct chat.
+    check('people list UI exists, matching UI gone (bilingual)',
+      /id="peopleCard"[\s\S]*id="peopleList"/.test(homeHtml) &&
+      /peopleTitle: 'People online'/.test(appJs) &&
+      /peopleTitle: 'অনলাইনে যারা আছেন'/.test(appJs) &&
+      /\/api\/people\//.test(appJs) &&
+      !/wantRow|view-waiting|queueExpired|searchAgain/.test(homeHtml + appJs) &&
+      !/Instant match|সাথে সাথে ম্যাচ/.test(homeHtml + appJs));
     // No emoji picker (Afjal: "ইমোজি দরকার নেই"): composer is just
     // input + send; users type emojis from their phone keyboard.
     // Seen receipts stay.
@@ -510,19 +524,28 @@ async function main() {
       r.status === 400 && /মানুষ-যাচাই মেলেনি/.test(r.data.error) &&
       /Human check failed/.test(r.data.error));
 
-    // Two users join and match.
+    // Two users join; B sees A in the online list and taps her:
+    // instant direct chat, no matching, no accept step.
     const tokenA = await joinUser('female', 'anyone',
       { 'cf-ipcountry': 'BD', 'x-forwarded-for': '203.0.113.10' });
     const tokenB = await joinUser('male', 'anyone',
       { 'x-vercel-ip-country': 'AE', 'x-forwarded-for': '198.51.100.20' });
     check('both users joined without login', !!tokenA && !!tokenB);
 
-    r = await api('/api/queue', { token: tokenA, body: {} });
-    check('user A waits in queue', r.data.status === 'waiting');
+    r = await api('/api/state', { token: tokenB });
+    check('joining lands on home (idle) with online people list',
+      r.data.status === 'idle' && Array.isArray(r.data.people) &&
+      r.data.people.some((person) => person.gender === 'female' &&
+        person.countryCode === 'BD' && person.online === true &&
+        typeof person.key === 'string'));
     check('public state exposes no online/waiting counts',
       !('online' in r.data) && !('waiting' in r.data));
-    r = await api('/api/queue', { token: tokenB, body: {} });
-    check('user B matched immediately', r.data.status === 'chatting');
+    r = await api('/api/state', { token: tokenA });
+    check('A sees B online with AE flag in people list',
+      r.data.people.some((person) => person.gender === 'male' &&
+        person.countryCode === 'AE' && person.busy === false));
+    r = await startDirect(tokenB, tokenA);
+    check('tapping a person starts direct chat instantly', r.data.status === 'chatting');
     const convId = r.data.conversation.id;
     check('B sees partner gender as chosen (female)', r.data.conversation.partner.gender === 'female');
     check('header country stored/shown: B sees A from BD Bangladesh, own AE',
@@ -535,7 +558,7 @@ async function main() {
       !JSON.stringify(r.data).includes('198.51.100.20') &&
       !('ip' in r.data.conversation.partner));
     r = await api('/api/state', { token: tokenA });
-    check('user A now chatting with a male partner',
+    check('A is taken straight into the chat (no accept step)',
       r.data.status === 'chatting' && r.data.conversation.partner.gender === 'male');
     check('A sees B country AE United Arab Emirates (flag data for client)',
       r.data.conversation.partner.countryCode === 'AE' &&
@@ -701,27 +724,28 @@ async function main() {
     r = await api('/api/conversations/' + convId + '/report',
       { token: tokenB, body: { reason: 'Spam or scam', block: true } });
     check('B reports and blocks A', r.status === 200);
-    // Blocked pair must not be matched again.
-    await api('/api/queue', { token: tokenA2, body: {} });
-    r = await api('/api/queue', { token: tokenB, body: {} });
-    check('blocked users are not re-matched', r.data.status === 'waiting');
-    await api('/api/queue/leave', { token: tokenA2, body: {} });
-    await api('/api/queue/leave', { token: tokenB, body: {} });
+    // Blocked pair cannot start a direct chat again, and neither
+    // appears in the other's online list.
+    r = await startDirect(tokenA2, tokenB);
+    check('blocked users cannot start a direct chat', r.status === 403);
+    r = await api('/api/state', { token: tokenB });
+    const a2Key = (await api('/api/state', { token: tokenA2 })).data.me.key;
+    check('blocked person hidden from online list',
+      !r.data.people.some((person) => person.key === a2Key));
 
     // Real-time SSE: C receives typing + messages instantly, with no
     // /api/state polling; payloads stay incremental; ticket is single-use.
     const tokenC = await joinUser('female', 'anyone');
     const tokenD = await joinUser('male', 'anyone');
-    await api('/api/queue', { token: tokenC, body: {} });
     r = await api('/api/events/ticket', { body: {} });
     check('SSE ticket requires auth', r.status === 401);
-    const stream = await openSse(tokenC); // C is still waiting
-    await stream.waitFor('"status":"waiting"');
-    r = await api('/api/queue', { token: tokenD, body: {} });
+    const stream = await openSse(tokenC); // C is on home
+    await stream.waitFor('"status":"idle"');
+    r = await startDirect(tokenD, tokenC);
     const conv2Id = r.data.conversation.id;
-    check('SSE test pair matched', r.data.status === 'chatting');
+    check('SSE test pair in direct chat', r.data.status === 'chatting');
     await stream.waitFor('"status":"chatting"');
-    check('match delivered via SSE without polling', true);
+    check('direct chat delivered via SSE without polling', true);
     check('SSE stream opens as text/event-stream with heartbeat-safe headers',
       stream.status === 200 &&
       /text\/event-stream/.test(stream.headers.get('content-type') || '') &&
@@ -894,32 +918,20 @@ async function main() {
       r.data.totalSavedChatsEver === lifetimeBefore.totalSavedChatsEver &&
       r.data.totalReportsEver === lifetimeBefore.totalReportsEver);
 
-    // --- Queue expiry, auto-ban, seen receipts, backup ---
-    // Restart with a short queue expiry so the 5-minute search timeout
-    // can be exercised in seconds (admin session survives: it is signed
-    // with ADMIN_PASSWORD, not stored server-side).
+    // --- Legacy queue compat, auto-ban, seen receipts, backup ---
     server.kill();
     await new Promise((r2) => setTimeout(r2, 600));
-    server = startServer({ ADMIN_PASSWORD: 'test-admin-password', QUEUE_STALE_MS: '1500' });
+    server = startServer({ ADMIN_PASSWORD: 'test-admin-password', OWNER_CHECK_TOKEN: 'test-owner-token' });
     await waitHealth();
 
     const tokenE = await joinUser('female', 'anyone');
     r = await api('/api/queue', { token: tokenE, body: {} });
-    check('queue expiry: user waits first', r.data.status === 'waiting');
-    const expiryStream = await openSse(tokenE);
-    await expiryStream.waitFor('"status":"waiting"');
-    await expiryStream.waitFor('"status":"idle"', 6000);
-    check('queue expiry pushed via SSE instead of silently resetting', true);
-    expiryStream.close();
-    r = await api('/api/state', { token: tokenE });
-    check('expired search state carries queueExpiredAt notice flag',
-      r.data.status === 'idle' && typeof r.data.queueExpiredAt === 'number');
-    r = await api('/api/queue', { token: tokenE, body: {} });
-    check('search again requeues and clears the expiry notice',
-      r.data.status === 'waiting' && r.data.queueExpiredAt === null);
+    check('legacy /api/queue returns home state (no waiting)',
+      r.status === 200 && r.data.status === 'idle' &&
+      Array.isArray(r.data.people) && r.data.queueExpiredAt === null);
     r = await api('/api/queue/leave', { token: tokenE, body: {} });
-    check('cancelling after search again shows no expiry notice',
-      r.data.status === 'idle' && r.data.queueExpiredAt === null);
+    check('legacy /api/queue/leave returns home state',
+      r.status === 200 && r.data.status === 'idle');
 
     // Auto-ban: reports from 3 distinct partners ban for 24h; duplicate
     // reports from one person do not stack.
@@ -927,10 +939,9 @@ async function main() {
     const reporterTokens = [];
     for (let i = 0; i < 3; i++) reporterTokens.push(await joinUser('female', 'anyone'));
     async function matchWithReporter(i) {
-      await api('/api/queue', { token: tokenX, body: {} });
-      const matched = await api('/api/queue', { token: reporterTokens[i], body: {} });
-      if (matched.data.status !== 'chatting') throw new Error('reporter match failed');
-      return matched.data.conversation.id;
+      const started = await startDirect(tokenX, reporterTokens[i]);
+      if (started.data.status !== 'chatting') throw new Error('reporter direct chat failed');
+      return started.data.conversation.id;
     }
     let banConvId = await matchWithReporter(0);
     r = await api('/api/conversations/' + banConvId + '/messages',
@@ -943,9 +954,11 @@ async function main() {
       { token: reporterTokens[0], body: { reason: 'Harassment or abuse' } });
     await api('/api/conversations/' + banConvId + '/leave',
       { token: reporterTokens[0], body: {} });
-    r = await api('/api/queue', { token: tokenX, body: {} });
-    check('duplicate reports from one person do not ban', r.data.status === 'waiting');
-    await api('/api/queue/leave', { token: tokenX, body: {} });
+    await api('/api/conversations/' + banConvId + '/leave',
+      { token: tokenX, body: {} });
+    r = await api('/api/state', { token: tokenX });
+    check('duplicate reports from one person do not ban',
+      r.data.status === 'idle' && !r.data.bannedUntil);
     banConvId = await matchWithReporter(1);
     await api('/api/conversations/' + banConvId + '/report',
       { token: reporterTokens[1], body: { reason: 'Spam or scam' } });
@@ -956,23 +969,24 @@ async function main() {
       { token: reporterTokens[2], body: { reason: 'Harassment or abuse' } });
     check('third distinct report ends the chat (auto-ban)',
       r.status === 200 && r.data.status === 'idle');
-    r = await api('/api/queue', { token: tokenX, body: {} });
-    check('banned identity cannot join the queue (bilingual error)',
+    r = await startDirect(tokenX, reporterTokens[0]);
+    check('banned identity cannot start a direct chat (bilingual error)',
       r.status === 403 && /ব্যান/.test(r.data.error) && /temporarily banned/.test(r.data.error));
     human = await solveChallenge();
     r = await api('/api/join', {
       token: tokenX,
-      body: { gender: 'male', wantGender: 'anyone', adult: true, queue: true, ...human },
+      body: { gender: 'male', adult: true, queue: true, ...human },
     });
-    check('banned identity cannot rejoin via /api/join queue either', r.status === 403);
+    check('banned identity rejoining lands home but stays banned',
+      r.status === 200 && r.data.state.status === 'idle' &&
+      r.data.state.bannedUntil > Date.now());
     r = await api('/api/admin/stats', { cookie: adminCookie });
     check('admin stats show banned count', r.status === 200 && r.data.bannedNow >= 1);
 
     // Seen receipts over SSE: S sends (✓), T reads, S is pushed ✓✓.
     const tokenS = await joinUser('female', 'anyone');
     const tokenT = await joinUser('male', 'anyone');
-    await api('/api/queue', { token: tokenS, body: {} });
-    r = await api('/api/queue', { token: tokenT, body: {} });
+    r = await startDirect(tokenS, tokenT);
     const seenConvId = r.data.conversation.id;
     const seenStream = await openSse(tokenS, { conv: seenConvId });
     await seenStream.waitFor('event: ready');
@@ -1004,9 +1018,8 @@ async function main() {
     // message is stored on the reply and shown to both sides.
     const tokenQ1 = await joinUser('female', 'anyone');
     const tokenQ2 = await joinUser('male', 'anyone');
-    await api('/api/queue', { token: tokenQ1, body: {} });
-    r = await api('/api/queue', { token: tokenQ2, body: {} });
-    check('quote-reply pair matched', r.data.status === 'chatting');
+    r = await startDirect(tokenQ1, tokenQ2);
+    check('quote-reply pair in direct chat', r.data.status === 'chatting');
     const quoteConvId = r.data.conversation.id;
     r = await api('/api/conversations/' + quoteConvId + '/messages',
       { token: tokenQ1, body: { text: 'Quote this exact line please' } });
@@ -1043,27 +1056,28 @@ async function main() {
     await api('/api/conversations/' + quoteConvId + '/leave', { token: tokenQ1, body: {} });
     await api('/api/conversations/' + quoteConvId + '/leave', { token: tokenQ2, body: {} });
 
-    // Lobby: two waiting users who cannot match each other can still
-    // talk in the public waiting room, with gender + country flag.
-    const tokenL1 = await joinUser('female', 'female', { 'cf-ipcountry': 'BD' });
-    const tokenL2 = await joinUser('male', 'male', { 'cf-ipcountry': 'AE' });
-    r = await api('/api/queue', { token: tokenL1, body: {} });
-    check('lobby user 1 is waiting (no match)', r.data.status === 'waiting' &&
-      Array.isArray(r.data.lobby));
-    r = await api('/api/queue', { token: tokenL2, body: {} });
-    check('lobby user 2 is waiting (no match)', r.data.status === 'waiting');
+    // Lobby: two joined users on home can talk in the public lobby,
+    // with gender + country flag, and see each other online.
+    const tokenL1 = await joinUser('female', null, { 'cf-ipcountry': 'BD' });
+    const tokenL2 = await joinUser('male', null, { 'cf-ipcountry': 'AE' });
+    r = await api('/api/state', { token: tokenL1 });
+    check('lobby user 1 on home with lobby + people list',
+      r.data.status === 'idle' && Array.isArray(r.data.lobby) &&
+      r.data.people.some((person) => person.countryCode === 'AE'));
+    r = await api('/api/state', { token: tokenL2 });
+    check('lobby user 2 on home', r.data.status === 'idle');
     const lobbyStream = await openSse(tokenL2);
     await lobbyStream.waitFor('event: ready');
     r = await api('/api/lobby/messages',
       { token: tokenL1, body: { text: 'Lobby hello everyone' } });
-    check('waiting user can send a lobby message', r.status === 200 &&
+    check('home user can send a lobby message', r.status === 200 &&
       r.data.lobby.some((m) => m.text === 'Lobby hello everyone' && m.mine === true));
     await lobbyStream.waitFor('Lobby hello everyone');
     check('lobby message pushed instantly via SSE', true);
     lobbyStream.close();
     r = await api('/api/state', { token: tokenL2 });
     const lobbySeen = r.data.lobby.find((m) => m.text === 'Lobby hello everyone');
-    check('other waiting user receives lobby message with gender + flag country',
+    check('other home user receives lobby message with gender + flag country',
       !!lobbySeen && lobbySeen.mine === false && lobbySeen.gender === 'female' &&
       lobbySeen.countryCode === 'BD' && !('senderId' in lobbySeen));
     r = await api('/api/lobby/messages',
@@ -1098,18 +1112,53 @@ async function main() {
     const lobbyJs = await res.text();
     check('client has bilingual lobby labels', lobbyJs.includes("lobbyTitle: 'Lobby'") &&
       lobbyJs.includes("lobbyTitle: 'লবি'") && lobbyJs.includes('/api/lobby/messages'));
-    // A private match takes over: lobby hidden and sending blocked.
+    // A direct private chat takes over: lobby hidden and sending blocked.
     const tokenL3 = await joinUser('female', 'anyone');
-    r = await api('/api/queue', { token: tokenL3, body: {} });
-    check('lobby user gets matched privately', r.data.status === 'chatting' &&
+    r = await startDirect(tokenL3, tokenL1);
+    check('tapping online person starts private chat, lobby hidden',
+      r.data.status === 'chatting' &&
       Array.isArray(r.data.lobby) && r.data.lobby.length === 0);
     r = await api('/api/lobby/messages',
       { token: tokenL3, body: { text: 'should not post' } });
     check('lobby sending blocked during private chat', r.status === 400);
     const lobbyConvId = (await api('/api/state', { token: tokenL3 })).data.conversation.id;
     await api('/api/conversations/' + lobbyConvId + '/leave', { token: tokenL3, body: {} });
-    await api('/api/queue/leave', { token: tokenL1, body: {} });
-    await api('/api/queue/leave', { token: tokenL2, body: {} });
+    await api('/api/conversations/' + lobbyConvId + '/leave', { token: tokenL1, body: {} });
+
+    // Busy recipient: tapping someone already in a chat starts the
+    // chat instantly for the tapper; the busy person keeps their
+    // current chat and finds the new one in old friends (unread).
+    const tokenL4 = await joinUser('male', 'anyone');
+    r = await startDirect(tokenL4, tokenL2);
+    const busyConvId = r.data.conversation.id;
+    check('busy setup: L4 direct chat with L2', r.data.status === 'chatting');
+    r = await api('/api/state', { token: tokenL1 });
+    const l2InList = r.data.people.find((person) => person.countryCode === 'AE');
+    check('busy person shown as busy in online list', !!l2InList && l2InList.busy === true);
+    r = await startDirect(tokenL1, tokenL2);
+    const waitingConvId = r.data.conversation.id;
+    check('tapping busy person still opens chat instantly for tapper',
+      r.data.status === 'chatting' && waitingConvId !== busyConvId);
+    await api('/api/conversations/' + waitingConvId + '/messages',
+      { token: tokenL1, body: { text: 'Hello busy friend' } });
+    r = await api('/api/state?home=1', { token: tokenL2 });
+    check('busy recipient keeps current chat, new chat waits unread in friends',
+      r.data.conversation.id === busyConvId &&
+      r.data.friends.some((f) => f.id === waitingConvId && f.canOpen === true &&
+        f.unread >= 1 && f.status === 'active'));
+    r = await api('/api/conversations/' + waitingConvId + '/open',
+      { token: tokenL2, body: {} });
+    check('busy recipient can open the waiting direct chat',
+      r.data.status === 'chatting' && r.data.conversation.id === waitingConvId &&
+      r.data.conversation.messages.some((m) => m.text === 'Hello busy friend'));
+    r = await startDirect(tokenL1, tokenL1);
+    check('cannot start a chat with yourself', r.status === 400);
+    r = await api('/api/people/' + '0'.repeat(32) + '/chat',
+      { token: tokenL1, body: {} });
+    check('unknown person key rejected', r.status === 404);
+    await api('/api/conversations/' + waitingConvId + '/leave', { token: tokenL1, body: {} });
+    await api('/api/conversations/' + waitingConvId + '/leave', { token: tokenL2, body: {} });
+    await api('/api/conversations/' + busyConvId + '/leave', { token: tokenL4, body: {} });
 
     // Backup export: owner-only, full state, dated attachment filename.
     r = await api('/api/admin/backup');
