@@ -23,7 +23,7 @@ const I18N = {
     adult: 'I am 18 years or older and I will treat people with respect.',
     humanLabel: 'Prove you are human',
     humanVerifiedNote: '✓ Welcome back — you already proved you are human, so no check this time.',
-    start: 'Start Chatting',
+    start: 'Start Chatting', joining: 'Joining…', loadingPeople: 'Finding people online…',
     peopleTitle: 'Who will you say hello to?',
     peopleHint: 'Tap anyone and say hello — your private chat starts instantly. No waiting, no matching.',
     peopleEmpty: 'No one else is online right now. Talk in the lobby below, or check back in a moment.',
@@ -98,7 +98,7 @@ const I18N = {
     adult: 'আমার বয়স ১৮ বছর বা তার বেশি এবং আমি সবার সঙ্গে ভদ্র আচরণ করবো।',
     humanLabel: 'প্রমাণ করুন আপনি মানুষ',
     humanVerifiedNote: '✓ আবার স্বাগতম — আপনি আগেই প্রমাণ করেছেন আপনি মানুষ, তাই এবার আর যাচাই লাগবে না।',
-    start: 'কথা শুরু করো',
+    start: 'কথা শুরু করো', joining: 'যোগ দিচ্ছি…', loadingPeople: 'অনলাইনে কারা আছে খুঁজছি…',
     peopleTitle: 'কাকে হ্যালো বলবে?',
     peopleHint: 'যেকোনো একজনকে চাপ দিয়ে হ্যালো বলো — সাথে সাথে প্রাইভেট চ্যাট শুরু। অপেক্ষা নেই, ম্যাচিং নেই।',
     peopleEmpty: 'এখন আর কেউ অনলাইনে নেই। নিচের লবিতে কথা বলুন, অথবা একটু পরে আবার দেখুন।',
@@ -189,6 +189,8 @@ const pendingMessages = new Map(); // clientId -> optimistic message
 let replyingTo = null; // {id, text, mine, convId} quote-reply target (private)
 let lobbyReplyingTo = null; // {id, text, mine} quote-reply target (lobby)
 let renderedLang = null; // rebuild bubbles when language flips (quote labels)
+let bootstrapPromise = null; // in-flight /api/bootstrap (challenge + state)
+let joining = false; // Start Chatting in flight: optimistic loading UI shown
 
 const $ = (id) => document.getElementById(id);
 const t = () => I18N[lang];
@@ -1091,22 +1093,65 @@ function validateJoin() {
   if (!humanVerified && !turnstileSiteKey && !$('captchaAnswer').value.trim()) throw new Error(t().needHuman);
 }
 
+// Optimistic join: the tap must FEEL instant even on a long-haul
+// connection (Dubai -> US East is a few hundred ms). Show the loading
+// state and the people/lobby skeleton immediately, before the request;
+// render() replaces the skeleton with real data when it lands, and a
+// failure restores the form exactly as it was.
+function setJoiningUi(on) {
+  joining = on;
+  const btn = $('startBtn');
+  btn.disabled = on;
+  btn.classList.toggle('is-joining', on);
+  btn.setAttribute('aria-busy', on ? 'true' : 'false');
+  btn.textContent = on ? t().joining : t().start;
+  const peopleCard = $('peopleCard');
+  const lobbyCard = $('lobbyCard');
+  if (on) {
+    if (peopleCard) {
+      peopleCard.hidden = false;
+      $('peopleEmpty').hidden = true;
+      $('peopleList').innerHTML =
+        '<div class="skeleton-row" aria-hidden="true"></div>' +
+        '<div class="skeleton-row" aria-hidden="true"></div>' +
+        '<p class="hint joining-note" role="status"></p>';
+      peopleCard.querySelector('.joining-note').textContent = t().loadingPeople;
+      peopleCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    if (lobbyCard) lobbyCard.hidden = false;
+  } else if (!token) {
+    if (peopleCard) peopleCard.hidden = true;
+    if (lobbyCard) lobbyCard.hidden = true;
+  }
+}
 $('startBtn').onclick = async () => {
+  if (joining) return;
   showError('joinError', '');
   try {
+    // Clicked before bootstrap landed: wait for the challenge instead
+    // of sending a join with no answer (which failed and cost a whole
+    // extra round trip + retyping the answer).
+    if (!humanVerified && !challenge && bootstrapPromise) {
+      setJoiningUi(true);
+      await bootstrapPromise.catch(() => {});
+    }
     validateJoin();
-    $('startBtn').disabled = true;
+    setJoiningUi(true);
     const joined = await api('/api/join', {
       body: { gender: selectedGender, adult: true, ...humanBody() },
     });
     if (joined.token) { token = joined.token; localStorage.setItem('hc_token', token); }
     setHumanVerified(true); // proved once: never ask again on this device
     homeOverride = false;
+    lastRenderSignature = null; // replace the skeleton even if state matches
     render(joined.state);
-    connectEvents();
+    connectEvents(); // parallel: never blocks the first paint
   } catch (e) {
     await handleJoinError('joinError', e);
-  } finally { $('startBtn').disabled = false; }
+  } finally {
+    setJoiningUi(false);
+    if (token && currentState) { lastRenderSignature = null; render(currentState); }
+  }
 };
 
 // Guarded: a stale cached shell may not have the reply preview yet.
@@ -1335,8 +1380,9 @@ if ('serviceWorker' in navigator) {
   applyLang();
   setHumanVerified(humanVerified); // hide the check immediately for returning users
   let bootstrapped = false;
+  bootstrapPromise = api('/api/bootstrap');
   try {
-    const boot = await api('/api/bootstrap');
+    const boot = await bootstrapPromise;
     turnstileSiteKey = boot.turnstileSiteKey;
     if (boot.state) {
       // Valid token: session + people list restored, no human check.

@@ -610,3 +610,24 @@ main { max-width: 920px; padding: 20px 16px 8px; }
 .person-item { cursor: pointer; }
 .person-item:hover, .person-item:focus-visible { background: rgba(148,163,184,.08); }
 .person-item:disabled { opacity: .55; cursor: wait; }
+
+/* Start Chatting loading: instant feedback + skeleton while joining. */
+#startBtn.is-joining { cursor: wait; opacity: .92; }
+#startBtn.is-joining::before {
+  content: ''; display: inline-block; width: 16px; height: 16px;
+  margin-right: 9px; vertical-align: -3px; border-radius: 50%;
+  border: 2.5px solid rgba(255,255,255,.35); border-top-color: #fff;
+  animation: hcSpin .7s linear infinite;
+}
+@keyframes hcSpin { to { transform: rotate(360deg); } }
+.skeleton-row {
+  height: 54px; border-radius: 14px; margin: 8px 0;
+  background: linear-gradient(100deg, rgba(148,163,184,.14) 40%,
+    rgba(148,163,184,.30) 50%, rgba(148,163,184,.14) 60%);
+  background-size: 200% 100%; animation: hcShimmer 1.1s linear infinite;
+}
+@keyframes hcShimmer { to { background-position: -200% 0; } }
+.joining-note { text-align: center; }
+@media (prefers-reduced-motion: reduce) {
+  #startBtn.is-joining::before, .skeleton-row { animation: none; }
+}
