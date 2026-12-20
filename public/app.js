@@ -36,7 +36,10 @@ const I18N = {
     backToChatWith: (g) => '💬 You have an ongoing chat with a ' + g + '.',
     oldFriends: 'Your chats',
     savedFriends: (n) => '💾 Saved friends (' + n + ')',
-    friendsHint: 'Chats that are still going, and Saved friends you both agreed to keep for 2 days. Unsaved chats are deleted when you leave them.',
+    friendsHint: 'At the top of your home page: friends you both agreed to save for 2 days. Tap one to reopen the chat.',
+    savedFriendsEmpty: 'No saved friends yet. In a chat, open ⋮ → Save chat for 2 days — if you both agree, they will appear here.',
+    tapToReopen: 'Tap to reopen',
+    seeOnHome: 'See on home',
     friendActive: 'Chatting now',
     friendSaved: '💾 Saved',
     friendMessages: (n) => n + (n === 1 ? ' message' : ' messages'),
@@ -64,7 +67,7 @@ const I18N = {
     savePendingMine: '💾 Save requested — waiting for your partner to accept. If they decline or do not answer in 10 minutes, the chat is not saved.',
     saveDeclinedText: 'Your partner declined to save this chat. It will be deleted when you leave.',
     saveExpiredText: 'The save request expired — the chat was not saved.',
-    savedBanner: (when) => '💾 Saved friends — kept until ' + when + ', then auto-deleted. Leaving keeps it in your Saved friends list.',
+    savedBanner: (when) => '💾 Saved friends — kept until ' + when + ', then auto-deleted. It is at the top of your home page, in Saved friends.',
     savedUntil: (when) => 'Saved until ' + when,
     confirmUnsaveDelete: 'Unsave and delete this chat for both of you?',
     reportTitle: 'Report this person',
@@ -128,7 +131,10 @@ const I18N = {
     backToChatWith: (g) => '💬 একজন ' + g + '-এর সঙ্গে আপনার চ্যাট চলছে।',
     oldFriends: 'আপনার চ্যাট',
     savedFriends: (n) => '💾 বন্ধু তালিকা (' + n + ')',
-    friendsHint: 'যে চ্যাটগুলো এখনো চলছে, আর দুজনে রাজি হয়ে ২ দিনের জন্য রাখা বন্ধু তালিকা। সেভ না করা চ্যাট ছাড়লেই মুছে যায়।',
+    friendsHint: 'হোম পেজের একদম উপরে: দুজনে রাজি হয়ে ২ দিনের জন্য সেভ করা বন্ধুরা। আবার চ্যাট খুলতে যেকোনো একজনের উপর চাপ দিন।',
+    savedFriendsEmpty: 'এখনো কোনো বন্ধু সেভ করা নেই। চ্যাটে ⋮ → ২ দিনের জন্য চ্যাট সেভ করুন চাপুন — দুজনে রাজি হলেই তিনি এখানে আসবেন।',
+    tapToReopen: 'আবার খুলতে চাপ দিন',
+    seeOnHome: 'হোমে দেখুন',
     friendActive: 'এখন চ্যাট চলছে',
     friendSaved: '💾 সেভ করা',
     friendMessages: (n) => n + 'টি ম্যাসেজ',
@@ -157,7 +163,7 @@ const I18N = {
     savePendingMine: '💾 সেভের অনুরোধ পাঠানো হয়েছে — সঙ্গী রাজি হওয়ার অপেক্ষা। তিনি রাজি না হলে বা ১০ মিনিটে উত্তর না দিলে চ্যাট সেভ হবে না।',
     saveDeclinedText: 'আপনার সঙ্গী চ্যাট সেভ করতে রাজি হননি। চ্যাট ছাড়লেই এটি মুছে যাবে।',
     saveExpiredText: 'সেভের অনুরোধের সময় শেষ — চ্যাট সেভ হয়নি।',
-    savedBanner: (when) => '💾 বন্ধু তালিকায় সেভ করা — ' + when + ' পর্যন্ত থাকবে, তারপর অটোমেটিক মুছে যাবে। চ্যাট ছাড়লেও বন্ধু তালিকায় থাকবে।',
+    savedBanner: (when) => '💾 বন্ধু তালিকায় সেভ করা — ' + when + ' পর্যন্ত থাকবে, তারপর অটোমেটিক মুছে যাবে। এটি আপনার হোম পেজের একদম উপরে, বন্ধু তালিকায় আছে।',
     savedUntil: (when) => when + ' পর্যন্ত সেভ করা',
     confirmUnsaveDelete: 'আনসেভ করে দুজনের জন্যই এই চ্যাট মুছে দেবেন?',
     reportTitle: 'এই ব্যক্তিকে রিপোর্ট করুন',
@@ -814,19 +820,33 @@ function render(state) {
     });
   }
 
-  // Your chats + Saved friends (mutual save, 2 days, with count).
-  // Ended/expired chats are deleted, so no older history list.
+  // 💾 Saved friends FIRST on home (mutual save, 2 days). Afjal
+  // could not find the saved chat when this card sat below the
+  // hero/join/people cards and hid itself when empty, so now it is
+  // at the very top of home and always shown to a joined/returning
+  // user — count included even when it is 0, with an empty-state
+  // line saying where saved friends will appear. Saved entries come
+  // first (tap to reopen, expiry shown); still-going unsaved chats
+  // follow under "Your chats". Ended/expired chats are deleted.
   const friends = state.friends || [];
-  $('friendsCard').hidden = friends.length === 0;
-  const savedCount = state.savedFriendsCount ||
-    friends.filter((f) => f.saved).length;
+  const friendsCard = $('friendsCard');
+  if (friendsCard) friendsCard.hidden = !token || !showHome;
+  const savedFriends = friends.filter((f) => f.saved);
+  const activeFriends = friends.filter((f) => !f.saved);
+  const savedCount = Math.max(state.savedFriendsCount || 0,
+    savedFriends.length);
   const friendsTitle = $('friendsTitle');
-  if (friendsTitle) {
-    friendsTitle.textContent = savedCount > 0
-      ? t().savedFriends(savedCount) : t().oldFriends;
-  }
+  if (friendsTitle) friendsTitle.textContent = t().savedFriends(savedCount);
+  const savedBadge = $('savedFriendsCountBadge');
+  if (savedBadge) savedBadge.textContent = String(savedCount);
+  const savedEmpty = $('savedFriendsEmpty');
+  if (savedEmpty) savedEmpty.hidden = savedFriends.length > 0;
+  const activeTitle = $('activeChatsTitle');
+  if (activeTitle) activeTitle.hidden = activeFriends.length === 0;
   const friendList = $('friendsList');
   friendList.textContent = '';
+  const activeList = $('activeChatsList');
+  if (activeList) activeList.textContent = '';
   friends.forEach((friend) => {
     const canOpen = !!friend.canOpen;
     const item = document.createElement('div');
@@ -849,8 +869,9 @@ function render(state) {
       t().lastTalked + ' ' + new Date(friend.lastActivity).toLocaleString([],
         { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) +
       (friend.saved && friend.savedUntil
-        ? ' · ' + t().savedUntil(new Date(friend.savedUntil).toLocaleString([],
-            { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))
+        ? ' · ⏰ ' + t().savedUntil(new Date(friend.savedUntil).toLocaleString([],
+            { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) +
+          (canOpen ? ' · ' + t().tapToReopen : '')
         : '');
     main.append(title, meta);
     openBtn.appendChild(main);
@@ -885,7 +906,10 @@ function render(state) {
       right.appendChild(unsaveBtn);
     }
     item.append(openBtn, right);
-    friendList.appendChild(item);
+    // Saved friends in the prominent top list; unsaved ongoing chats
+    // under their own heading below it (stale shell: one list only).
+    if (friend.saved || !activeList) friendList.appendChild(item);
+    else activeList.appendChild(item);
   });
 
   if (showChat && state.conversation) renderChat(state.conversation);
@@ -1102,6 +1126,7 @@ function renderSaveBanner(conv) {
   const text = $('saveBannerText');
   const acceptBtn = $('saveAcceptBtn');
   const declineBtn = $('saveDeclineBtn');
+  const seeHomeBtn = $('saveSeeHomeBtn');
   const fmt = (ts) => new Date(ts).toLocaleString([],
     { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   let message = '';
@@ -1120,6 +1145,12 @@ function renderSaveBanner(conv) {
   if (declineBtn) {
     declineBtn.hidden = !answering;
     declineBtn.textContent = '✕ ' + t().saveDecline;
+  }
+  // Saved: one tap takes them home, where Saved friends is now the
+  // first card at the top — no hunting/scrolling to find it.
+  if (seeHomeBtn) {
+    seeHomeBtn.hidden = save.status !== 'saved';
+    seeHomeBtn.textContent = '🏠 ' + t().seeOnHome;
   }
 }
 function renderChat(conv) {
@@ -1746,6 +1777,19 @@ if (saveAcceptBtnEl) {
 const saveDeclineBtnEl = $('saveDeclineBtn');
 if (saveDeclineBtnEl) {
   saveDeclineBtnEl.onclick = () => saveActionById(convId(), 'save-decline', 'chatError');
+}
+const saveSeeHomeBtnEl = $('saveSeeHomeBtn');
+if (saveSeeHomeBtnEl) {
+  saveSeeHomeBtnEl.onclick = async () => {
+    await goHome(); // home mid-chat; Saved friends is first on home
+    const card = $('friendsCard');
+    if (!card) return;
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    card.classList.remove('saved-friends-highlight');
+    void card.offsetWidth; // restart the highlight animation
+    card.classList.add('saved-friends-highlight');
+    setTimeout(() => card.classList.remove('saved-friends-highlight'), 2200);
+  };
 }
 const leaveBtnEl = $('leaveBtn');
 if (leaveBtnEl) leaveBtnEl.onclick = () => leaveChatById(convId(), 'chatError');
