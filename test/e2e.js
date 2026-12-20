@@ -737,6 +737,23 @@ async function main() {
       /saveBtn\.hidden = !eligible/.test(appJs) &&
       /handleSaveTap\(endedSaveBtnEl\.dataset\.convId/.test(appJs) &&
       !/endedSaveBtn[\s\S]{0,300}download/.test(appJs));
+    // Compact chat header (Afjal): small "Chatting with Woman from
+    // 🇵🇰 Pakistan" column, full text wraps on mobile (no nowrap /
+    // ellipsis truncation), smaller avatar dots, shorter header.
+    // বাংলা equivalent wraps the same way.
+    check('compact chat header: small full title wraps, no truncation',
+      /partnerIs: \(g\) => 'Chatting with ' \+ g/.test(appJs) &&
+      /partnerIs: \(g\) => 'কথা হচ্ছে একজন ' \+ g \+ '-এর সঙ্গে'/.test(appJs) &&
+      /fromCountry: \(c\) => 'from ' \+ c/.test(appJs) &&
+      /fromCountry: \(c\) => c \+ ' থেকে'/.test(appJs) &&
+      /\.partner-title \{ font-size: 13px; \}/.test(css) &&
+      /\.partner-title, #partnerSub \{\s*white-space: normal; overflow: visible; text-overflow: clip;/.test(css) &&
+      !/\.partner-title, #partnerSub \{ white-space: nowrap/.test(css) &&
+      /#partnerSub \{ margin: 0; font-size: 11px;/.test(css) &&
+      /\.partner-avatar \{ position: relative; width: 42px; height: 28px;/.test(css) &&
+      /\.partner-dot \{\s*position: absolute; top: 0; width: 28px; height: 28px;/.test(css) &&
+      /body\.chatting \.chat-head \{[\s\S]{0,220}padding: calc\(6px \+ env\(safe-area-inset-top\)\) 10px 6px;/.test(css) &&
+      /\.chat-head \.menu-btn \{ min-width: 36px; min-height: 36px;/.test(css));
     // Reactions: tap/long-press partner message -> emoji picker,
     // badge on the bubble, bilingual aria, change/remove own.
     check('reaction picker + badge exist (bilingual)',
