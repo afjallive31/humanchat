@@ -30,6 +30,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="HumanChat">
 <link rel="apple-touch-icon" href="/icon-192.png">
+<script src="/boot.js"></script>
+<link rel="preload" as="style" href="/style.css">
+<link rel="preload" as="script" href="/app.js">
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 </head>
@@ -39,6 +42,7 @@
   <div class="brand"><svg class="brand-logo" viewBox="0 0 64 64" role="img" aria-label="HumanChat worldwide chat logo"><use href="#hc-logo"/></svg><span>HumanChat</span></div>
   <div class="topbar-right">
     <button id="installBtn" class="ghost-btn" type="button" hidden>📲 Install app</button>
+    <button id="themeToggle" class="ghost-btn theme-toggle" type="button" aria-label="Dark or light mode / ডার্ক বা লাইট মোড" title="Dark or light mode / ডার্ক বা লাইট মোড">🌙 <span id="themeToggleLabel">Dark</span></button>
     <button id="langToggle" class="ghost-btn lang-toggle" type="button" aria-label="Change language / ভাষা বদলান" title="Change language / ভাষা বদলান">🌐 <span id="langToggleLabel">বাংলা</span></button>
   </div>
 </header>
@@ -197,7 +201,6 @@
         <div id="partnerSub" class="hint"></div>
       </div>
       <div class="chat-actions">
-        <button id="nextBtn" class="next-btn" type="button" aria-label="Next person / পরের জন" title="Next person / পরের জন">⏭ <span data-i18n="nextPerson">Next</span></button>
         <button id="homeBtn" class="ghost-btn" type="button" aria-label="Home / হোম" title="Home / হোম">🏠 <span data-i18n="home">Home</span></button>
         <div class="menu-wrap">
           <button id="menuBtn" class="ghost-btn menu-btn" type="button" aria-label="Menu / মেনু" title="Menu / মেনু" aria-haspopup="menu" aria-expanded="false" aria-controls="chatMenu">⋮</button>
@@ -224,6 +227,7 @@
       <button id="replyCancel" class="reply-cancel" type="button" aria-label="Cancel reply / রিপ্লাই বাতিল">✕</button>
     </div>
     <form id="sendForm" class="send-row">
+      <button id="nextBtn" class="next-btn" type="button" aria-label="Next person / পরের জন" title="Next person / পরের জন">⏭ <span data-i18n="nextPerson">Next</span></button>
       <input id="messageInput" autocomplete="off" maxlength="1000" enterkeyhint="send" placeholder="Type a message… / ম্যাসেজ লিখুন…" aria-label="Type a message / ম্যাসেজ লিখুন">
       <button id="sendBtn" class="primary-btn send-btn" type="submit" aria-label="Send" title="Send">➤</button>
     </form>

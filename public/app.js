@@ -51,6 +51,7 @@ const I18N = {
     replyingToLobby: 'Replying in the lobby',
     quotedYou: 'You', quotedPartner: 'Your partner',
     installApp: '📲 Install app',
+    themeDark: 'Dark', themeLight: 'Light', themeToggle: 'Dark or light mode',
     reportTitle: 'Report this person',
     reportHint: 'Your report and the last few messages will be stored for safety review.',
     rHarass: 'Harassment or abuse', rSexual: 'Sexual content', rSpam: 'Spam or scam', rMinor: 'Seems under 18',
@@ -127,6 +128,7 @@ const I18N = {
     replyingToLobby: 'লবিতে রিপ্লাই',
     quotedYou: 'আপনি', quotedPartner: 'আপনার সঙ্গী',
     installApp: '📲 অ্যাপ ইনস্টল করুন',
+    themeDark: 'ডার্ক', themeLight: 'লাইট', themeToggle: 'ডার্ক বা লাইট মোড',
     reportTitle: 'এই ব্যক্তিকে রিপোর্ট করুন',
     reportHint: 'আপনার রিপোর্ট ও শেষ কয়েকটি ম্যাসেজ নিরাপত্তা পর্যালোচনার জন্য রাখা হবে।',
     rHarass: 'হয়রানি বা গালাগালি', rSexual: 'যৌন বিষয়বস্তু', rSpam: 'স্প্যাম বা প্রতারণা', rMinor: 'বয়স ১৮-এর কম মনে হচ্ছে',
@@ -191,9 +193,43 @@ let lobbyReplyingTo = null; // {id, text, mine} quote-reply target (lobby)
 let renderedLang = null; // rebuild bubbles when language flips (quote labels)
 let bootstrapPromise = null; // in-flight /api/bootstrap (challenge + state)
 let joining = false; // Start Chatting in flight: optimistic loading UI shown
+let bootState = null; // state from bootstrap (returning user), for instant Start
+let bootStateAt = 0;
+let prefetchedTicket = null; // SSE ticket from bootstrap/join (skips a POST)
+let prefetchedTicketAt = 0;
+function rememberTicket(ticket) {
+  prefetchedTicket = ticket || null;
+  prefetchedTicketAt = Date.now();
+}
 
 const $ = (id) => document.getElementById(id);
 const t = () => I18N[lang];
+
+// Dark / light mode: default follows the system, the toggle choice is
+// remembered on this device. boot.js already applied it pre-paint.
+let themePref = localStorage.getItem('hc_theme'); // 'dark'|'light'|null=system
+function resolvedTheme() {
+  if (themePref) return themePref;
+  return window.matchMedia &&
+    matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+function applyTheme() {
+  const theme = resolvedTheme();
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.themePref = themePref || 'system';
+  const btn = $('themeToggle');
+  if (btn) {
+    btn.setAttribute('aria-label', t().themeToggle);
+    btn.title = t().themeToggle;
+    btn.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
+  }
+  const label = $('themeToggleLabel');
+  if (label) label.textContent = theme === 'dark' ? t().themeDark : t().themeLight;
+  if (btn && btn.firstChild) btn.firstChild.textContent =
+    (theme === 'dark' ? '🌙 ' : '☀️ ');
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#0f172a' : '#f1f5f9');
+}
 
 // Keep --app-height equal to the REAL visible height. On some phone
 // browsers 100dvh is taller than the visible screen, which pushed the
@@ -235,6 +271,7 @@ function applyLang() {
     if (typeof t()[key] === 'string') el.textContent = t()[key];
   });
   $('langToggleLabel').textContent = lang === 'en' ? 'বাংলা' : 'English';
+  applyTheme();
   $('messageInput').placeholder = t().typeMessage;
   $('lobbyInput').placeholder = t().lobbyPlaceholder;
   $('sendBtn').setAttribute('aria-label', t().send);
@@ -1021,9 +1058,13 @@ async function connectEvents() {
   if (!token || typeof EventSource === 'undefined') return;
   const generation = ++sseGeneration;
   disconnectEvents(false);
-  let ticket;
+  let ticket = null;
+  if (prefetchedTicket && Date.now() - prefetchedTicketAt < 50000) {
+    ticket = prefetchedTicket; // from bootstrap/join: no extra round trip
+  }
+  prefetchedTicket = null; // single-use either way
   try {
-    ticket = (await api('/api/events/ticket', { body: {} })).ticket;
+    if (!ticket) ticket = (await api('/api/events/ticket', { body: {} })).ticket;
   } catch (e) {
     if (/Session expired/.test(e.message)) {
       expireSession();
@@ -1081,6 +1122,16 @@ document.querySelectorAll('#genderRow .choice').forEach((btn) => {
   };
 });
 $('captchaRefresh').onclick = loadChallenge;
+$('themeToggle').onclick = () => {
+  themePref = resolvedTheme() === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('hc_theme', themePref);
+  applyTheme();
+};
+if (window.matchMedia) {
+  const mq = matchMedia('(prefers-color-scheme: light)');
+  const onSystemTheme = () => { if (!themePref) applyTheme(); };
+  if (mq.addEventListener) mq.addEventListener('change', onSystemTheme);
+}
 $('langToggle').onclick = () => {
   lang = lang === 'en' ? 'bn' : 'en';
   localStorage.setItem('hc_lang', lang);
@@ -1136,11 +1187,36 @@ $('startBtn').onclick = async () => {
       await bootstrapPromise.catch(() => {});
     }
     validateJoin();
+    // Instant Start for returning users: bootstrap already proved the
+    // token and returned the people list, and gender is unchanged, so
+    // there is nothing to wait for — render now, connect SSE, and only
+    // refresh in the background if that state is getting stale. This
+    // removes the join round trip (the slow part from Dubai) entirely.
+    if (token && humanVerified && bootState &&
+        bootState.me && bootState.me.gender === selectedGender) {
+      homeOverride = false;
+      lastRenderSignature = null;
+      render(bootState);
+      connectEvents();
+      const peopleCard = $('peopleCard');
+      if (peopleCard) peopleCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      if (Date.now() - bootStateAt > 15000) {
+        api('/api/join', { body: { gender: selectedGender, adult: true } })
+          .then((joined) => {
+            rememberTicket(joined.eventsTicket);
+            bootState = joined.state; bootStateAt = Date.now();
+            lastRenderSignature = null; render(joined.state);
+          }).catch(() => { /* SSE/poll will catch up */ });
+      }
+      return;
+    }
     setJoiningUi(true);
     const joined = await api('/api/join', {
       body: { gender: selectedGender, adult: true, ...humanBody() },
     });
     if (joined.token) { token = joined.token; localStorage.setItem('hc_token', token); }
+    rememberTicket(joined.eventsTicket);
+    bootState = joined.state; bootStateAt = Date.now();
     setHumanVerified(true); // proved once: never ask again on this device
     homeOverride = false;
     lastRenderSignature = null; // replace the skeleton even if state matches
@@ -1380,12 +1456,21 @@ if ('serviceWorker' in navigator) {
   applyLang();
   setHumanVerified(humanVerified); // hide the check immediately for returning users
   let bootstrapped = false;
-  bootstrapPromise = api('/api/bootstrap');
+  // boot.js started this fetch in <head>, in parallel with CSS/app.js.
+  bootstrapPromise = window.__hcBootstrap
+    ? window.__hcBootstrap.then((r) => {
+        if (!r || !r.ok) throw new Error('bootstrap failed');
+        return r.data;
+      })
+    : api('/api/bootstrap');
   try {
     const boot = await bootstrapPromise;
+    rememberTicket(boot.eventsTicket);
     turnstileSiteKey = boot.turnstileSiteKey;
     if (boot.state) {
       // Valid token: session + people list restored, no human check.
+      bootState = boot.state;
+      bootStateAt = window.__hcBootstrapAt || Date.now();
       setHumanVerified(true);
       render(boot.state);
     } else {
