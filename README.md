@@ -16,7 +16,7 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - English / বাংলা interface toggle
 - Installable as an app (PWA): add it to the home screen; the service
   worker caches the static shell only, never chat/API data
-- Emoji picker in the composer and ✓ sent / ✓✓ seen receipts
+- ✓ sent / ✓✓ seen receipts
 
 > **Honest note on gender:** without login, nobody's gender can be verified.
 > HumanChat shows each person the gender their partner *chose*, and labels it that way.
@@ -73,8 +73,7 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   clear bilingual notice (beep + title flash if the tab is hidden) and a one-tap
   **আবার খুঁজুন / Search again** button instead of silently resetting to home.
 - Seen receipts: your messages show ✓ (sent) and ✓✓ (seen) once your partner has
-  read them, updated instantly over SSE. The emoji button in the composer opens a
-  small built-in emoji grid (no external assets) and inserts at the cursor.
+  read them, updated instantly over SSE.
 - PWA: `manifest.webmanifest` + `sw.js` + PNG/SVG logo icons make HumanChat
   installable (standalone, home-screen icon, install button when the browser
   offers it). The service worker caches the **static shell only** — HTML is
