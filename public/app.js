@@ -34,7 +34,7 @@ const I18N = {
     codeIntro: 'Your secret resume code — keep it safe. Anyone with this code can reopen this chat as you.',
     copy: 'Copy', copied: 'Copied!', savedIt: 'I saved it',
     send: 'Send', typeMessage: 'Type a message…',
-    sentLabel: 'Sent', seenLabel: 'Seen', emojiLabel: 'Emoji',
+    sentLabel: 'Sent', seenLabel: 'Seen',
     installApp: '📲 Install app',
     reportTitle: 'Report this person',
     reportHint: 'Your report and the last few messages will be stored for safety review.',
@@ -102,7 +102,7 @@ const I18N = {
     codeIntro: 'আপনার গোপন কোড — যত্নে রাখুন। এই কোড যার কাছে থাকবে সে আপনার হয়ে এই চ্যাট খুলতে পারবে।',
     copy: 'কপি', copied: 'কপি হয়েছে!', savedIt: 'সেভ করেছি',
     send: 'পাঠান', typeMessage: 'ম্যাসেজ লিখুন…',
-    sentLabel: 'পাঠানো হয়েছে', seenLabel: 'দেখেছেন', emojiLabel: 'ইমোজি',
+    sentLabel: 'পাঠানো হয়েছে', seenLabel: 'দেখেছেন',
     installApp: '📲 অ্যাপ ইনস্টল করুন',
     reportTitle: 'এই ব্যক্তিকে রিপোর্ট করুন',
     reportHint: 'আপনার রিপোর্ট ও শেষ কয়েকটি ম্যাসেজ নিরাপত্তা পর্যালোচনার জন্য রাখা হবে।',
@@ -214,11 +214,6 @@ function applyLang() {
   $('messageInput').placeholder = t().typeMessage;
   $('sendBtn').setAttribute('aria-label', t().send);
   $('sendBtn').title = t().send;
-  const emojiBtnEl = $('emojiBtn');
-  if (emojiBtnEl) {
-    emojiBtnEl.setAttribute('aria-label', t().emojiLabel);
-    emojiBtnEl.title = t().emojiLabel;
-  }
   const installBtnEl = $('installBtn');
   if (installBtnEl) installBtnEl.textContent = t().installApp;
   renderedConvId = null; // force message list rebuild in the new language
@@ -1009,58 +1004,6 @@ $('reportSend').onclick = async () => {
   alert(t().reportThanks);
 };
 
-// Emoji picker: small built-in grid (no external assets), inserts at
-// the cursor, closes on outside click / Escape. Stays open after a
-// pick so several emojis can be added; works with touch on mobile.
-const EMOJIS = ['😊', '😂', '🤣', '😍', '🥰', '😘', '😎', '🤔', '😅', '😴',
-  '😢', '😭', '😡', '🥳', '😇', '🙏', '👍', '👎', '👏', '🙌',
-  '💪', '🤝', '👋', '✌️', '🤟', '❤️', '💔', '🔥', '✨', '🎉',
-  '🎂', '☕', '🍵', '🌹', '🌙', '⭐', '💯', '✅', '❌', '👀',
-  '💬', '📸', '🎵', '⚽', '🏏', '🇧🇩', '🌍', '🤲'];
-function closeEmojiPicker() {
-  const picker = $('emojiPicker');
-  if (picker && !picker.hidden) picker.hidden = true;
-  const btn = $('emojiBtn');
-  if (btn) btn.setAttribute('aria-expanded', 'false');
-}
-(function buildEmojiPicker() {
-  const picker = $('emojiPicker');
-  if (!picker || !$('emojiBtn')) return; // stale shell: never crash
-  EMOJIS.forEach((emoji) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = emoji;
-    btn.setAttribute('role', 'option');
-    btn.setAttribute('aria-label', emoji);
-    btn.onclick = () => {
-      const input = $('messageInput');
-      const start = input.selectionStart ?? input.value.length;
-      const end = input.selectionEnd ?? input.value.length;
-      input.setRangeText(emoji, start, end, 'end');
-      input.focus();
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    };
-    picker.appendChild(btn);
-  });
-  $('emojiBtn').onclick = (e) => {
-    e.stopPropagation();
-    const opening = picker.hidden;
-    picker.hidden = !opening;
-    $('emojiBtn').setAttribute('aria-expanded', opening ? 'true' : 'false');
-    if (opening) $('messageInput').focus({ preventScroll: true });
-  };
-  document.addEventListener('click', (e) => {
-    if (!picker.contains(e.target) && !$('emojiBtn').contains(e.target)) {
-      closeEmojiPicker();
-    }
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !picker.hidden) {
-      closeEmojiPicker();
-      $('emojiBtn').focus({ preventScroll: true });
-    }
-  });
-})();
 
 let typingSentAt = 0;
 // When the keyboard opens, re-measure the visible height (visualViewport
