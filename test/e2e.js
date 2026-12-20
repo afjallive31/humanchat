@@ -69,6 +69,55 @@ async function joinUser(gender, wantGender) {
   return data.token;
 }
 
+// Open an SSE stream the way the browser does: short-lived single-use
+// ticket from the Bearer token, then EventSource-style GET. Returns a
+// handle whose waitFor() resolves when the raw stream contains text.
+async function openSse(token, params = {}) {
+  const { status, data } = await api('/api/events/ticket', { token, body: {} });
+  if (status !== 200 || !data.ticket) throw new Error('SSE ticket failed');
+  const qs = new URLSearchParams({ ticket: data.ticket, ...params });
+  const controller = new AbortController();
+  const res = await fetch(BASE + '/api/events?' + qs.toString(),
+    { signal: controller.signal, headers: { Accept: 'text/event-stream' } });
+  let buffer = '';
+  const waiters = [];
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  (async () => {
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        for (let i = waiters.length - 1; i >= 0; i--) {
+          if (buffer.includes(waiters[i].needle)) {
+            waiters[i].resolve(buffer);
+            waiters.splice(i, 1);
+          }
+        }
+      }
+    } catch (e) { /* aborted by close() */ }
+  })();
+  return {
+    status: res.status,
+    headers: res.headers,
+    ticket: data.ticket,
+    text: () => buffer,
+    waitFor(needle, timeoutMs = 5000) {
+      if (buffer.includes(needle)) return Promise.resolve(buffer);
+      return new Promise((resolve, reject) => {
+        const waiter = { needle, resolve };
+        waiters.push(waiter);
+        setTimeout(() => {
+          const i = waiters.indexOf(waiter);
+          if (i >= 0) { waiters.splice(i, 1); reject(new Error('SSE timeout: ' + needle)); }
+        }, timeoutMs);
+      });
+    },
+    close() { controller.abort(); },
+  };
+}
+
 async function main() {
   let server = startServer();
   try {
@@ -254,6 +303,16 @@ async function main() {
       /flashTitle/.test(appJs) && /document\.hidden/.test(appJs) &&
       /detectNotifications/.test(appJs) &&
       /নতুন ম্যাসেজ/.test(appJs) && /ম্যাচ হয়েছে/.test(appJs));
+    check('app.js uses SSE with ticket auth and polling fallback',
+      /new EventSource\('\/api\/events\?'/.test(appJs) &&
+      /\/api\/events\/ticket/.test(appJs) &&
+      /scheduleSseReconnect/.test(appJs) &&
+      /sseConnected\) return 30000/.test(appJs) &&
+      /poll\(\); \/\/ catch up immediately via the polling fallback/.test(appJs));
+    check('app.js optimistic send with pending bubble + reconciliation',
+      /pendingMessages/.test(appJs) && /clientId/.test(appJs) &&
+      /msg ' \+ \(m\.mine \? 'mine' : 'theirs'\) \+ \(m\.pending \? ' pending'/.test(appJs) &&
+      /🕐/.test(appJs));
     check('app.js human-check failure auto-fetches a fresh question',
       /handleJoinError/.test(appJs) &&
       /মানুষ-যাচাই/.test(appJs) && /newQuestion/.test(appJs) &&
@@ -437,6 +496,65 @@ async function main() {
     await api('/api/queue/leave', { token: tokenA2, body: {} });
     await api('/api/queue/leave', { token: tokenB, body: {} });
 
+    // Real-time SSE: C receives typing + messages instantly, with no
+    // /api/state polling; payloads stay incremental; ticket is single-use.
+    const tokenC = await joinUser('female', 'anyone');
+    const tokenD = await joinUser('male', 'anyone');
+    await api('/api/queue', { token: tokenC, body: {} });
+    r = await api('/api/events/ticket', { body: {} });
+    check('SSE ticket requires auth', r.status === 401);
+    const stream = await openSse(tokenC); // C is still waiting
+    await stream.waitFor('"status":"waiting"');
+    r = await api('/api/queue', { token: tokenD, body: {} });
+    const conv2Id = r.data.conversation.id;
+    check('SSE test pair matched', r.data.status === 'chatting');
+    await stream.waitFor('"status":"chatting"');
+    check('match delivered via SSE without polling', true);
+    check('SSE stream opens as text/event-stream with heartbeat-safe headers',
+      stream.status === 200 &&
+      /text\/event-stream/.test(stream.headers.get('content-type') || '') &&
+      /no-cache/.test(stream.headers.get('cache-control') || ''));
+    await stream.waitFor('event: ready');
+    check('SSE ready + state events pushed', stream.text().includes('event: state'));
+    res = await fetch(BASE + '/api/events?ticket=' + encodeURIComponent(stream.ticket));
+    check('SSE ticket is single-use', res.status === 401);
+    await res.text();
+    await api('/api/conversations/' + conv2Id + '/typing', { token: tokenD, body: {} });
+    await stream.waitFor('"typing":true');
+    check('typing indicator delivered via SSE without polling', true);
+    await api('/api/conversations/' + conv2Id + '/messages',
+      { token: tokenD, body: { text: 'Instant hello via SSE' } });
+    await stream.waitFor('Instant hello via SSE');
+    check('message delivered via SSE without polling', true);
+    const mark = stream.text().length;
+    await api('/api/conversations/' + conv2Id + '/messages',
+      { token: tokenD, body: { text: 'Second instant message', clientId: 'c-test-123' } });
+    await stream.waitFor('Second instant message');
+    const secondEvent = stream.text().slice(mark);
+    check('SSE payload is incremental (only the new message, clientId echoed)',
+      !secondEvent.includes('Instant hello via SSE') &&
+      secondEvent.includes('"clientId":"c-test-123"') &&
+      secondEvent.includes('"messagesPartial":true'));
+    // Multiple tabs: a second stream for the same identity also gets it.
+    const stream2 = await openSse(tokenC, { conv: conv2Id });
+    await stream2.waitFor('event: ready');
+    await api('/api/conversations/' + conv2Id + '/messages',
+      { token: tokenD, body: { text: 'Both tabs see this' } });
+    await Promise.all([stream.waitFor('Both tabs see this'),
+      stream2.waitFor('Both tabs see this')]);
+    check('multiple SSE tabs per identity both receive events', true);
+    stream.close();
+    stream2.close();
+    await new Promise((r2) => setTimeout(r2, 200));
+    // Polling fallback intact after SSE disconnects.
+    await api('/api/conversations/' + conv2Id + '/messages',
+      { token: tokenD, body: { text: 'Fallback poll hello' } });
+    r = await api('/api/state', { token: tokenC });
+    check('polling fallback still delivers after SSE closes',
+      r.data.conversation.messages.some((m) => m.text === 'Fallback poll hello'));
+    await api('/api/conversations/' + conv2Id + '/leave', { token: tokenC, body: {} });
+    await api('/api/conversations/' + conv2Id + '/leave', { token: tokenD, body: {} });
+
     // Persistence across a server restart (local file fallback). The
     // human-check challenge is obtained BEFORE the restart and answered
     // after it: signed challenges must survive restarts/redeploys, so a
@@ -470,7 +588,7 @@ async function main() {
 
     r = await api('/api/admin/stats', { cookie: adminCookie });
     check('admin stats include totals (messages, chats, saved, reports)',
-      r.status === 200 && r.data.totalMessages === 9 &&
+      r.status === 200 && r.data.totalMessages === 13 &&
       r.data.totalConversations >= 1 && r.data.savedChats === 1 &&
       r.data.reportsCount === 1 && r.data.totalIdentities >= 2 &&
       typeof r.data.online === 'number' && typeof r.data.waiting === 'number');
