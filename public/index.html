@@ -50,11 +50,27 @@
       <span id="backToChatText"></span>
       <button id="backToChatBtn" class="ghost-btn" type="button">💬 <span data-i18n="backToChat">Back to chat</span></button>
     </div>
-    <svg class="hero-logo" viewBox="0 0 64 64" role="img" aria-label="HumanChat worldwide chat logo"><use href="#hc-logo"/></svg>
-    <h1 data-i18n="tagline">Talk to a real human, anywhere in the world.</h1>
-    <p class="sub" data-i18n="sub">No login. No ads. Just choose your gender, prove you are human, and start chatting.</p>
+    <div class="home-top">
+    <div class="hero">
+      <div class="hero-orb"><svg class="hero-logo" viewBox="0 0 64 64" role="img" aria-label="HumanChat worldwide chat logo"><use href="#hc-logo"/></svg></div>
+      <p class="hero-badge"><span class="live-dot" aria-hidden="true"></span><span data-i18n="heroBadge">Real people · Worldwide · 18+</span></p>
+      <h1 data-i18n="tagline">Talk to a real human, anywhere in the world.</h1>
+      <p class="sub" data-i18n="sub">No login. No ads. Just choose your gender, prove you are human, and start chatting.</p>
+      <ul class="trust-chips">
+        <li data-i18n="chipNoLogin">✓ No login</li>
+        <li data-i18n="chipNoAds">✓ No ads</li>
+        <li data-i18n="chipFree">✓ Free</li>
+        <li data-i18n="chipInstant">⚡ Instant match</li>
+      </ul>
+      <div class="hero-chat-preview" aria-hidden="true">
+        <div class="preview-row theirs"><span class="preview-flag">🇧🇩</span><span class="preview-bubble" data-i18n="previewHi">Hi! Where are you from?</span></div>
+        <div class="preview-row mine"><span class="preview-bubble" data-i18n="previewReply">Hello! Nice to meet you 👋</span><span class="preview-flag">🇦🇪</span></div>
+        <div class="preview-seen" data-i18n="previewSeen">✓✓ Seen</div>
+      </div>
+    </div>
 
-    <div class="card">
+    <div class="card join-card">
+      <h2 class="join-title" data-i18n="joinTitle">Start in seconds</h2>
       <label class="field-label" data-i18n="yourGender">Your gender</label>
       <div class="choice-row" id="genderRow" role="radiogroup">
         <button type="button" class="choice" data-gender="female">♀ <span data-i18n="female">Woman</span></button>
@@ -94,6 +110,8 @@
       <p class="hint" data-i18n="privacyNote">Privacy: your country flag is shown to your chat partner. Chats are not end-to-end encrypted. For safety and moderation, chats may be reviewed by the site owner.</p>
     </div>
 
+    </div>
+
     <div class="card" id="savedCard" hidden>
       <h2 data-i18n="savedChats">Your saved chats</h2>
       <div id="savedList"></div>
@@ -105,7 +123,53 @@
       <div id="friendsList"></div>
     </div>
 
-    <div class="card">
+
+    <section class="home-section" aria-labelledby="featuresTitle">
+      <h2 class="section-title" id="featuresTitle" data-i18n="featuresTitle">Why people love HumanChat</h2>
+      <div class="feature-grid">
+        <article class="feature-card">
+          <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span>
+          <h3 data-i18n="featNoLoginT">No login, ever</h3>
+          <p data-i18n="featNoLoginD">No account, no password, no profile. Just open and talk.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/></svg></span>
+          <h3 data-i18n="featNoAdsT">Zero ads</h3>
+          <p data-i18n="featNoAdsD">Nothing interrupting your conversation. Ever.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg></span>
+          <h3 data-i18n="featFlagT">Country flags</h3>
+          <p data-i18n="featFlagD">See which country your partner is chatting from.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg></span>
+          <h3 data-i18n="featReelsT">Share Reels</h3>
+          <p data-i18n="featReelsD">Send Reels links safely — phone numbers and photos stay blocked.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l5 5v13H6z"/><path d="M9 3v5h6V3M9 21v-7h8v7"/></svg></span>
+          <h3 data-i18n="featSaveT">Save & resume</h3>
+          <p data-i18n="featSaveD">Both agree, get a secret code, and pick up the chat anytime.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12l4 4L14 8M10 16l1.5 1.5L20 9"/></svg></span>
+          <h3 data-i18n="featSeenT">Instant + seen</h3>
+          <p data-i18n="featSeenD">Messages arrive instantly, with ✓✓ seen receipts.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="home-section how" aria-labelledby="howTitle">
+      <h2 class="section-title" id="howTitle" data-i18n="howTitle">How it works</h2>
+      <ol class="steps">
+        <li><span class="step-num">1</span><div><h3 data-i18n="step1T">Choose &amp; confirm</h3><p data-i18n="step1D">Pick your gender, who you want to meet, and prove you are human.</p></div></li>
+        <li><span class="step-num">2</span><div><h3 data-i18n="step2T">Get matched instantly</h3><p data-i18n="step2D">We connect you with a real person somewhere in the world.</p></div></li>
+        <li><span class="step-num">3</span><div><h3 data-i18n="step3T">Chat, save, return</h3><p data-i18n="step3D">Enjoy the conversation — save it together and resume anytime.</p></div></li>
+      </ol>
+    </section>
+
+    <div class="card resume-card">
       <h2 data-i18n="resumeTitle">Resume a saved chat</h2>
       <p class="hint" data-i18n="resumeHint">Enter the secret code you received when you and your partner saved the chat. It works on any device.</p>
       <div class="captcha-row">
