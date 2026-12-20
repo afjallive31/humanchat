@@ -3,7 +3,7 @@
 Talk to a real human, anywhere in the world. **No login. No ads.**
 
 - Pick your gender
-- Pass a quick human-vs-bot check (math question + honeypot, or Cloudflare Turnstile if configured) — **once only**: the stored token restores the session and online-people list on refresh/rejoin with no repeat check; only a brand-new identity (or a stale token) must prove human again
+- Pass a quick human-vs-bot check (math question + honeypot, or Cloudflare Turnstile if configured) — **every time you enter**: each new page load / session must prove human again before Start Chatting, the online-people list or any chat, even with a stored identity token (the token alone unlocks nothing). Solving it issues a per-visit entry session kept in memory only, so within that visit there is no repeat check (Next / Leave / re-Start included) — but a reload or new tab asks again. The same identity (and Saved friends) return after the check
 - Confirm you are 18+
 - Press **Start Chatting** and you are connected **automatically** with
   someone online (longest-waiting first, then a random idle person) —
@@ -38,10 +38,10 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - **Dark / light mode**: 🌙/☀️ toggle in the ⋮ menus; default follows the
   system, the choice is remembered on the device (applied pre-paint by
   `public/boot.js`, which also starts the bootstrap fetch in parallel with
-  CSS/JS so Start Chatting needs fewer round trips; returning users with
-  an unchanged gender skip the join request and auto-connect via one
-  `POST /api/auto-chat`, and the SSE ticket is prefetched in
-  bootstrap/join responses).
+  CSS/JS so the fresh human-check question is ready instantly; within
+  a visit, re-Start with an unchanged gender skips the join request
+  and auto-connects via one `POST /api/auto-chat`, and the SSE ticket
+  is prefetched in the join response).
 - **Never stuck on an old shell**: the server sends its client
   `appVersion` (hash of `public/app.js`) in every state; a tab/PWA
   running an older cached shell refreshes itself when idle, or shows a
@@ -391,7 +391,7 @@ Cloudflare Turnstile is free and much stronger:
 - The UI defaults to the visitor's browser language (বাংলা for `bn`, otherwise
   English); the prominent 🌐 toggle in the header switches anytime and the
   choice is remembered. Server error messages are bilingual (বাংলা + English).
-- The math human check is a stateless HMAC-signed challenge (10-minute TTL),
+- The math human check is required on every entry (see above) and is a stateless HMAC-signed challenge (10-minute TTL),
   so correct answers stay valid across restarts/redeploys. The signing secret
   is generated once and kept in the persisted state, or set `CHALLENGE_SECRET`.
 - On a new direct chat / new message there is a gentle beep (after the first tap, per

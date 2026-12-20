@@ -68,6 +68,7 @@ const ERR = {
   needAdult: 'অনুগ্রহ করে নিশ্চিত করুন আপনার বয়স ১৮ বছর বা তার বেশি। / You must confirm you are 18 or older.',
   pickGender: 'অনুগ্রহ করে আপনার জেন্ডার বেছে নিন। / Please choose your gender.',
   humanFailed: 'মানুষ-যাচাই মেলেনি। নতুন প্রশ্নের উত্তর দিন। / Human check failed. Please answer the new question.',
+  humanCheckRequired: 'নিরাপত্তার জন্য আবার প্রমাণ করুন আপনি মানুষ। / For safety, please prove you are human again.',
   sessionExpired: 'সেশন শেষ হয়ে গেছে। আবার যোগ দিন। / Session expired. Please join again.',
   chatEnded: 'এই চ্যাট শেষ হয়ে গেছে। / This chat has ended.',
   cannotMessage: 'এই ব্যক্তিকে ম্যাসেজ পাঠানো যাবে না। / You cannot message this person.',
@@ -96,6 +97,7 @@ let state = {
   conversations: {}, // id -> {id, participants:[a,b], messages:[], status, endedBy, createdAt, lastActivity, readAt:{}, typingAt:{}, saved, savedAt, savedUntil, saveRequest:{by,at,expiresAt}, saveOutcome} — deleted on leave unless both agreed to save (2 days)
   reports: [],       // [{id, reporterId, reportedId, conversationId, reason, recentMessages, ts}]
   lobby: [],         // public waiting-room messages [{id, senderId, gender, countryCode, countryName, text, ts}]
+  entrySessions: {}, // sha256(entryToken) -> {identityId, issuedAt}; one per page visit, issued only after that visit's human check
   lifetime: null,    // persistent all-time counters, see ensureLifetime()
 };
 
@@ -873,6 +875,7 @@ function backupState() {
     delete conv.saveRequests; delete conv.codes;
   }
   copy.lobby = [];
+  copy.entrySessions = {}; // entry sessions never leave in a backup
   return copy;
 }
 
@@ -947,6 +950,43 @@ async function verifyHuman(body, ip) {
     } catch (e) { return false; }
   }
   return verifyChallenge(body.challengeId, body.answer);
+}
+
+// Entry sessions: the human check is required EVERY time someone
+// enters (each new page load / session), even with a stored identity
+// token. Solving it at join issues a per-visit entry token; the
+// client keeps it in memory only (never localStorage), so a reload
+// or a new tab has none and must prove human again before Start
+// Chatting, the people list or any chat is reachable. Within the
+// same page visit the entry session lasts until the user leaves /
+// reloads — Next, Leave chat and re-Start never re-ask. Only the
+// hash is stored, capped per identity so old visits cannot pile up.
+const ENTRY_SESSIONS_PER_IDENTITY = 5;
+function ensureEntrySessions() {
+  if (!state.entrySessions || typeof state.entrySessions !== 'object') {
+    state.entrySessions = {};
+  }
+  return state.entrySessions;
+}
+function issueEntrySession(identity) {
+  const sessions = ensureEntrySessions();
+  const entryToken = newToken();
+  sessions[sha256(entryToken)] = { identityId: identity.id, issuedAt: now() };
+  const mine = Object.entries(sessions)
+    .filter(([, s]) => s && s.identityId === identity.id)
+    .sort((a, b) => (a[1].issuedAt || 0) - (b[1].issuedAt || 0));
+  while (mine.length > ENTRY_SESSIONS_PER_IDENTITY) {
+    delete sessions[mine.shift()[0]];
+  }
+  const all = Object.entries(sessions)
+    .sort((a, b) => ((a[1] && a[1].issuedAt) || 0) - ((b[1] && b[1].issuedAt) || 0));
+  while (all.length > 10000) delete sessions[all.shift()[0]];
+  return entryToken;
+}
+function entrySessionOk(identity, entryToken) {
+  if (!identity || typeof entryToken !== 'string' || !entryToken) return false;
+  const session = ensureEntrySessions()[sha256(entryToken)];
+  return !!session && session.identityId === identity.id;
 }
 
 // ------------------------------------------------------- direct chat ---
@@ -1591,8 +1631,8 @@ function stateFor(identity, opts = {}) {
     me: {
       key: personKey(identity.id),
       gender: identity.gender,
-      // A valid token means the human check was already passed when
-      // this identity first joined: never ask again on refresh/rejoin.
+      // State is only ever sent inside an entry session, i.e. after
+      // this visit's human check has been passed.
       humanVerified: true,
       wantGender: identity.wantGender || 'anyone', // legacy, unused
       ...publicCountry(identity),
@@ -1932,21 +1972,24 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       return sendJson(res, 429, { error: ERR.tooMany });
     }
     const identity = auth();
+    // Human check on EVERY entry: a stored identity token alone
+    // unlocks nothing on a fresh page load — no state, no people
+    // list, no SSE ticket, just a fresh challenge. Only a live
+    // entry session (this same page visit, check already passed)
+    // gets state back.
+    const entered = entrySessionOk(identity, req.headers['x-entry-token']);
     return sendJson(res, 200, {
       turnstileSiteKey: TURNSTILE_SITE_KEY || null,
-      // Human check is once only: a returning user with a valid token
-      // gets their state (people list included) and no new challenge.
-      // New visitors (or a stale/invalid token) still get a challenge.
-      humanVerified: !!identity,
-      challenge: identity || TURNSTILE_SITE_KEY ? null : makeChallenge(),
-      state: identity ? stateFor(identity) : null,
+      humanVerified: entered,
+      challenge: entered || TURNSTILE_SITE_KEY ? null : makeChallenge(),
+      state: entered ? stateFor(identity) : null,
       // Prefetched SSE ticket: saves the client a whole extra
       // POST /api/events/ticket round trip after Start Chatting.
-      eventsTicket: identity ? issueSseTicket(identity) : null,
+      eventsTicket: entered ? issueSseTicket(identity) : null,
     });
   }
   if (pathname === '/api/challenge' && req.method === 'POST') {
-    if (auth()) return sendJson(res, 200, { humanVerified: true, challengeId: null, question: null });
+    // Always a fresh question — a stored token never skips the check.
     if (rateLimited('challenge:' + ip, 30, 10 * 60 * 1000)) {
       return sendJson(res, 429, { error: ERR.tooMany });
     }
@@ -1954,8 +1997,18 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
   }
 
   if (pathname === '/api/events' && req.method === 'GET') {
-    const identity = auth() || redeemSseTicket(query.get('ticket'));
-    if (!identity) return sendJson(res, 401, { error: ERR.sessionExpired });
+    // A ticket is only issued inside an entry session; direct
+    // token access likewise needs this visit's entry session.
+    const ticketIdentity = redeemSseTicket(query.get('ticket'));
+    const tokenIdentity = auth();
+    const identity = ticketIdentity ||
+      (entrySessionOk(tokenIdentity, req.headers['x-entry-token'])
+        ? tokenIdentity : null);
+    if (!identity) {
+      return tokenIdentity
+        ? sendJson(res, 401, { error: ERR.humanCheckRequired, code: 'human_check_required' })
+        : sendJson(res, 401, { error: ERR.sessionExpired });
+    }
     return handleEvents(req, res, query, identity);
   }
 
@@ -2083,9 +2136,11 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     if (!GENDERS.includes(body.gender)) return sendJson(res, 400, { error: ERR.pickGender });
     const wantGender = 'anyone'; // preferred-gender matching removed
     let identity = auth();
-    // Once only: only a brand-new identity must prove human. A valid
-    // token already proved it at first join, so rejoin/refresh skips it.
-    if (!identity && !(await verifyHuman(body, ip))) {
+    // Every entry must prove human — new and returning alike. The
+    // only exception is re-joining within the same page visit,
+    // where the entry session from this visit's check is presented.
+    const entered = entrySessionOk(identity, req.headers['x-entry-token']);
+    if (!entered && !(await verifyHuman(body, ip))) {
       return sendJson(res, 400, { error: ERR.humanFailed });
     }
     let token = null;
@@ -2103,6 +2158,10 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       identity.wantGender = wantGender;
       identity.lastSeen = now();
     }
+    // Fresh check passed (or same-visit entry session): issue /
+    // keep this visit's entry token for all authenticated calls.
+    const entryToken = entered
+      ? req.headers['x-entry-token'] : issueEntrySession(identity);
     applyCountryFromRequest(identity, req); // flag shown to partner
     // Start Chatting (auto:true): instantly open a chat with someone
     // online, or wait for the next Start if nobody is around. Plain
@@ -2111,7 +2170,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     if (body.auto === true) tryAutoConnect(identity);
     persist();
     notifyPeopleChanged(); // appear in everyone's people list instantly
-    return sendJson(res, 200, { token, state: stateFor(identity), eventsTicket: issueSseTicket(identity) });
+    return sendJson(res, 200, { token, entryToken, state: stateFor(identity), eventsTicket: issueSseTicket(identity) });
   }
 
   // No resume codes: saved chats reopen from Saved friends only.
@@ -2119,9 +2178,17 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     return sendJson(res, 404, { error: ERR.notFound });
   }
 
-  // Everything below needs a valid identity token.
+  // Everything below needs a valid identity token AND this visit's
+  // entry session (human check passed on this page load). A stored
+  // token by itself — e.g. after a reload — reaches nothing here:
+  // no state/people, no auto-chat, no direct chat, no lobby.
   const identity = auth();
   if (!identity) return sendJson(res, 401, { error: ERR.sessionExpired });
+  if (!entrySessionOk(identity, req.headers['x-entry-token'])) {
+    return sendJson(res, 401, {
+      error: ERR.humanCheckRequired, code: 'human_check_required',
+    });
+  }
   identity.lastSeen = now();
 
   if (pathname === '/api/events/ticket' && req.method === 'POST') {
@@ -2482,7 +2549,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
 
     if (action === 'next') {
       // Quick Next / পরের জন: one tap, no confirmation, no human check
-      // again (the token already proved it). The current chat is left
+      // again (this visit's entry session covers it). The current chat is left
       // (deleted unless mutually saved), exactly like Leave; then a chat with
       // another online person opens automatically. If nobody else is
       // online, the reply is the home state with the online list.
