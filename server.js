@@ -717,6 +717,22 @@ function adminConversationSummary(conv) {
   };
 }
 
+// Report-only review: the owner must not be able to read chats nobody
+// reported. Admin conversation list/detail and the backup export only
+// expose conversations that appear in a report.
+function reportedConversationIds() {
+  return new Set(state.reports.map((r) => r.conversationId));
+}
+function backupState() {
+  const reported = reportedConversationIds();
+  const copy = JSON.parse(JSON.stringify(state));
+  for (const conv of Object.values(copy.conversations || {})) {
+    if (!reported.has(conv.id)) conv.messages = [];
+  }
+  copy.lobby = [];
+  return copy;
+}
+
 // ---------------------------------------------------------- human check ----
 // Stateless signed challenges: the question, expiry and a nonce are
 // HMAC-signed, so a correct answer stays valid across restarts/redeploys
@@ -1594,11 +1610,13 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       return sendJson(res, 200, adminStats());
     }
     if (pathname === '/api/admin/backup' && req.method === 'GET') {
-      // Full-state backup download, owner-only (same authenticated
-      // admin session as every other /api/admin/* endpoint; disabled
-      // entirely without ADMIN_PASSWORD). Contains the chats/reports
-      // currently stored (unsaved ended chats are already deleted and
-      // saved chats expire after 2 days), so it must never be public.
+      // Backup download, owner-only (same authenticated admin session
+      // as every other /api/admin/* endpoint; disabled entirely
+      // without ADMIN_PASSWORD). Report-only review: message contents
+      // of conversations nobody reported (and lobby messages) are
+      // stripped, so the backup cannot be used to read private chats.
+      // It still contains reports, counters and identity hashes, so
+      // it must never be public.
       // Identity tokens are only stored
       // hashed, and the backup carries those hashes as stored.
       if (rateLimited('admin-backup:' + ip, 10, 60 * 60 * 1000)) {
@@ -1609,7 +1627,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
         app: 'HumanChat',
         backupVersion: 1,
         exportedAt: new Date().toISOString(),
-        state,
+        state: backupState(),
       });
       res.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8',
@@ -1621,7 +1639,9 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       return res.end(payload);
     }
     if (pathname === '/api/admin/conversations' && req.method === 'GET') {
+      const reported = reportedConversationIds();
       const conversations = Object.values(state.conversations)
+        .filter((c) => reported.has(c.id))
         .sort((a, b) => b.lastActivity - a.lastActivity)
         .map(adminConversationSummary);
       return sendJson(res, 200, { conversations });
@@ -1629,7 +1649,10 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     const adminConvMatch = pathname.match(/^\/api\/admin\/conversations\/([a-f0-9]+)$/);
     if (adminConvMatch && req.method === 'GET') {
       const conv = state.conversations[adminConvMatch[1]];
-      if (!conv) return sendJson(res, 404, { error: ERR.chatNotFound });
+      // Unreported chats are invisible to admin (same 404 as missing).
+      if (!conv || !reportedConversationIds().has(conv.id)) {
+        return sendJson(res, 404, { error: ERR.chatNotFound });
+      }
       const summary = adminConversationSummary(conv);
       const genderOf = {};
       const countryOf = {};

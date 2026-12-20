@@ -138,10 +138,11 @@ Only the site owner can see site totals and moderation details:
 2. Open **`/admin`** on your site (e.g. `https://your-site.example/admin`) and sign in
    with that password.
 3. The dashboard (বাংলা + English) shows: how many people are **online**,
-   total users, total chats, **total messages**, saved chats, and reports. It also lists
-   every conversation (created time, status, participant genders, message count,
-   saved or not) and lets the owner open a conversation's messages for moderation,
-   plus the reports list.
+   total users, total chats, **total messages**, saved chats, and reports. Review is
+   **report-only**: it lists only conversations somebody reported (created time,
+   status, participant genders, message count, saved or not) and lets the owner open
+   those messages, plus the reports list with their snapshots. Chats nobody reported
+   are not listed and their messages cannot be opened from the dashboard or API.
 
 Security notes:
 
@@ -155,9 +156,9 @@ Security notes:
 - The dashboard shows all-time lifetime counters (messages, people, chats, saved chats,
   reports, plus a last-30-days daily breakdown) that only ever increase — deleting a
   chat never lowers them — alongside currently-stored counts and online count.
-- Because the owner can review chats, the public home page carries a privacy note
-  saying chats are not end-to-end encrypted and the owner may review chats and
-  reports for safety/moderation. Keep that note if you change the home page.
+- The public home page carries a privacy note saying chats are not end-to-end
+  encrypted and only reported chats may be reviewed for safety, with action taken
+  against anyone found guilty. Keep that note if you change the home page.
 
 ### Owner visitor-check endpoint
 
@@ -175,9 +176,12 @@ the endpoint returns 404. Never commit the real token.
 The dashboard has a **⬇️ ব্যাকআপ ডাউনলোড / Download backup** button
 (`GET /api/admin/backup`, same owner-only admin session as the rest of the
 dashboard; rate-limited, `no-store`, never public). It downloads
-`humanchat-backup-YYYY-MM-DD.json` containing the full state: identities
-(tokens only as stored hashes), all conversations, reports, queue and the
-lifetime counters. **Keep backup files private — they contain every stored chat.**
+`humanchat-backup-YYYY-MM-DD.json` containing the state: identities
+(tokens only as stored hashes), conversations, reports, queue and the
+lifetime counters. Report-only review applies here too: message contents of
+conversations nobody reported (and lobby messages) are stripped from the
+backup, so restoring it does not bring those messages back. **Keep backup
+files private anyway — they contain reports and identity hashes.**
 Download one regularly (e.g. weekly) and before changing hosting, since the
 free database/hosting can expire.
 
@@ -278,8 +282,9 @@ Cloudflare Turnstile is free and much stronger:
 
 ## Moderation & responsibilities
 
-- Reports and all conversations are visible to the owner in the **admin dashboard**
-  at `/admin` (set `ADMIN_PASSWORD` first — see "Owner admin dashboard" above).
+- Reports — and only the conversations somebody reported — are visible to the
+  owner in the **admin dashboard** at `/admin` (set `ADMIN_PASSWORD` first — see
+  "Owner admin dashboard" above). Unreported chats cannot be read there.
   Direct database access also works if ever needed:
   ```sql
   SELECT jsonb_pretty(data->'reports') FROM humanchat_state WHERE id = 1;
