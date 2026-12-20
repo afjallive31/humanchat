@@ -9,12 +9,17 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   private chat instantly — no matching, no waiting, no accept step
 - **We keep no chat history: a chat is deleted as soon as you both leave it.
   Only a reported chat is kept, for safety review. You must be 18 or older to
-  use this site.** There is no save/resume feature and no resume code
+  use this site.** There is no resume feature and no resume code; tapping
+  💾 Save chat in the ⋮ menu downloads a plain-text copy **only to your own
+  device** — nothing is kept server-side
 - **Three-dot (⋮) menus hold every shortcut**: the home top bar is just the
-  logo + ⋮ (🏠 Home, 🚪 Leave chat — shown only while a chat is still
-  active, named by partner gender + flag, and ending that chat from home —
-  theme 🌙/☀️, English/বাংলা language, install app, Privacy, Terms);
-  the chat ⋮ holds Home, theme, language, Report, Block and Leave chat.
+  logo + ⋮ (🏠 Home, 💾 Save chat + 🚪 Leave chat — shown only while a chat
+  is still active, named by partner gender + flag, Leave ending that chat
+  from home — theme 🌙/☀️, message sound 🔊/🔇, English/বাংলা language,
+  install app, Privacy, Terms); the chat ⋮ holds Home, theme, sound,
+  language, Save chat, Report, Block and Leave chat. Save chat downloads a
+  .txt transcript to the user's own device only (no server retention);
+  the sound on/off choice is remembered on the device.
   Menus close on outside tap/Escape and support arrow keys.
 - **Dark / light mode**: 🌙/☀️ toggle in the ⋮ menus; default follows the
   system, the choice is remembered on the device (applied pre-paint by
@@ -297,6 +302,8 @@ Cloudflare Turnstile is free and much stronger:
   is generated once and kept in the persisted state, or set `CHALLENGE_SECRET`.
 - On a new direct chat / new message there is a gentle beep (after the first tap, per
   browser autoplay rules) and the tab title flashes while the tab is hidden.
+  The beep can be turned off/on with 🔊/🔇 in either ⋮ menu; the choice is
+  remembered on the device (`hc_sound`).
 - Share preview: Open Graph/Twitter meta tags with `/og.svg` (some platforms
   prefer PNG previews; the SVG works where supported) and `theme-color`.
 
