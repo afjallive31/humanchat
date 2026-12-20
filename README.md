@@ -19,11 +19,17 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 
 - One Node.js file (`server.js`), no framework, no build step. The web page is in `public/`.
 - Browsers poll adaptively for new messages, typing and presence (about every
-  1.2 seconds while waiting/chatting, slower when idle, paused in hidden tabs),
-  and skip re-rendering when nothing changed. Static files and larger JSON
-  responses are gzip-compressed; JS/CSS carry ETag cache headers for cheap
-  revalidation. How many people are online/waiting is **not public** — only
-  the owner sees those counts, in the admin dashboard.
+  1.5 seconds while chatting, 2 seconds while waiting, slower when idle,
+  paused in hidden tabs), send only messages newer than the last one seen
+  (incremental polls), and append new messages to the DOM instead of
+  re-rendering the whole list. First paint needs one `/api/bootstrap`
+  round trip; joining and queueing are a single request. Static files are
+  gzip-compressed and served under versioned URLs (`/app.js?v=<hash>`) with
+  one-year immutable caching, so repeat visits load almost instantly.
+  Polling/typing never write to the database — persistence is coalesced to
+  at most one snapshot per second and only on real changes. How many people
+  are online/waiting is **not public** — only the owner sees those counts,
+  in the admin dashboard.
 - Identity = a random token kept in the browser's local storage. No name, email or password.
 - Storage: if `DATABASE_URL` is set, state is kept in Postgres (one JSONB document —
   simple and fine for a small site). Otherwise a local `data.json` file is used (testing only).

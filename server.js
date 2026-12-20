@@ -88,15 +88,25 @@ async function writeSnapshot(snapshot) {
   }
 }
 
+// Persistence is coalesced: real changes mark the state dirty and a single
+// snapshot is written at most once per second, no matter how many requests
+// arrive in between. Polling/typing/lastSeen never call persist() at all,
+// so an idle or waiting user causes zero database writes.
+let stateDirty = false;
 function persist() {
+  stateDirty = true;
   if (saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;
+    if (!stateDirty) return;
+    stateDirty = false;
     const snapshot = JSON.stringify(state);
     saveChain = saveChain.then(() => writeSnapshot(snapshot)).catch((e) => {
       console.error('HumanChat: failed to persist state:', e.message);
+      stateDirty = true; // retry on the next change / shutdown flush
     });
-  }, 200);
+  }, 1000);
+  if (saveTimer.unref) saveTimer.unref();
 }
 
 // Flush pending writes before exit so a restart/deploy loses nothing.
@@ -131,15 +141,24 @@ function newResumeCode() {
 }
 const normalizeCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
+// tokenHash -> identity id, so auth on every poll is O(1) instead of
+// scanning (and timing-safe comparing) every identity ever created.
+const tokenIndex = new Map();
+function rebuildTokenIndex() {
+  tokenIndex.clear();
+  for (const ident of Object.values(state.identities)) {
+    if (ident.tokenHash) tokenIndex.set(ident.tokenHash, ident.id);
+  }
+}
+function setIdentityToken(identity, token) {
+  if (identity.tokenHash) tokenIndex.delete(identity.tokenHash);
+  identity.tokenHash = sha256(token);
+  tokenIndex.set(identity.tokenHash, identity.id);
+}
 function identityByToken(token) {
   if (!token) return null;
-  const hash = sha256(token);
-  for (const id of Object.keys(state.identities)) {
-    const ident = state.identities[id];
-    if (ident.tokenHash && crypto.timingSafeEqual(
-      Buffer.from(ident.tokenHash), Buffer.from(hash))) return ident;
-  }
-  return null;
+  const id = tokenIndex.get(sha256(token));
+  return id ? state.identities[id] || null : null;
 }
 
 function partnerOf(conv, identityId) {
@@ -330,8 +349,9 @@ function makeChallenge() {
   ];
   const op = ops[crypto.randomInt(ops.length)];
   const id = uid();
+  // Challenges live only in memory: persisting them would write the whole
+  // state to Postgres on every page load. A restart just issues a new one.
   state.challenges[id] = { id, answer: op.fn(a, b), expiresAt: now() + CHALLENGE_TTL_MS, attempts: 0 };
-  persist();
   return { challengeId: id, question: a + ' ' + op.sym + ' ' + b + ' = ?' };
 }
 
@@ -352,10 +372,9 @@ async function verifyHuman(body, ip) {
   const ch = state.challenges[body.challengeId];
   if (!ch || ch.expiresAt < now()) return false;
   ch.attempts += 1;
-  if (ch.attempts > 5) { delete state.challenges[ch.id]; persist(); return false; }
+  if (ch.attempts > 5) { delete state.challenges[ch.id]; return false; }
   const ok = Number(body.answer) === ch.answer;
   if (ok) delete state.challenges[ch.id];
-  persist();
   return ok;
 }
 
@@ -366,15 +385,20 @@ function compatible(a, b) {
 }
 
 function tryMatch(identity) {
-  // Remove stale / invalid queue entries first.
+  // Remove stale / invalid queue entries first. This runs on every waiting
+  // poll, so it must only persist when something actually changed —
+  // otherwise each waiting user writes the whole state to Postgres
+  // every couple of seconds.
+  const queueBefore = state.queue.length;
   state.queue = state.queue.filter((q) => {
     const other = state.identities[q.identityId];
-    return other && q.identityId !== identity.id && now() - q.ts < QUEUE_STALE_MS &&
-      !other.currentConversationId;
+    return other && (q.identityId === identity.id ||
+      (now() - q.ts < QUEUE_STALE_MS && !other.currentConversationId));
   });
+  let changed = state.queue.length !== queueBefore;
   for (let i = 0; i < state.queue.length; i++) {
     const other = state.identities[state.queue[i].identityId];
-    if (!other) continue;
+    if (!other || other.id === identity.id) continue;
     if (identity.blocked.includes(other.id) || other.blocked.includes(identity.id)) continue;
     if (!compatible(identity, other)) continue;
     state.queue.splice(i, 1);
@@ -399,10 +423,14 @@ function tryMatch(identity) {
     persist();
     return conv;
   }
-  if (!state.queue.some((q) => q.identityId === identity.id)) {
+  const mine = state.queue.find((q) => q.identityId === identity.id);
+  if (!mine) {
     state.queue.push({ identityId: identity.id, ts: now() });
+    changed = true;
+  } else {
+    mine.ts = now(); // still waiting: refresh in memory only, no DB write
   }
-  persist();
+  if (changed) persist();
   return null;
 }
 
@@ -424,10 +452,13 @@ function endConversation(conv, byId) {
 // ------------------------------------------------------------ cleanup ------
 setInterval(() => {
   const t = now();
+  let changed = false;
   for (const id of Object.keys(state.challenges)) {
     if (state.challenges[id].expiresAt < t) delete state.challenges[id];
   }
+  const queueBefore = state.queue.length;
   state.queue = state.queue.filter((q) => t - q.ts < QUEUE_STALE_MS);
+  if (state.queue.length !== queueBefore) changed = true;
   for (const id of Object.keys(state.conversations)) {
     const conv = state.conversations[id];
     if (!conv.saved && conv.status === 'ended' && t - (conv.endedAt || conv.lastActivity) > UNSAVED_ENDED_TTL_MS) {
@@ -436,6 +467,7 @@ setInterval(() => {
         if (p && p.currentConversationId === id) p.currentConversationId = null;
       }
       delete state.conversations[id];
+      changed = true;
     }
   }
   // Drop identities inactive for 180 days that hold no saved chat.
@@ -446,16 +478,27 @@ setInterval(() => {
   for (const id of Object.keys(state.identities)) {
     const ident = state.identities[id];
     if (t - ident.lastSeen > 180 * 24 * 3600 * 1000 && !savedOwners.has(id)) {
+      if (ident.tokenHash) tokenIndex.delete(ident.tokenHash);
       delete state.identities[id];
+      changed = true;
     }
   }
-  persist();
+  if (changed) persist();
 }, 60 * 1000).unref();
 
 // --------------------------------------------------------- serialization ---
-function publicConversation(conv, identity) {
+function publicConversation(conv, identity, sinceMsgId) {
   const partner = partnerOf(conv, identity.id);
   const myCode = conv.codes[identity.id];
+  // Incremental polls: when the client already has messages up to
+  // sinceMsgId in this conversation, send only the newer ones instead of
+  // the whole history every ~1.5s. Unknown/stale cursor -> full history.
+  let msgs = conv.messages;
+  let partial = false;
+  if (sinceMsgId) {
+    const idx = conv.messages.findIndex((m) => m.id === sinceMsgId);
+    if (idx >= 0) { msgs = conv.messages.slice(idx + 1); partial = true; }
+  }
   return {
     id: conv.id,
     status: conv.status,
@@ -470,11 +513,23 @@ function publicConversation(conv, identity) {
     iRequestedSave: !!conv.saveRequests[identity.id],
     partnerRequestedSave: !!conv.saveRequests[partner.id],
     myResumeCode: myCode && myCode.plain ? myCode.plain : null, // shown until acknowledged
-    messages: conv.messages.map((m) => ({
+    messages: msgs.map((m) => ({
       id: m.id, mine: m.senderId === identity.id, text: m.text, ts: m.ts,
     })),
+    messagesPartial: partial,
+    messageCount: conv.messages.length,
     createdAt: conv.createdAt,
   };
+}
+
+function countUnread(conv, identityId, readAt) {
+  let n = 0;
+  for (let i = conv.messages.length - 1; i >= 0; i--) {
+    const m = conv.messages[i];
+    if (m.ts <= readAt) break;
+    if (m.senderId !== identityId) n++;
+  }
+  return n;
 }
 
 function savedChatsFor(identity) {
@@ -491,27 +546,31 @@ function savedChatsFor(identity) {
         partnerOnline: now() - partner.lastSeen < 90 * 1000,
         lastMessage: last ? last.text.slice(0, 80) : '',
         lastActivity: c.lastActivity,
-        unread: c.messages.filter((m) => m.senderId !== identity.id && m.ts > readAt).length,
+        unread: countUnread(c, identity.id, readAt),
       };
     });
 }
 
-function stateFor(identity) {
-  identity.lastSeen = now();
+function stateFor(identity, opts = {}) {
+  identity.lastSeen = now(); // in memory only; never persisted on its own
   const conv = identity.currentConversationId
     ? state.conversations[identity.currentConversationId] : null;
   const waiting = state.queue.some((q) => q.identityId === identity.id);
+  const status = conv ? 'chatting' : waiting ? 'waiting' : 'idle';
+  const since = conv && opts.convId === conv.id ? opts.sinceMsgId : null;
   return {
     me: { gender: identity.gender, wantGender: identity.wantGender },
-    status: conv ? 'chatting' : waiting ? 'waiting' : 'idle',
-    conversation: conv ? publicConversation(conv, identity) : null,
-    savedChats: savedChatsFor(identity),
+    status,
+    conversation: conv ? publicConversation(conv, identity, since) : null,
+    // Saved-chat list is only shown on the home screen; computing and
+    // sending it on every chat poll is wasted work and bytes.
+    savedChats: status === 'idle' ? savedChatsFor(identity) : [],
     // Online/waiting counts are owner-only (admin dashboard); never public.
   };
 }
 
 // ---------------------------------------------------------------- http -----
-const GZIP_MIN_BYTES = 512;
+const GZIP_MIN_BYTES = 1024;
 function acceptsGzip(req) {
   return /\bgzip\b/.test((req && req.headers['accept-encoding']) || '');
 }
@@ -524,7 +583,7 @@ function sendJson(res, code, obj) {
     Vary: 'Accept-Encoding',
   };
   if (body.length >= GZIP_MIN_BYTES && acceptsGzip(res.req)) {
-    body = zlib.gzipSync(body, { level: 6 });
+    body = zlib.gzipSync(body, { level: 1 }); // per-request: speed over ratio
     headers['Content-Encoding'] = 'gzip';
   }
   headers['Content-Length'] = body.length;
@@ -562,36 +621,63 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 const staticCache = new Map(); // full path -> {mtimeMs, size, etag, body, gzipBody}
 const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg']);
 
-function serveStatic(req, res, pathname) {
+// Load (and cache) a static file, precompressed. HTML gets its asset
+// URLs rewritten to versioned ones (/app.js?v=<hash>) so JS/CSS can be
+// cached immutably for a year: repeat visits then need only the small
+// HTML revalidation, and a deploy changes the hash so nobody is stuck
+// on a stale script.
+function staticEntry(full) {
+  let stat;
+  try { stat = fs.statSync(full); } catch (e) { return null; }
+  if (!full.startsWith(PUBLIC_DIR) || stat.isDirectory()) return null;
+  let entry = staticCache.get(full);
+  if (entry && entry.mtimeMs === stat.mtimeMs && entry.size === stat.size) return entry;
+  let body = fs.readFileSync(full);
+  const version = crypto.createHash('sha256').update(body).digest('hex').slice(0, 12);
+  if (path.extname(full) === '.html') {
+    let html = body.toString('utf8');
+    for (const asset of ['app.js', 'style.css', 'admin.js']) {
+      const assetEntry = staticEntry(path.join(PUBLIC_DIR, asset));
+      if (assetEntry) {
+        html = html.split('"/' + asset + '"')
+          .join('"/' + asset + '?v=' + assetEntry.version + '"');
+      }
+    }
+    body = Buffer.from(html, 'utf8');
+  }
+  entry = {
+    mtimeMs: stat.mtimeMs,
+    size: stat.size,
+    version,
+    etag: '"' + crypto.createHash('sha256').update(body).digest('hex').slice(0, 32) + '"',
+    body,
+    gzipBody: COMPRESSIBLE.has(path.extname(full)) && body.length >= GZIP_MIN_BYTES
+      ? zlib.gzipSync(body, { level: 9 }) : null, // precompressed once, cached
+  };
+  staticCache.set(full, entry);
+  return entry;
+}
+
+function serveStatic(req, res, pathname, query = new URLSearchParams()) {
   const file = pathname === '/' ? 'index.html'
     : pathname === '/admin' ? 'admin.html'
     : pathname.replace(/^\/+/, '');
   const full = path.join(PUBLIC_DIR, file);
-  let stat;
-  try { stat = fs.statSync(full); } catch (e) { stat = null; }
-  if (!full.startsWith(PUBLIC_DIR) || !stat || stat.isDirectory()) {
+  const entry = staticEntry(full);
+  if (!entry) {
     res.writeHead(404, { 'Content-Type': 'text/plain' });
     return res.end('Not found');
   }
-  let entry = staticCache.get(full);
-  if (!entry || entry.mtimeMs !== stat.mtimeMs || entry.size !== stat.size) {
-    const body = fs.readFileSync(full);
-    entry = {
-      mtimeMs: stat.mtimeMs,
-      size: stat.size,
-      etag: '"' + crypto.createHash('sha256').update(body).digest('hex').slice(0, 32) + '"',
-      body,
-      gzipBody: COMPRESSIBLE.has(path.extname(full)) && body.length >= GZIP_MIN_BYTES
-        ? zlib.gzipSync(body, { level: 6 }) : null,
-    };
-    staticCache.set(full, entry);
-  }
   const ext = path.extname(full);
-  // HTML always revalidates so deploys show up at once; JS/CSS may be
-  // reused briefly, then revalidated cheaply with the ETag (304).
+  // HTML always revalidates so deploys show up at once. Versioned JS/CSS
+  // (?v=<hash> matching current content) is immutable for a year;
+  // unversioned requests get a short cache + ETag revalidation.
+  const versioned = ext !== '.html' && query.get('v') === entry.version;
   const cacheControl = ext === '.html'
-    ? 'no-cache'
-    : 'public, max-age=300, stale-while-revalidate=3600';
+    ? 'no-cache, must-revalidate'
+    : versioned
+      ? 'public, max-age=31536000, immutable'
+      : 'public, max-age=300, stale-while-revalidate=3600';
   const headers = {
     'Content-Type': (MIME[ext] || 'application/octet-stream') + '; charset=utf-8',
     'Cache-Control': cacheControl,
@@ -614,7 +700,7 @@ function serveStatic(req, res, pathname) {
   res.end(req.method === 'HEAD' ? undefined : body);
 }
 
-async function handleApi(req, res, pathname) {
+async function handleApi(req, res, pathname, query = new URLSearchParams()) {
   const ip = clientIp(req);
   const auth = () => identityByToken((req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
 
@@ -625,6 +711,19 @@ async function handleApi(req, res, pathname) {
   if (pathname === '/api/stats') {
     // Online/waiting counts are private to the owner: see /api/admin/stats.
     return sendJson(res, 404, { error: 'Not found.' });
+  }
+  if (pathname === '/api/bootstrap' && req.method === 'GET') {
+    // One round trip for first paint instead of config -> challenge ->
+    // state sequentially (each is a long-haul RTT for far-away users).
+    if (rateLimited('challenge:' + ip, 30, 10 * 60 * 1000)) {
+      return sendJson(res, 429, { error: 'Too many attempts. Please wait a few minutes.' });
+    }
+    const identity = auth();
+    return sendJson(res, 200, {
+      turnstileSiteKey: TURNSTILE_SITE_KEY || null,
+      challenge: TURNSTILE_SITE_KEY ? null : makeChallenge(),
+      state: identity ? stateFor(identity) : null,
+    });
   }
   if (pathname === '/api/challenge' && req.method === 'POST') {
     if (rateLimited('challenge:' + ip, 30, 10 * 60 * 1000)) {
@@ -726,11 +825,13 @@ async function handleApi(req, res, pathname) {
         createdAt: now(), lastSeen: now(), blocked: [], currentConversationId: null,
       };
       state.identities[identity.id] = identity;
+      tokenIndex.set(identity.tokenHash, identity.id);
     } else {
       identity.gender = body.gender;
       identity.wantGender = wantGender;
       identity.lastSeen = now();
     }
+    if (body.queue === true && !identity.currentConversationId) tryMatch(identity);
     persist();
     return sendJson(res, 200, { token, state: stateFor(identity) });
   }
@@ -752,7 +853,7 @@ async function handleApi(req, res, pathname) {
           const identity = state.identities[pid];
           if (!identity) continue;
           const token = newToken(); // rotate: old device token stops working
-          identity.tokenHash = sha256(token);
+          setIdentityToken(identity, token);
           identity.lastSeen = now();
           leaveQueue(identity);
           identity.currentConversationId = conv.id;
@@ -777,7 +878,9 @@ async function handleApi(req, res, pathname) {
         state.queue.some((q) => q.identityId === identity.id)) {
       tryMatch(identity);
     }
-    return sendJson(res, 200, stateFor(identity));
+    return sendJson(res, 200, stateFor(identity, {
+      convId: query.get('conv'), sinceMsgId: query.get('since'),
+    }));
   }
 
   if (pathname === '/api/queue' && req.method === 'POST') {
@@ -804,6 +907,9 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 404, { error: 'Chat not found.' });
     }
     const partner = partnerOf(conv, identity.id);
+    const replyState = () => sendJson(res, 200, stateFor(identity, {
+      convId: body.convId, sinceMsgId: body.sinceMsgId,
+    }));
 
     if (action === 'open') {
       if (!conv.saved) return sendJson(res, 400, { error: 'Only saved chats can be reopened.' });
@@ -812,7 +918,7 @@ async function handleApi(req, res, pathname) {
       if (conv.status === 'ended') { conv.status = 'active'; conv.endedBy = null; }
       conv.readAt[identity.id] = now();
       persist();
-      return sendJson(res, 200, stateFor(identity));
+      return replyState();
     }
 
     if (action === 'messages') {
@@ -840,7 +946,7 @@ async function handleApi(req, res, pathname) {
       conv.lastActivity = now();
       conv.readAt[identity.id] = now();
       persist();
-      return sendJson(res, 200, stateFor(identity));
+      return replyState();
     }
 
     if (action === 'typing') {
@@ -849,7 +955,7 @@ async function handleApi(req, res, pathname) {
     }
 
     if (action === 'save') {
-      if (conv.saved) return sendJson(res, 200, stateFor(identity));
+      if (conv.saved) return replyState();
       conv.saveRequests[identity.id] = true;
       if (conv.participants.every((p) => conv.saveRequests[p])) {
         conv.saved = true;
@@ -859,13 +965,13 @@ async function handleApi(req, res, pathname) {
         }
       }
       persist();
-      return sendJson(res, 200, stateFor(identity));
+      return replyState();
     }
 
     if (action === 'save/ack') {
       if (conv.codes[identity.id]) delete conv.codes[identity.id].plain;
       persist();
-      return sendJson(res, 200, stateFor(identity));
+      return replyState();
     }
 
     if (action === 'code/regenerate') {
@@ -873,20 +979,20 @@ async function handleApi(req, res, pathname) {
       const code = newResumeCode();
       conv.codes[identity.id] = { hash: sha256(normalizeCode(code)), plain: code };
       persist();
-      return sendJson(res, 200, stateFor(identity));
+      return replyState();
     }
 
     if (action === 'leave') {
       endConversation(conv, identity.id);
       if (body.next === true) tryMatch(identity);
-      return sendJson(res, 200, stateFor(identity));
+      return replyState();
     }
 
     if (action === 'block') {
       if (!identity.blocked.includes(partner.id)) identity.blocked.push(partner.id);
       endConversation(conv, identity.id);
       persist();
-      return sendJson(res, 200, stateFor(identity));
+      return replyState();
     }
 
     if (action === 'report') {
@@ -906,7 +1012,7 @@ async function handleApi(req, res, pathname) {
         endConversation(conv, identity.id);
       }
       persist();
-      return sendJson(res, 200, stateFor(identity));
+      return replyState();
     }
 
     if (action === 'delete') {
@@ -917,7 +1023,7 @@ async function handleApi(req, res, pathname) {
       }
       delete state.conversations[conv.id];
       persist();
-      return sendJson(res, 200, stateFor(identity));
+      return replyState();
     }
   }
 
@@ -932,9 +1038,9 @@ const server = http.createServer(async (req, res) => {
     "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; " +
     "frame-src https://challenges.cloudflare.com; style-src 'self'; img-src 'self' data:; connect-src 'self'");
   try {
-    const pathname = new URL(req.url, 'http://localhost').pathname;
-    if (pathname.startsWith('/api/')) await handleApi(req, res, pathname);
-    else if (req.method === 'GET' || req.method === 'HEAD') serveStatic(req, res, pathname);
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname.startsWith('/api/')) await handleApi(req, res, url.pathname, url.searchParams);
+    else if (req.method === 'GET' || req.method === 'HEAD') serveStatic(req, res, url.pathname, url.searchParams);
     else { res.writeHead(405); res.end(); }
   } catch (e) {
     console.error('HumanChat error:', e);
@@ -942,7 +1048,11 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+server.keepAliveTimeout = 75000;
+server.headersTimeout = 80000;
+
 loadState().then(() => {
+  rebuildTokenIndex();
   server.listen(PORT, () => console.log('HumanChat listening on port ' + PORT));
 }).catch((e) => {
   console.error('HumanChat failed to start:', e);
