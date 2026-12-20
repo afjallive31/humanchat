@@ -36,15 +36,16 @@ const MAX_MESSAGES_PER_CHAT = 2000;
 const LOBBY_MAX_MESSAGES = 200; // stored lobby history cap
 const LOBBY_SHOW_MESSAGES = 30; // recent lobby messages sent to clients
 // Retention (owner's decision, stated on home/privacy/terms):
-// "We keep no chat history: a chat is deleted as soon as you both
-// leave it. Only a reported chat is kept, for safety review."
-// There is no save/resume feature. A private chat is deleted whole
-// when it ends (leave / block / report+block / auto-ban) — for both
-// sides at once — and an abandoned chat unused for a day is removed
-// too. The only chat content kept longer is a report snapshot (last
-// 10 messages of a reported chat); lifetime counters are counts
-// only, no content. Lobby messages auto-expire after a day.
-const CHAT_IDLE_TTL_MS = 24 * 60 * 60 * 1000; // abandoned chat: 1 day
+// chats are deleted when you leave, UNLESS both partners agree to
+// save the chat — then it is kept on the site for only 2 days, in
+// both partners' Saved friends list, and auto-deleted after that.
+// A reported chat snapshot is kept for safety review. Block /
+// report+block / auto-ban delete even a saved chat. An unsaved
+// abandoned chat unused for a day is removed too; lifetime counters
+// are counts only, no content. Lobby messages auto-expire after a day.
+const CHAT_IDLE_TTL_MS = 24 * 60 * 60 * 1000; // abandoned unsaved chat: 1 day
+const SAVED_CHAT_TTL_MS = 2 * 24 * 60 * 60 * 1000; // mutual save: 2 days only
+const SAVE_REQUEST_TTL_MS = 10 * 60 * 1000; // partner must accept within 10 min
 const LOBBY_MESSAGE_TTL_MS = 24 * 60 * 60 * 1000; // lobby: 1 day
 const CHALLENGE_TTL_MS = 10 * 60 * 1000; // signed challenges stay valid 10 minutes
 // Auto-ban: reports from this many DISTINCT partners temporarily ban an
@@ -74,6 +75,8 @@ const ERR = {
   serverError: 'কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন। / Something went wrong. Please try again.',
   tooLong: (max) => 'ম্যাসেজটা বেশি লম্বা (সর্বোচ্চ ' + max + ' অক্ষর)। / Message is too long (max ' + max + ' characters).',
   lobbyChatting: 'প্রাইভেট চ্যাট চলার সময় লবিতে ম্যাসেজ পাঠানো যাবে না। / You cannot message the lobby during a private chat.',
+  saveNotRequested: 'সেভের কোনো অনুরোধ নেই। / There is no save request to answer.',
+  saveExpired: 'সেভের অনুরোধের সময় শেষ হয়ে গেছে। / The save request has expired.',
   banned: (identity) => {
     const hours = Math.max(1, Math.ceil(((identity && identity.bannedUntil) - Date.now()) / 3600000));
     return 'অনেক রিপোর্ট পাওয়ায় আপনি সাময়িকভাবে ব্যান হয়েছেন। প্রায় ' + hours +
@@ -87,7 +90,7 @@ let state = {
   identities: {},    // id -> {id, tokenHash, gender, wantGender, countryCode, countryName, createdAt, lastSeen, blocked:[], currentConversationId}
   challengeSecret: null, // generated once, persisted; signs human-check challenges
   queue: [],         // legacy matching queue, cleared on startup (no matching anymore)
-  conversations: {}, // id -> {id, participants:[a,b], messages:[], status, endedBy, createdAt, lastActivity, readAt:{}, typingAt:{}} — deleted when the chat ends; no save/resume
+  conversations: {}, // id -> {id, participants:[a,b], messages:[], status, endedBy, createdAt, lastActivity, readAt:{}, typingAt:{}, saved, savedAt, savedUntil, saveRequest:{by,at,expiresAt}, saveOutcome} — deleted on leave unless both agreed to save (2 days)
   reports: [],       // [{id, reporterId, reportedId, conversationId, reason, recentMessages, ts}]
   lobby: [],         // public waiting-room messages [{id, senderId, gender, countryCode, countryName, text, ts}]
   lifetime: null,    // persistent all-time counters, see ensureLifetime()
@@ -723,7 +726,8 @@ function backupState() {
   const copy = JSON.parse(JSON.stringify(state));
   for (const conv of Object.values(copy.conversations || {})) {
     if (!reported.has(conv.id)) conv.messages = [];
-    delete conv.saved; delete conv.savedAt;
+    delete conv.saved; delete conv.savedAt; delete conv.savedUntil;
+    delete conv.saveRequest; delete conv.saveOutcome;
     delete conv.saveRequests; delete conv.codes;
   }
   copy.lobby = [];
@@ -970,16 +974,48 @@ function applyReportBan(reported) {
   return true;
 }
 
+// ------------------------------------------------------ mutual save ----
+// Save chat (⋮ menu): one partner requests, the other must Accept
+// within SAVE_REQUEST_TTL_MS. Only if BOTH agree is the chat kept on
+// the site, for SAVED_CHAT_TTL_MS (2 days) from the agreement, in
+// both partners' Saved friends list; then it auto-deletes. Decline
+// or timeout = not saved. Either partner can unsave/delete anytime.
+function isSavedChat(conv) {
+  return !!conv && conv.saved === true &&
+    typeof conv.savedUntil === 'number' && conv.savedUntil > now();
+}
+function clearSaveFields(conv) {
+  delete conv.saved; delete conv.savedAt; delete conv.savedUntil;
+  delete conv.saveRequest; delete conv.saveOutcome;
+  delete conv.saveRequests; delete conv.codes; // legacy fields
+}
+function publicSaveState(conv, identityId) {
+  if (isSavedChat(conv)) {
+    return { status: 'saved', savedUntil: conv.savedUntil };
+  }
+  const req = conv.saveRequest;
+  if (req && req.expiresAt > now()) {
+    return {
+      status: req.by === identityId ? 'pending_mine' : 'pending_partner',
+      requestExpiresAt: req.expiresAt,
+    };
+  }
+  const outcome = conv.saveOutcome;
+  if (outcome && outcome.forId === identityId &&
+      (outcome.type === 'declined' || outcome.type === 'expired')) {
+    return { status: outcome.type };
+  }
+  return { status: 'none' };
+}
+
 // ---------------------------------------------------------- retention ----
-// "We keep no chat history: a chat is deleted as soon as you both
-// leave it. Only a reported chat is kept, for safety review."
-// Ending a chat (leave / block / report+block / auto-ban) deletes it
-// whole, right then, for both sides. The only exception is a report
-// snapshot: reporting keeps the last 10 messages in the report itself
-// for safety review. There is no save/resume: legacy saved chats from
-// before this policy are deleted if ended, and stripped of their
-// save/code fields if still active (they then delete on ending, like
-// any other chat).
+// Chats are deleted when you leave, unless BOTH partners agreed to
+// save: a saved chat survives leaving (both sides can reopen it from
+// Saved friends) until savedUntil (2 days from agreement), then it
+// auto-deletes. Block / report+block / auto-ban delete even a saved
+// chat. The only other exception is a report snapshot (last 10
+// messages in the report itself). Legacy saved chats without a valid
+// savedUntil are stripped of save/code fields (deleted if ended).
 function deleteConversation(conv) {
   const participants = [...conv.participants];
   for (const pid of participants) {
@@ -989,25 +1025,46 @@ function deleteConversation(conv) {
   delete state.conversations[conv.id];
   return participants;
 }
-// Delete ended chats (including legacy saved ones), chats abandoned
-// unused for CHAT_IDLE_TTL_MS, and lobby messages older than the TTL.
-// Runs on a timer, at startup, and at the start of every API request
-// (on access), so expiry never depends on the timer alone. Returns
-// the identity ids whose screens need a refresh.
+// Delete ended chats, saved chats past their 2 days, unsaved chats
+// abandoned unused for CHAT_IDLE_TTL_MS, expired save requests, and
+// lobby messages older than the TTL. Runs on a timer, at startup, and
+// at the start of every API request (on access). Returns identity ids
+// whose screens need a refresh.
 function pruneExpired() {
   const t = now();
   const affected = new Set();
   let changed = false;
   for (const conv of Object.values(state.conversations)) {
-    if (conv.saved || conv.savedAt || conv.saveRequests || conv.codes) {
-      delete conv.saved; delete conv.savedAt;
-      delete conv.saveRequests; delete conv.codes;
+    const validSaved = conv.saved === true &&
+      typeof conv.savedUntil === 'number' && conv.savedUntil > t;
+    if (conv.saveRequests || conv.codes) {
+      delete conv.saveRequests; delete conv.codes; changed = true;
+    }
+    if (!validSaved && (conv.saved || conv.savedAt || conv.savedUntil ||
+        conv.saveRequests || conv.codes)) {
+      // Legacy save (no valid 2-day expiry) or expired save: the
+      // expiry case deletes below; legacy fields are stripped.
+      if (!(conv.saved && typeof conv.savedUntil === 'number')) {
+        delete conv.saved; delete conv.savedAt; delete conv.savedUntil;
+        delete conv.saveRequests; delete conv.codes;
+        changed = true;
+      }
+    }
+    if (conv.saveRequest && conv.saveRequest.expiresAt <= t) {
+      // Timeout = not saved; tell the requester via saveOutcome.
+      conv.saveOutcome = {
+        type: 'expired', forId: conv.saveRequest.by, at: t,
+      };
+      delete conv.saveRequest;
+      conv.participants.forEach((pid) => affected.add(pid));
       changed = true;
     }
     const ended = conv.status === 'ended';
-    const abandoned =
+    const saveExpired = conv.saved === true &&
+      typeof conv.savedUntil === 'number' && conv.savedUntil <= t;
+    const abandoned = !validSaved &&
       t - (conv.lastActivity || conv.createdAt || 0) >= CHAT_IDLE_TTL_MS;
-    if (ended || abandoned) {
+    if (ended || saveExpired || abandoned) {
       deleteConversation(conv).forEach((pid) => affected.add(pid));
       changed = true;
     }
@@ -1028,7 +1085,7 @@ function pruneAndNotify(force = false) {
   // Retention scan on access, throttled: scanning every conversation
   // and lobby message on EVERY API request taxed the join path.
   // Ending a chat still deletes it immediately in endConversation();
-  // this only reaps abandoned/legacy data, and the 60s timer forces it.
+  // this only reaps abandoned/expired data, and the 60s timer forces it.
   const t = now();
   if (!force && t - lastPruneAt < 1000) return;
   lastPruneAt = t;
@@ -1040,12 +1097,27 @@ function pruneAndNotify(force = false) {
 }
 
 function endConversation(conv, byId) {
-  // No chat history is kept: ending deletes the chat for both sides
+  // Hard end (block / report+block / auto-ban / unsave-delete /
+  // leaving an unsaved chat): deletes for both sides, saved or not
   // (a report snapshot, if any, lives in the report itself).
   const participants = deleteConversation(conv);
   persist();
   notifyIdentities(participants);
   notifyPeopleChanged();
+}
+// Soft leave: leaving a mutually saved chat only exits it — it stays
+// in both partners' Saved friends until its 2 days run out (or either
+// partner unsaves/deletes it). Returns true if the chat was kept.
+function leaveConversation(conv, identity) {
+  if (isSavedChat(conv) && identity.currentConversationId === conv.id) {
+    identity.currentConversationId = null;
+    persist();
+    notifyIdentities(conv.participants);
+    notifyPeopleChanged();
+    return true;
+  }
+  endConversation(conv, identity.id);
+  return false;
 }
 
 // ------------------------------------------------------------ cleanup ------
@@ -1117,6 +1189,7 @@ function publicConversation(conv, identity, sinceMsgId) {
       typing: now() - (conv.typingAt[partner.id] || 0) < 4000,
     },
     partnerReadAt: conv.readAt[partner.id] || 0,
+    save: publicSaveState(conv, identity.id),
     messages: msgs.map((m) => ({
       id: m.id, mine: m.senderId === identity.id, text: m.text, ts: m.ts,
       // Seen receipt for my own messages: partner has read up to here.
@@ -1143,8 +1216,10 @@ function countUnread(conv, identityId, readAt) {
   return n;
 }
 
-// Current chats: partners in chats that are still active (ended chats
-// are deleted, so there is no history list). One entry per partner;
+// Your chats / Saved friends: partners in still-active chats, with
+// mutually saved chats (kept 2 days) first and flagged saved +
+// savedUntil. Ended/expired chats are deleted, so no older history.
+// One entry per partner;
 // only gender, country (flag), times and counts are exposed — no IP
 // or other personal information.
 function friendsFor(identity) {
@@ -1165,6 +1240,9 @@ function friendsFor(identity) {
       canOpen: true,
       status: 'active',
       unread: 0,
+      saved: false,
+      savedUntil: null,
+      saveStatus: 'none',
     };
     entry.partnerCountryCode = publicCountry(partner).countryCode;
     entry.partnerCountryName = publicCountry(partner).countryName;
@@ -1175,10 +1253,17 @@ function friendsFor(identity) {
       entry.lastActivity = c.lastActivity;
     }
     entry.unread += countUnread(c, identity.id, c.readAt[identity.id] || 0);
+    if (isSavedChat(c)) {
+      entry.saved = true;
+      entry.savedUntil = c.savedUntil;
+    }
+    const saveStatus = publicSaveState(c, identity.id).status;
+    if (saveStatus !== 'none') entry.saveStatus = saveStatus;
     byPartner.set(partner.id, entry);
   }
   return [...byPartner.values()]
-    .sort((a, b) => b.lastActivity - a.lastActivity)
+    .sort((a, b) => (b.saved - a.saved) ||
+      (b.lastActivity - a.lastActivity))
     .slice(0, 20);
 }
 
@@ -1237,6 +1322,11 @@ function stateFor(identity, opts = {}) {
     // Lobby is for the home screen; a private chat takes over.
     lobby: status === 'chatting' ? [] : publicLobby(identity),
     friends: showHomeLists ? friendsFor(identity) : [],
+    savedFriendsCount: showHomeLists
+      ? Object.values(state.conversations)
+        .filter((c) => c.participants.includes(identity.id) && isSavedChat(c))
+        .length
+      : 0,
   };
 }
 
@@ -1733,7 +1823,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     return sendJson(res, 200, { token, state: stateFor(identity), eventsTicket: issueSseTicket(identity) });
   }
 
-  // No save/resume: chats cannot be reopened with a code.
+  // No resume codes: saved chats reopen from Saved friends only.
   if (pathname === '/api/resume') {
     return sendJson(res, 404, { error: ERR.notFound });
   }
@@ -1816,7 +1906,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     return sendJson(res, 200, stateFor(identity));
   }
 
-  const convMatch = pathname.match(/^\/api\/conversations\/([a-f0-9]+)\/(messages|typing|read|leave|block|report|open|next)$/);
+  const convMatch = pathname.match(/^\/api\/conversations\/([a-f0-9]+)\/(messages|typing|read|leave|block|report|open|next|save-request|save-accept|save-decline|unsave)$/);
   if (convMatch && req.method === 'POST') {
     const conv = state.conversations[convMatch[1]];
     const action = convMatch[2];
@@ -1829,9 +1919,9 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     }));
 
     if (action === 'open') {
-      // Only a still-active direct chat (e.g. someone tapped you while
-      // you were busy) can be opened. Ended chats are deleted, so
-      // there is nothing to reopen.
+      // Only a still-active chat can be opened: a direct chat that
+      // arrived while busy, or a mutually saved chat within its
+      // 2 days. Ended/expired chats are deleted; nothing to reopen.
       if (conv.status !== 'active') {
         return sendJson(res, 400, { error: ERR.chatEnded });
       }
@@ -1917,22 +2007,124 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
 
 
 
+    if (action === 'save-request') {
+      // ⋮ Save chat: ask the partner. Nothing is kept unless they
+      // accept within 10 minutes. If they already asked me, tapping
+      // Save is my agreement too (both agreed -> saved 2 days).
+      if (conv.status !== 'active') {
+        return sendJson(res, 400, { error: ERR.chatEnded });
+      }
+      if (isBanned(identity)) {
+        return sendJson(res, 403, { error: ERR.banned(identity) });
+      }
+      if (identity.blocked.includes(partner.id) ||
+          (partner.blocked || []).includes(identity.id)) {
+        return sendJson(res, 403, { error: ERR.cannotMessage });
+      }
+      if (rateLimited('save:' + identity.id, 30, 60 * 1000)) {
+        return sendJson(res, 429, { error: ERR.tooFast });
+      }
+      if (!isSavedChat(conv)) {
+        const req = conv.saveRequest;
+        if (req && req.by !== identity.id && req.expiresAt > now()) {
+          conv.saved = true;
+          conv.savedAt = now();
+          conv.savedUntil = now() + SAVED_CHAT_TTL_MS;
+          delete conv.saveRequest;
+          delete conv.saveOutcome;
+        } else if (!req || req.expiresAt <= now()) {
+          conv.saveRequest = {
+            by: identity.id, at: now(),
+            expiresAt: now() + SAVE_REQUEST_TTL_MS,
+          };
+          delete conv.saveOutcome;
+        } // else: my request is already pending; keep its expiry
+        persist();
+        notifyConversation(conv);
+        notifyPeopleChanged();
+      }
+      return replyState();
+    }
+
+    if (action === 'save-accept') {
+      const req = conv.saveRequest;
+      if (isSavedChat(conv)) return replyState(); // idempotent
+      if (!req || req.by === identity.id) {
+        if (!req && conv.saveOutcome &&
+            conv.saveOutcome.type === 'expired' &&
+            conv.saveOutcome.forId !== identity.id) {
+          return sendJson(res, 400, { error: ERR.saveExpired });
+        }
+        return sendJson(res, 400, { error: ERR.saveNotRequested });
+      }
+      if (req.expiresAt <= now()) {
+        conv.saveOutcome = { type: 'expired', forId: req.by, at: now() };
+        delete conv.saveRequest;
+        persist();
+        notifyConversation(conv);
+        return sendJson(res, 400, { error: ERR.saveExpired });
+      }
+      // Both agreed: keep on the site for only 2 days from now.
+      conv.saved = true;
+      conv.savedAt = now();
+      conv.savedUntil = now() + SAVED_CHAT_TTL_MS;
+      delete conv.saveRequest;
+      delete conv.saveOutcome;
+      persist();
+      notifyConversation(conv);
+      notifyPeopleChanged();
+      return replyState();
+    }
+
+    if (action === 'save-decline') {
+      const req = conv.saveRequest;
+      if (req && req.by !== identity.id) {
+        conv.saveOutcome = { type: 'declined', forId: req.by, at: now() };
+        delete conv.saveRequest;
+        persist();
+        notifyConversation(conv);
+        notifyPeopleChanged();
+      } else if (req && req.by === identity.id) {
+        delete conv.saveRequest; // I cancel my own request
+        persist();
+        notifyConversation(conv);
+      }
+      return replyState();
+    }
+
+    if (action === 'unsave') {
+      // Either partner can unsave anytime. Inside the chat it just
+      // removes the save (chat continues, deletes on leave as usual);
+      // from Saved friends / home (delete:true) it deletes for both.
+      if (identity.currentConversationId === conv.id && body.delete !== true) {
+        clearSaveFields(conv);
+        persist();
+        notifyConversation(conv);
+        notifyPeopleChanged();
+      } else {
+        endConversation(conv, identity.id);
+      }
+      return replyState();
+    }
+
     if (action === 'leave') {
-      endConversation(conv, identity.id);
+      // Saved chat: exit only, kept in Saved friends for its 2 days.
+      // Unsaved chat: deleted for both sides, as before.
+      leaveConversation(conv, identity);
       return replyState();
     }
 
     if (action === 'next') {
       // Quick Next / পরের জন: one tap, no confirmation, no human check
-      // again (the token already proved it). The current chat ends and
-      // its history is deleted, exactly like Leave; then a chat with
+      // again (the token already proved it). The current chat is left
+      // (deleted unless mutually saved), exactly like Leave; then a chat with
       // another online person opens automatically. If nobody else is
       // online, the reply is the home state with the online list.
       if (rateLimited('next:' + identity.id, 30, 60 * 1000)) {
         return sendJson(res, 429, { error: ERR.tooFast });
       }
       const previousPartnerId = partner.id;
-      endConversation(conv, identity.id); // deletes history, both sides
+      leaveConversation(conv, identity); // saved: kept 2 days; else deleted
       if (!isBanned(identity)) {
         const candidate = nextCandidate(identity, previousPartnerId);
         if (candidate) startDirectChat(identity, candidate);

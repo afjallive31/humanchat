@@ -7,19 +7,22 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - Confirm you are 18+
 - See who is online (gender + country flag) and tap anyone to start a
   private chat instantly — no matching, no waiting, no accept step
-- **We keep no chat history: a chat is deleted as soon as you both leave it.
-  Only a reported chat is kept, for safety review. You must be 18 or older to
-  use this site.** There is no resume feature and no resume code; tapping
-  💾 Save chat in the ⋮ menu downloads a plain-text copy **only to your own
-  device** — nothing is kept server-side
+- **Chats are deleted when you leave them — unless you both agree to save:
+  then the chat is kept on HumanChat for only 2 days, in both partners'
+  💾 Saved friends / বন্ধু তালিকা list (with count + expiry), and either
+  partner can unsave/delete it anytime. Only a reported chat is kept
+  longer, for safety review. You must be 18 or older to use this site.**
+  There is no resume code and no download: 💾 Save chat in the ⋮ menu sends
+  the partner an Accept/Decline request (10 minutes to answer); decline or
+  timeout = not saved
 - **Three-dot (⋮) menus hold every shortcut**: the home top bar is just the
   logo + ⋮ (🏠 Home, 💾 Save chat + 🚪 Leave chat — shown only while a chat
   is still active, named by partner gender + flag, Leave ending that chat
   from home — theme 🌙/☀️, message sound 🔊/🔇, English/বাংলা language,
   install app, Privacy, Terms); the chat ⋮ holds Home, theme, sound,
-  language, Save chat, Report, Block and Leave chat. Save chat downloads a
-  .txt transcript to the user's own device only (no server retention);
-  the sound on/off choice is remembered on the device.
+  language, Save chat, Report, Block and Leave chat. Save chat is the
+  mutual 2-day save above (request → partner Accept/Decline → Saved
+  friends); the sound on/off choice is remembered on the device.
   Menus close on outside tap/Escape and support arrow keys.
 - **Dark / light mode**: 🌙/☀️ toggle in the ⋮ menus; default follows the
   system, the choice is remembered on the device (applied pre-paint by
@@ -28,13 +31,14 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   an unchanged gender skip the join request entirely, and the SSE ticket
   is prefetched in bootstrap/join responses).
 - Tap the small **⏭ Next / পরের জন** button left of the message box in a private chat for a fast one-tap move on:
-  no confirmation and no human check again — the current chat ends and its
-  history is deleted (same as Leave), then a chat with another online person
+  no confirmation and no human check again — the current chat is left
+  (deleted unless mutually saved, same as Leave), then a chat with another online person
   opens automatically (idle people first, never the partner just left). If
   nobody else is online, you land on the online-people list instead
 - Tap **⋮ → 🏠 Home** while chatting to visit the home page without leaving the chat;
-  a "Back to chat" banner returns you. Home lists your **current chats** only
-  (gender, last talked, message count) — ended chats are deleted, not listed
+  a "Back to chat" banner returns you. Home lists **Your chats** and
+  **💾 Saved friends (count)** (gender + flag, last talked, message count,
+  saved-until expiry, unsave ✕) — ended/expired chats are deleted, not listed
 - Block and report are built in; anyone can join with anyone automatically
 - Stylish product landing page: gradient/glass hero with live badge, trust
   chips and a chat preview, feature cards (no login, no ads, country flag,
@@ -104,12 +108,17 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - Identity = a random token kept in the browser's local storage. No name, email or password.
 - Storage: if `DATABASE_URL` is set, state is kept in Postgres (one JSONB document —
   simple and fine for a small site). Otherwise a local `data.json` file is used (testing only).
-- Retention: **we keep no chat history**. When a private chat ends (leave /
-  block / report+block / auto-ban) it is **deleted whole** for both sides; a
-  chat abandoned unused for 1 day is removed too. There is no save/resume:
-  `/api/resume` and the old save/code actions return 404, and legacy saved
-  chats from before this policy are deleted if ended (save/code fields are
-  stripped if still active). Expiry is enforced by a 60-second cleanup timer,
+- Retention: chats are **deleted when you leave**, unless **both partners
+  agreed to save** (`save-request` → partner `save-accept` within 10
+  minutes; `save-decline`/timeout = not saved). A saved chat is kept on the
+  site for **only 2 days** from agreement (`savedUntil`), survives leaving,
+  reopens from Saved friends, and auto-deletes after 2 days; either partner
+  can `unsave` anytime (inside the chat it removes the save, from Saved
+  friends it deletes for both). Block / report+block / auto-ban delete even
+  a saved chat. An unsaved chat abandoned unused for 1 day is removed too.
+  There is no resume code (`/api/resume` returns 404) and no download save;
+  legacy saved chats without a valid `savedUntil` are deleted if ended
+  (save/code fields stripped if still active). Expiry is enforced by a 60-second cleanup timer,
   at startup, and on every API access. Lobby messages auto-expire after 1 day
   (cap 200 stored). Only a reported chat is kept, for safety review (report
   snapshot, last 10 messages); lifetime counters are counts only. Identities
@@ -256,7 +265,8 @@ You need two free accounts: **GitHub** and **Render**. No card is required for t
    - Wait for the first deploy to finish (a few minutes), then open the service URL
      Render shows you, like `https://humanchat-xxxx.onrender.com`.
 3. **Test it** in two different browsers (or phone + computer): join as two people,
-   chat, then leave — the chat is deleted and cannot be reopened.
+   chat, then leave — an unsaved chat is deleted and cannot be reopened;
+   try ⋮ → Save chat and accept on the other side to keep it 2 days.
 4. **Share the link.** That's the public website. Anyone in the world can open it.
 
 Manual alternative (without Blueprint): create a free **Postgres** database and a free
@@ -317,8 +327,10 @@ Cloudflare Turnstile is free and much stronger:
   SELECT jsonb_pretty(data->'reports') FROM humanchat_state WHERE id = 1;
   ```
 - Messages pass through the server as plain text (not end-to-end encrypted) while
-  a chat is going; ended chats are deleted and only reported chats are kept, for
-  safety review. Say so in your privacy notice.
+  a chat is going; chats are deleted on leaving unless both partners agreed
+  to the 2-day save, and only reported chats are kept longer, for safety
+  review (admin/backup stay report-only: unreported saved chats are not
+  readable there). Say so in your privacy notice.
 - Bilingual **Privacy** (`/privacy`) and **Terms** (`/terms`) pages are included and
   linked from the home ⋮ menu; review them and check the laws that apply to you (anonymous chat
   with strangers attracts misuse; the 18+ gate, block and report tools help but do not
@@ -333,7 +345,7 @@ Cloudflare Turnstile is free and much stronger:
 ```
 server.js        the whole backend (API, direct chat, storage, admin API)
 public/          index.html, style.css, app.js (EN/বাংলা UI); privacy.html, terms.html, robots.txt, sitemap.xml, og.svg; manifest.webmanifest, sw.js, icon-192.png, icon-512.png (PWA); admin.html + admin.js (owner dashboard at /admin)
-test/e2e.js      end-to-end test: two users, no-history deletion, report, block, restart, admin dashboard
+test/e2e.js      end-to-end test: two users, mutual 2-day save, deletion, report, block, restart, admin dashboard
 render.yaml      Render Blueprint (free web service + free Postgres)
 package.json     start/test scripts; only dependency is "pg"
 ```
