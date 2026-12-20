@@ -35,6 +35,15 @@ const MAX_MESSAGE_LEN = 1000;
 const MAX_MESSAGES_PER_CHAT = 2000;
 const LOBBY_MAX_MESSAGES = 200; // stored lobby history cap
 const LOBBY_SHOW_MESSAGES = 50; // recent lobby messages sent to clients
+// Retention (owner's decision, stated on home/privacy/terms): an
+// unsaved private chat's history is removed automatically when the
+// chat ends; a chat both people agree to save is kept for 2 days from
+// the moment it was saved, then deleted (resume codes stop working).
+// Lobby messages likewise auto-expire after 2 days. Report snapshots
+// (last 10 messages of a reported chat) and lifetime counters (counts
+// only, no content) are the only things kept longer.
+const SAVED_CHAT_TTL_MS = 2 * 24 * 60 * 60 * 1000; // 2 days from saving
+const LOBBY_MESSAGE_TTL_MS = 2 * 24 * 60 * 60 * 1000; // 2 days
 const CHALLENGE_TTL_MS = 10 * 60 * 1000; // signed challenges stay valid 10 minutes
 // Auto-ban: reports from this many DISTINCT partners temporarily ban an
 // identity from starting chats / messaging.
@@ -80,7 +89,7 @@ let state = {
   identities: {},    // id -> {id, tokenHash, gender, wantGender, countryCode, countryName, createdAt, lastSeen, blocked:[], currentConversationId}
   challengeSecret: null, // generated once, persisted; signs human-check challenges
   queue: [],         // legacy matching queue, cleared on startup (no matching anymore)
-  conversations: {}, // id -> {id, participants:[a,b], messages:[], saved, saveRequests:{}, codes:{id:{hash,plain}}, status, endedBy, createdAt, lastActivity, readAt:{}, typingAt:{}}
+  conversations: {}, // id -> {id, participants:[a,b], messages:[], saved, savedAt, saveRequests:{}, codes:{id:{hash,plain}}, status, endedBy, createdAt, lastActivity, readAt:{}, typingAt:{}}
   reports: [],       // [{id, reporterId, reportedId, conversationId, reason, recentMessages, ts}]
   lobby: [],         // public waiting-room messages [{id, senderId, gender, countryCode, countryName, text, ts}]
   lifetime: null,    // persistent all-time counters, see ensureLifetime()
@@ -697,6 +706,8 @@ function adminConversationSummary(conv) {
     lastActivity: conv.lastActivity,
     status: conv.status,
     saved: !!conv.saved,
+    savedAt: conv.saved ? savedAtOf(conv) : null,
+    expiresAt: conv.saved ? savedAtOf(conv) + SAVED_CHAT_TTL_MS : null,
     messageCount: conv.messages.length,
     participantGenders: participants.map((p) => p.gender),
     participantCountries: participants.map((p) => ({
@@ -901,11 +912,80 @@ function applyReportBan(reported) {
   return true;
 }
 
+// ---------------------------------------------------------- retention ----
+// When a private chat ends (leave / block / report+block / auto-ban)
+// and it was NOT saved by both people, its history is removed
+// automatically, right then, for both sides. The only exception is a
+// report snapshot: reporting keeps the last 10 messages in the report
+// itself for safety review. A saved chat is kept for
+// SAVED_CHAT_TTL_MS (2 days) from savedAt, then deleted whole —
+// messages, codes and all — so resume codes stop working at expiry.
+function savedAtOf(conv) {
+  // Chats saved before savedAt existed: approximate from last activity.
+  return conv.savedAt || conv.lastActivity || conv.createdAt || 0;
+}
+function deleteConversation(conv) {
+  const participants = [...conv.participants];
+  for (const pid of participants) {
+    const p = state.identities[pid];
+    if (p && p.currentConversationId === conv.id) p.currentConversationId = null;
+  }
+  delete state.conversations[conv.id];
+  return participants;
+}
+// Delete expired saved chats, any ended unsaved chats (e.g. retained
+// from before this policy), and lobby messages older than the TTL.
+// Runs on a timer, at startup, and at the start of every API request
+// (on access), so expiry never depends on the timer alone. Returns
+// the identity ids whose screens need a refresh.
+function pruneExpired() {
+  const t = now();
+  const affected = new Set();
+  let changed = false;
+  for (const conv of Object.values(state.conversations)) {
+    const expiredSaved = conv.saved && t - savedAtOf(conv) >= SAVED_CHAT_TTL_MS;
+    // Ended unsaved: gone. Also an unsaved chat nobody has used for
+    // 2 days (both sides gone without leaving) is removed.
+    const endedUnsaved = !conv.saved && (conv.status === 'ended' ||
+      t - (conv.lastActivity || conv.createdAt || 0) >= SAVED_CHAT_TTL_MS);
+    if (expiredSaved || endedUnsaved) {
+      deleteConversation(conv).forEach((pid) => affected.add(pid));
+      changed = true;
+    }
+  }
+  if (Array.isArray(state.lobby) && state.lobby.length) {
+    const kept = state.lobby.filter((m) => t - (m.ts || 0) < LOBBY_MESSAGE_TTL_MS);
+    if (kept.length !== state.lobby.length) {
+      state.lobby = kept.slice(-LOBBY_MAX_MESSAGES);
+      changed = true;
+      Object.keys(state.identities).forEach((id) => affected.add(id));
+    }
+  }
+  if (changed) persist();
+  return affected;
+}
+function pruneAndNotify() {
+  const affected = pruneExpired();
+  if (affected.size) {
+    notifyIdentities([...affected]);
+    notifyPeopleChanged();
+  }
+}
+
 function endConversation(conv, byId) {
   if (conv.status === 'active') {
     conv.status = 'ended';
     conv.endedBy = byId;
     conv.endedAt = now();
+  }
+  if (!conv.saved) {
+    // Unsaved: history auto-removed the moment the chat ends, for
+    // both sides (report snapshots, if any, live in the report).
+    const participants = deleteConversation(conv);
+    persist();
+    notifyIdentities(participants);
+    notifyPeopleChanged();
+    return;
   }
   const me = state.identities[byId];
   if (me && me.currentConversationId === conv.id) me.currentConversationId = null;
@@ -918,11 +998,9 @@ function endConversation(conv, byId) {
 setInterval(() => {
   const t = now();
   let changed = false;
-  // All conversations are retained (owner's decision): ended unsaved
-  // chats are NOT auto-deleted, so the admin can open any past chat.
-  // Users still cannot reopen an unsaved ended chat.
+  pruneAndNotify(); // saved-chat 2-day expiry + lobby expiry
   // Drop identities inactive for 180 days that have no conversations
-  // at all (identities in retained chats are kept with their chats).
+  // at all (identities in saved chats are kept with their chats).
   const chatOwners = new Set();
   Object.values(state.conversations).forEach((c) => {
     c.participants.forEach((p) => chatOwners.add(p));
@@ -979,6 +1057,8 @@ function publicConversation(conv, identity, sinceMsgId) {
     id: conv.id,
     status: conv.status,
     saved: conv.saved,
+    savedAt: conv.saved ? savedAtOf(conv) : null,
+    expiresAt: conv.saved ? savedAtOf(conv) + SAVED_CHAT_TTL_MS : null,
     endedByMe: conv.endedBy === identity.id,
     partnerLeft: conv.status === 'ended' && conv.endedBy !== identity.id,
     partner: {
@@ -1034,6 +1114,8 @@ function savedChatsFor(identity) {
         partnerOnline: now() - partner.lastSeen < 90 * 1000,
         lastMessage: last ? last.text.slice(0, 80) : '',
         lastActivity: c.lastActivity,
+        savedAt: savedAtOf(c),
+        expiresAt: savedAtOf(c) + SAVED_CHAT_TTL_MS,
         unread: countUnread(c, identity.id, readAt),
       };
     });
@@ -1062,6 +1144,7 @@ function friendsFor(identity) {
       canOpen: false,
       status: c.status,
       unread: 0,
+      expiresAt: null,
       _savedAt: 0,
     };
     entry.partnerCountryCode = publicCountry(partner).countryCode;
@@ -1076,6 +1159,7 @@ function friendsFor(identity) {
       entry.id = c.id;
       entry.saved = true;
       entry.canOpen = true;
+      entry.expiresAt = savedAtOf(c) + SAVED_CHAT_TTL_MS;
       entry._savedAt = c.lastActivity;
       if (entry.status !== 'active') entry.status = c.status;
     } else if (!entry.saved && c.lastActivity >= entry.lastActivity) {
@@ -1406,6 +1490,7 @@ function serveStatic(req, res, pathname, query = new URLSearchParams()) {
 }
 
 async function handleApi(req, res, pathname, query = new URLSearchParams()) {
+  pruneAndNotify(); // retention on access: expired saved/lobby removed
   const ip = clientIp(req);
   const auth = () => identityByToken((req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
 
@@ -1511,8 +1596,10 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     if (pathname === '/api/admin/backup' && req.method === 'GET') {
       // Full-state backup download, owner-only (same authenticated
       // admin session as every other /api/admin/* endpoint; disabled
-      // entirely without ADMIN_PASSWORD). Contains all chats/reports,
-      // so it must never be public. Identity tokens are only stored
+      // entirely without ADMIN_PASSWORD). Contains the chats/reports
+      // currently stored (unsaved ended chats are already deleted and
+      // saved chats expire after 2 days), so it must never be public.
+      // Identity tokens are only stored
       // hashed, and the backup carries those hashes as stored.
       if (rateLimited('admin-backup:' + ip, 10, 60 * 60 * 1000)) {
         return sendJson(res, 429, { error: ERR.tooMany });
@@ -1826,6 +1913,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       conv.saveRequests[identity.id] = true;
       if (conv.participants.every((p) => conv.saveRequests[p])) {
         conv.saved = true;
+        conv.savedAt = now(); // kept 2 days from here, then deleted
         bumpLifetime('saved');
         for (const pid of conv.participants) {
           const code = newResumeCode();
@@ -1885,15 +1973,11 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       }
       const reportedIdentity = state.identities[partner.id];
       const bannedNow = applyReportBan(reportedIdentity);
-      if (bannedNow && conv.status === 'active') {
-        // End the chat for both sides right away.
-        conv.status = 'ended';
-        conv.endedBy = partner.id;
-        conv.endedAt = now();
-        for (const pid of conv.participants) {
-          const p = state.identities[pid];
-          if (p && p.currentConversationId === conv.id) p.currentConversationId = null;
-        }
+      if (bannedNow && conv.status === 'active' && body.block !== true) {
+        // End the chat for both sides right away (unsaved history is
+        // auto-removed; the report snapshot above is kept). When the
+        // reporter also blocks, endConversation below does this.
+        endConversation(conv, partner.id);
       }
       if (body.block === true && !identity.blocked.includes(partner.id)) {
         identity.blocked.push(partner.id);
@@ -1946,6 +2030,7 @@ server.headersTimeout = 80000;
 
 loadState().then(() => {
   rebuildTokenIndex();
+  pruneExpired(); // enforce retention on whatever was stored
   if (ensureLifetime()) persist(); // seed all-time counters from stored data
   state.queue = []; // matching removed: drop any legacy queue entries
   server.listen(PORT, () => console.log('HumanChat listening on port ' + PORT));

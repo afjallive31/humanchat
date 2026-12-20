@@ -7,12 +7,14 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - Confirm you are 18+
 - See who is online (gender + country flag) and tap anyone to start a
   private chat instantly — no matching, no waiting, no accept step
-- If **both** of you agree, the chat is saved and each of you gets a **secret resume code**
-  (`HC-XXXX-XXXX-XXXX`) to reopen the same chat later, on any device, right where you left off
+- If **both** of you agree, the chat is saved for **2 days only** and each of you gets a
+  **secret resume code** (`HC-XXXX-XXXX-XXXX`) to reopen the same chat within those
+  2 days, on any device, right where you left off. When an unsaved chat ends, its
+  history is **automatically removed**
 - Tap **🏠 Home** while chatting to visit the home page without leaving the chat;
-  a "Back to chat" banner returns you. Home lists your saved chats and **old friends**
-  (past partners on this device: gender, last talked, message count, saved/ended) —
-  tapping a saved friend reopens that chat
+  a "Back to chat" banner returns you. Home lists your saved chats (with their
+  2-day deletion time) and **old friends** (current partners + saved chats:
+  gender, last talked, message count) — tapping a saved friend reopens that chat
 - Block and report are built in; anyone can join with anyone automatically
 - English / বাংলা interface toggle
 - Stylish product landing page: gradient/glass hero with live badge, trust
@@ -34,8 +36,9 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   can talk with everyone who is online. Latest 50 messages shown, gender +
   country flag per message, same phone/photo/email/profanity/spam filters
   and rate limit as private chat, realtime via SSE/polling. A private chat
-  hides the lobby; it returns on the home screen. Stored lobby history is capped at 200
-  messages and the admin dashboard shows the lobby message count
+  hides the lobby; it returns on the home screen. Lobby messages **auto-expire
+  after 2 days**, stored lobby history is capped at 200 messages, and the admin
+  dashboard shows the lobby message count
 - Country flag: each person sees which country their partner is messaging
   from (flag + country name in the chat header, saved chats and old-friends
   list; also in the admin dashboard). Country comes from CDN/proxy headers
@@ -78,12 +81,16 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - Identity = a random token kept in the browser's local storage. No name, email or password.
 - Storage: if `DATABASE_URL` is set, state is kept in Postgres (one JSONB document —
   simple and fine for a small site). Otherwise a local `data.json` file is used (testing only).
-- All chats are retained: ended unsaved chats are **not** auto-deleted, so the owner can
-  open any past chat in the admin dashboard (users still cannot reopen an unsaved ended
-  chat). Saved chats stay until a participant deletes them. Identities inactive for
-  180 days with no conversations at all are removed. Each chat keeps at most the latest
-  2,000 messages. Note storage grows over time — state is one JSONB document, so for a
-  busy site plan a move to proper tables / archiving.
+- Retention: when an unsaved private chat ends (leave / block / report+block /
+  auto-ban), its history is **automatically removed** for both sides; an unsaved
+  chat unused for 2 days is removed too. If both people save a chat, it is kept
+  **2 days from saving** (`savedAt`/`expiresAt` in API state, shown in the UI),
+  then deleted whole so resume codes stop working. Expiry is enforced by a
+  60-second cleanup timer, at startup, and on every API access. Lobby messages
+  auto-expire after 2 days (cap 200 stored). Report snapshots (last 10 messages)
+  and lifetime counters (counts only) are kept longer. Identities inactive for
+  180 days with no conversations at all are removed. Each chat keeps at most the
+  latest 2,000 messages.
 - Safety built in: 18+ confirmation, report (stores the last 10 messages for review),
   block (blocked pairs cannot start a chat again and are hidden from each
   other's online list), rate limits on joining/resuming/messaging,
@@ -170,7 +177,7 @@ The dashboard has a **⬇️ ব্যাকআপ ডাউনলোড / Downl
 dashboard; rate-limited, `no-store`, never public). It downloads
 `humanchat-backup-YYYY-MM-DD.json` containing the full state: identities
 (tokens only as stored hashes), all conversations, reports, queue and the
-lifetime counters. **Keep backup files private — they contain every chat.**
+lifetime counters. **Keep backup files private — they contain every stored chat.**
 Download one regularly (e.g. weekly) and before changing hosting, since the
 free database/hosting can expire.
 
