@@ -48,6 +48,7 @@ const SAVED_CHAT_TTL_MS = 2 * 24 * 60 * 60 * 1000; // mutual save: 2 days only
 const SAVE_REQUEST_TTL_MS = 10 * 60 * 1000; // partner must accept within 10 min
 const LOBBY_MESSAGE_TTL_MS = 24 * 60 * 60 * 1000; // lobby: 1 day
 const CHALLENGE_TTL_MS = 10 * 60 * 1000; // signed challenges stay valid 10 minutes
+const AUTO_WAIT_TTL_MS = 30 * 60 * 1000; // Start with nobody online: auto-connect wait
 // Auto-ban: reports from this many DISTINCT partners temporarily ban an
 // identity from starting chats / messaging.
 const REPORT_BAN_THRESHOLD = 3;
@@ -670,7 +671,7 @@ function adminStats() {
   const lifetime = lifetimeStats();
   return {
     online: onlineCount(),
-    waiting: 0, // matching removed; kept for admin/owner-check compatibility
+    waiting: autoWaitingCount(), // pressed Start, nobody online yet
     // Currently-stored counts (can go down as old chats expire)…
     totalIdentities: Object.keys(state.identities).length,
     totalConversations: conversations.length,
@@ -808,12 +809,17 @@ async function verifyHuman(body, ip) {
 }
 
 // ------------------------------------------------------- direct chat ---
-// No matching/queue: after joining, home lists people who are online
-// (gender + country flag + online/busy status) and tapping a person
-// starts a private chat with them directly. No accept step: an idle
-// recipient is taken into the chat; a busy recipient sees it in their
-// current-chats list (unread badge) and can open it when ready.
-// Block/report/leave remain available in every chat.
+// Start Chatting auto-connects: pressing Start (join with auto:true,
+// or POST /api/auto-chat for a returning user) instantly opens a
+// private chat with someone online — longest-waiting first, then a
+// random idle person, then a random busy person. If nobody is online,
+// the presser waits (autoWaitingSince, 30 min) on home/lobby and the
+// next person to press Start is paired with them automatically.
+// Tapping a person in the online list still works exactly as before.
+// No accept step: an idle recipient is taken into the chat; a busy
+// recipient sees it in their current-chats list (unread badge).
+// Block/report/leave remain available in every chat, and blocked or
+// banned people are never auto-connected.
 function isBanned(identity) {
   return !!identity && !!identity.bannedUntil && identity.bannedUntil > now();
 }
@@ -841,6 +847,30 @@ function isBusy(identity) {
   if (!identity || !identity.currentConversationId) return false;
   const conv = state.conversations[identity.currentConversationId];
   return !!conv && conv.status === 'active';
+}
+// Auto-connect waiting state (Start pressed, nobody online yet).
+// Cleared the moment any chat starts, on lobby use / cancel, and
+// after AUTO_WAIT_TTL_MS so a forgotten tab is never hijacked later.
+function clearAutoWaiting(identity) {
+  if (identity && identity.autoWaitingSince) delete identity.autoWaitingSince;
+}
+function isAutoWaiting(identity) {
+  if (!identity || !identity.autoWaitingSince) return false;
+  if (now() - identity.autoWaitingSince >= AUTO_WAIT_TTL_MS || isBusy(identity)) {
+    clearAutoWaiting(identity);
+    return false;
+  }
+  return true;
+}
+function autoWaitingCount() {
+  return Object.values(state.identities)
+    .filter((i) => isOnline(i) && !isBanned(i) && isAutoWaiting(i)).length;
+}
+function autoEligible(identity, other) {
+  return !!other && other.id !== identity.id && isOnline(other) &&
+    !isBanned(other) &&
+    !identity.blocked.includes(other.id) &&
+    !(other.blocked || []).includes(identity.id);
 }
 let peopleNotifyPending = false;
 let peopleNotifyAgain = false;
@@ -933,6 +963,8 @@ function startDirectChat(identity, other) {
     state.conversations[conv.id] = conv;
     bumpLifetime('chats');
   }
+  clearAutoWaiting(identity);
+  clearAutoWaiting(other);
   identity.currentConversationId = conv.id;
   // No accept step: an idle recipient goes straight into the chat. A
   // busy recipient keeps their current chat and finds this one waiting
@@ -955,6 +987,49 @@ function nextCandidate(identity, excludeId) {
       !identity.blocked.includes(other.id) &&
       !(other.blocked || []).includes(identity.id))
     .sort((a, b) => (isBusy(a) - isBusy(b)) || (b.lastSeen - a.lastSeen))[0] || null;
+}
+
+// Start Chatting auto-connect. Fair order: the longest-waiting
+// person first (they pressed Start when nobody was around), then a
+// random idle person, then a random busy person (their chat waits in
+// current chats with an unread badge, like a tapped direct chat).
+// Nobody eligible -> the presser becomes the waiter and the next
+// Start pairs with them. Already chatting -> never hijack that chat.
+function tryAutoConnect(identity) {
+  if (!identity || isBanned(identity)) return null;
+  if (isBusy(identity)) { clearAutoWaiting(identity); return null; }
+  identity.currentConversationId = null; // stale/ended pointer, if any
+  // A direct chat that arrived while busy is still waiting unread:
+  // Start opens that one instead of creating yet another chat. (A
+  // mutually saved chat the user left on purpose is not reopened.)
+  const waitingChat = Object.values(state.conversations)
+    .filter((c) => c.status === 'active' &&
+      c.participants.includes(identity.id) && !isSavedChat(c))
+    .sort((a, b) => b.lastActivity - a.lastActivity)[0];
+  if (waitingChat) {
+    clearAutoWaiting(identity);
+    identity.currentConversationId = waitingChat.id;
+    persist();
+    notifyPeopleChanged();
+    return waitingChat;
+  }
+  const eligible = Object.values(state.identities)
+    .filter((other) => autoEligible(identity, other));
+  const waiters = eligible
+    .filter((other) => !isBusy(other) && isAutoWaiting(other))
+    .sort((a, b) => a.autoWaitingSince - b.autoWaitingSince);
+  const idle = eligible.filter((other) => !isBusy(other));
+  const pool = waiters.length ? [waiters[0]]
+    : idle.length ? idle : eligible;
+  if (!pool.length) {
+    if (!isAutoWaiting(identity)) identity.autoWaitingSince = now();
+    persist();
+    notifyPeopleChanged();
+    return null;
+  }
+  const candidate = pool[Math.floor(Math.random() * pool.length)];
+  const started = startDirectChat(identity, candidate);
+  return started.conv || null;
 }
 
 // Auto-ban after reports from REPORT_BAN_THRESHOLD distinct partners
@@ -1293,6 +1368,19 @@ function publicLobby(identity) {
   });
 }
 
+// Version of the served client (hash of public/app.js, fixed for the
+// life of this process — a deploy restarts it). Sent in every state
+// so a tab/PWA stuck on an old cached shell can detect the mismatch
+// and refresh itself instead of showing an outdated menu forever.
+let cachedAppVersion = null;
+function appVersion() {
+  if (!cachedAppVersion) {
+    const entry = staticEntry(path.join(PUBLIC_DIR, 'app.js'));
+    cachedAppVersion = entry ? entry.version : 'unknown';
+  }
+  return cachedAppVersion;
+}
+
 function stateFor(identity, opts = {}) {
   identity.lastSeen = now(); // in memory only; never persisted on its own
   const conv = identity.currentConversationId
@@ -1314,6 +1402,9 @@ function stateFor(identity, opts = {}) {
       ...publicCountry(identity),
     },
     status,
+    appVersion: appVersion(),
+    // Pressed Start with nobody online: next Start auto-connects.
+    autoWaiting: status === 'idle' && isAutoWaiting(identity),
     queueExpiredAt: null, // legacy matching field, kept for old clients
     bannedUntil: isBanned(identity) ? identity.bannedUntil : null,
     conversation: conv ? publicConversation(conv, identity, since) : null,
@@ -1631,7 +1722,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     }
     return sendJson(res, 200, {
       online: onlineCount(),
-      waiting: 0, // matching removed; kept for compatibility
+      waiting: autoWaitingCount(), // pressed Start, nobody online yet
       totalMessagesEver: lifetime.totalMessagesEver,
       totalUsersEver: lifetime.totalUsersEver,
       totalChatsEver: lifetime.totalChatsEver,
@@ -1816,8 +1907,11 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       identity.lastSeen = now();
     }
     applyCountryFromRequest(identity, req); // flag shown to partner
-    // body.queue / body.wantGender from old clients are ignored:
-    // joining lands on home with the online-people list + lobby.
+    // Start Chatting (auto:true): instantly open a chat with someone
+    // online, or wait for the next Start if nobody is around. Plain
+    // joins without auto (old clients / refresh) land on home as
+    // before. body.queue / body.wantGender are ignored.
+    if (body.auto === true) tryAutoConnect(identity);
     persist();
     notifyPeopleChanged(); // appear in everyone's people list instantly
     return sendJson(res, 200, { token, state: stateFor(identity), eventsTicket: issueSseTicket(identity) });
@@ -1850,6 +1944,28 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
   // Legacy matching endpoints: old clients get plain home state.
   if ((pathname === '/api/queue' || pathname === '/api/queue/leave') &&
       req.method === 'POST') {
+    return sendJson(res, 200, stateFor(identity));
+  }
+
+  // Start Chatting for a returning user (instant Start skips the join
+  // round trip): auto-connect with someone online right now, or wait
+  // for the next person to press Start. Already chatting = untouched.
+  if (pathname === '/api/auto-chat' && req.method === 'POST') {
+    if (rateLimited('auto:' + identity.id, 30, 60 * 1000)) {
+      return sendJson(res, 429, { error: ERR.tooFast });
+    }
+    if (isBanned(identity)) return sendJson(res, 403, { error: ERR.banned(identity) });
+    tryAutoConnect(identity);
+    return sendJson(res, 200, stateFor(identity));
+  }
+  // Stop waiting for an auto-connect (e.g. the user started typing in
+  // the lobby instead — never hijack them into a chat mid-sentence).
+  if (pathname === '/api/auto-chat/cancel' && req.method === 'POST') {
+    if (identity.autoWaitingSince) {
+      clearAutoWaiting(identity);
+      persist();
+      notifyPeopleChanged();
+    }
     return sendJson(res, 200, stateFor(identity));
   }
 
@@ -1899,6 +2015,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       state.lobby = lobby.slice(-LOBBY_MAX_MESSAGES);
     }
     bumpLifetime('messages');
+    clearAutoWaiting(identity); // chose the lobby: no auto-hijack
     persist();
     // Instant for everyone not in a private chat (waiting + idle/home).
     notifyIdentities(Object.values(state.identities)
@@ -1925,6 +2042,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       if (conv.status !== 'active') {
         return sendJson(res, 400, { error: ERR.chatEnded });
       }
+      clearAutoWaiting(identity);
       identity.currentConversationId = conv.id;
       conv.readAt[identity.id] = now();
       persist();
@@ -2109,7 +2227,10 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
 
     if (action === 'leave') {
       // Saved chat: exit only, kept in Saved friends for its 2 days.
-      // Unsaved chat: deleted for both sides, as before.
+      // Unsaved chat: deleted for both sides, as before. Leaving does
+      // NOT re-enter auto-waiting (no instant re-pair with the same
+      // person); pressing Start again does.
+      clearAutoWaiting(identity);
       leaveConversation(conv, identity);
       return replyState();
     }

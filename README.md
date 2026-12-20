@@ -5,8 +5,15 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - Pick your gender
 - Pass a quick human-vs-bot check (math question + honeypot, or Cloudflare Turnstile if configured) — **once only**: the stored token restores the session and online-people list on refresh/rejoin with no repeat check; only a brand-new identity (or a stale token) must prove human again
 - Confirm you are 18+
-- See who is online (gender + country flag) and tap anyone to start a
-  private chat instantly — no matching, no waiting, no accept step
+- Press **Start Chatting** and you are connected **automatically** with
+  someone online (longest-waiting first, then a random idle person) —
+  no tap needed, no accept step. If nobody is online you wait on the
+  home/lobby screen (⏳ bilingual note, up to 30 minutes) and the next
+  person to press Start joins you automatically; typing in the lobby
+  cancels the wait so you are never hijacked mid-sentence, and an
+  ongoing chat is never hijacked either. You can also still see who is
+  online (gender + country flag) and tap anyone to chat directly.
+  Blocked/banned people are never auto-connected
 - **Chats are deleted when you leave them — unless you both agree to save:
   then the chat is kept on HumanChat for only 2 days, in both partners'
   💾 Saved friends / বন্ধু তালিকা list (with count + expiry), and either
@@ -28,8 +35,20 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   system, the choice is remembered on the device (applied pre-paint by
   `public/boot.js`, which also starts the bootstrap fetch in parallel with
   CSS/JS so Start Chatting needs fewer round trips; returning users with
-  an unchanged gender skip the join request entirely, and the SSE ticket
-  is prefetched in bootstrap/join responses).
+  an unchanged gender skip the join request and auto-connect via one
+  `POST /api/auto-chat`, and the SSE ticket is prefetched in
+  bootstrap/join responses).
+- **Never stuck on an old shell**: the server sends its client
+  `appVersion` (hash of `public/app.js`) in every state; a tab/PWA
+  running an older cached shell refreshes itself when idle, or shows a
+  bilingual "new version — refresh now" banner mid-chat. The service
+  worker (`humanchat-shell-v3`) is network-first/no-store for HTML and
+  unversioned assets, cache-first only for versioned (`?v=<hash>`)
+  assets, deletes older caches on activate, and is registered with
+  `updateViaCache: 'none'` + update checks on visibility/30 min. The
+  ⋮ dropdowns scroll (`max-height` + `overflow-y`) so every item —
+  Home, theme, sound, language, Save, Report, Block, Leave — stays
+  reachable on short screens
 - Tap the small **⏭ Next / পরের জন** button left of the message box in a private chat for a fast one-tap move on:
   no confirmation and no human check again — the current chat is left
   (deleted unless mutually saved, same as Leave), then a chat with another online person
