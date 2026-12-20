@@ -893,6 +893,18 @@ function startDirectChat(identity, other) {
   notifyPeopleChanged();
   return { conv };
 }
+// Quick Next: the next person to auto-open a chat with — online, not
+// banned, not blocked either way, and never the partner just left (so
+// Next really moves on). Idle people first (they are taken straight
+// in), then most recently seen, matching the online list order.
+function nextCandidate(identity, excludeId) {
+  return Object.values(state.identities)
+    .filter((other) => other.id !== identity.id && other.id !== excludeId &&
+      isOnline(other) && !isBanned(other) &&
+      !identity.blocked.includes(other.id) &&
+      !(other.blocked || []).includes(identity.id))
+    .sort((a, b) => (isBusy(a) - isBusy(b)) || (b.lastSeen - a.lastSeen))[0] || null;
+}
 
 // Auto-ban after reports from REPORT_BAN_THRESHOLD distinct partners
 // (counted since the last ban, so a served ban needs fresh reports to
@@ -1737,7 +1749,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     return sendJson(res, 200, stateFor(identity));
   }
 
-  const convMatch = pathname.match(/^\/api\/conversations\/([a-f0-9]+)\/(messages|typing|read|leave|block|report|open)$/);
+  const convMatch = pathname.match(/^\/api\/conversations\/([a-f0-9]+)\/(messages|typing|read|leave|block|report|open|next)$/);
   if (convMatch && req.method === 'POST') {
     const conv = state.conversations[convMatch[1]];
     const action = convMatch[2];
@@ -1839,8 +1851,26 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
 
 
     if (action === 'leave') {
-      endConversation(conv, identity.id); // body.next legacy: no matching
+      endConversation(conv, identity.id);
       return replyState();
+    }
+
+    if (action === 'next') {
+      // Quick Next / পরের জন: one tap, no confirmation, no human check
+      // again (the token already proved it). The current chat ends and
+      // its history is deleted, exactly like Leave; then a chat with
+      // another online person opens automatically. If nobody else is
+      // online, the reply is the home state with the online list.
+      if (rateLimited('next:' + identity.id, 30, 60 * 1000)) {
+        return sendJson(res, 429, { error: ERR.tooFast });
+      }
+      const previousPartnerId = partner.id;
+      endConversation(conv, identity.id); // deletes history, both sides
+      if (!isBanned(identity)) {
+        const candidate = nextCandidate(identity, previousPartnerId);
+        if (candidate) startDirectChat(identity, candidate);
+      }
+      return sendJson(res, 200, stateFor(identity));
     }
 
     if (action === 'block') {

@@ -10,6 +10,11 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - **We keep no chat history: a chat is deleted as soon as you both leave it.
   Only a reported chat is kept, for safety review. You must be 18 or older to
   use this site.** There is no save/resume feature and no resume code
+- Tap **⏭ Next / পরের জন** in a private chat for a fast one-tap move on:
+  no confirmation and no human check again — the current chat ends and its
+  history is deleted (same as Leave), then a chat with another online person
+  opens automatically (idle people first, never the partner just left). If
+  nobody else is online, you land on the online-people list instead
 - Tap **🏠 Home** while chatting to visit the home page without leaving the chat;
   a "Back to chat" banner returns you. Home lists your **current chats** only
   (gender, last talked, message count) — ended chats are deleted, not listed
