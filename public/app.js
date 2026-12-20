@@ -145,6 +145,12 @@ let endedShownFor = null;
 let homeOverride = false; // viewing home while a chat is still active
 let lastRenderSignature = null;
 let reportReason = 'Harassment or abuse';
+let eventSource = null;
+let sseConnected = false;
+let sseFailures = 0;
+let sseReconnectTimer = null;
+let sseGeneration = 0;
+const pendingMessages = new Map(); // clientId -> optimistic message
 
 const $ = (id) => document.getElementById(id);
 const t = () => I18N[lang];
@@ -262,14 +268,19 @@ function renderSignature(state) {
     conv ? [conv.id, conv.status, conv.saved, conv.iRequestedSave,
       conv.partnerRequestedSave, conv.myResumeCode, conv.partner.gender,
       conv.partner.online, conv.partner.typing, msgs.length,
-      last ? last.id : null] : null,
+      last ? last.id : null, last ? !!last.pending : false] : null,
   ]);
 }
 
 function msgCursor() {
   const conv = currentState && currentState.conversation;
-  if (!conv || !conv.messages.length) return {};
-  return { convId: conv.id, sinceMsgId: conv.messages[conv.messages.length - 1].id };
+  if (!conv) return {};
+  for (let i = conv.messages.length - 1; i >= 0; i--) {
+    if (!conv.messages[i].pending) {
+      return { convId: conv.id, sinceMsgId: conv.messages[i].id };
+    }
+  }
+  return { convId: conv.id };
 }
 
 // Gentle match/new-message notification: a soft WebAudio beep (no
@@ -352,6 +363,23 @@ function render(state) {
     const seen = new Set(existing.messages.map((m) => m.id));
     incoming.messages = existing.messages.concat(
       incoming.messages.filter((m) => !seen.has(m.id)));
+  }
+  if (incoming) {
+    // Reconcile optimistic sends: drop the instant bubble once the
+    // confirmed message (same clientId) arrives via SSE or the send
+    // response; keep still-pending bubbles if a state refresh lands
+    // while the send is in flight.
+    const confirmed = new Set(incoming.messages.map((m) => m.clientId).filter(Boolean));
+    incoming.messages = incoming.messages.filter(
+      (m) => !(m.pending && confirmed.has(m.clientId)));
+    for (const [clientId, pending] of pendingMessages) {
+      if (confirmed.has(clientId)) pendingMessages.delete(clientId);
+      else if (pending.convId === incoming.id &&
+          !incoming.messages.some((m) => m.id === pending.id)) {
+        incoming.messages.push(pending);
+      }
+    }
+    incoming.messages.sort((a, b) => a.ts - b.ts);
   }
   if (incoming) delete incoming.messagesPartial;
   // Chat polls don't carry the home lists; keep the last ones we got so
@@ -557,11 +585,12 @@ function renderChat(conv) {
   for (let i = renderedCount; i < count; i++) {
     const m = conv.messages[i];
     const div = document.createElement('div');
-    div.className = 'msg ' + (m.mine ? 'mine' : 'theirs');
+    div.className = 'msg ' + (m.mine ? 'mine' : 'theirs') + (m.pending ? ' pending' : '');
     appendMessageText(div, m.text);
     const time = document.createElement('span');
     time.className = 'time';
-    time.textContent = new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    time.textContent = m.pending ? '🕐'
+      : new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     div.appendChild(time);
     box.appendChild(div);
   }
@@ -588,6 +617,7 @@ let pollFailures = 0;
 
 function pollDelay() {
   if (!token) return 10000; // nothing to fetch until joined; just re-check
+  if (sseConnected) return 30000; // SSE is instant; poll is only a safety net
   const status = currentState ? currentState.status : 'idle';
   // On the home screen mid-chat, poll a little slower: the banner and
   // lists don't need chat-speed updates.
@@ -600,12 +630,15 @@ function pollDelay() {
 function schedulePoll() {
   if (pollTimer) clearTimeout(pollTimer);
   const status = currentState ? currentState.status : 'idle';
-  if (document.hidden && !(token && (status === 'waiting' || status === 'chatting'))) {
+  if (document.hidden && !sseConnected &&
+      !(token && (status === 'waiting' || status === 'chatting'))) {
     return; // paused; visibilitychange resumes
   }
-  // While hidden but waiting/chatting, poll slower (5s) — just enough
-  // for the match/new-message title flash to fire.
-  const delay = document.hidden ? Math.max(pollDelay(), 5000) : pollDelay();
+  // While hidden but waiting/chatting without SSE, poll slower (5s) —
+  // just enough for the match/new-message title flash to fire. With SSE
+  // live, events arrive instantly even hidden; poll is a 30s safety net.
+  const delay = document.hidden && !sseConnected
+    ? Math.max(pollDelay(), 5000) : pollDelay();
   pollTimer = setTimeout(poll, delay);
 }
 
@@ -628,6 +661,7 @@ async function poll() {
     pollFailures += 1;
     if (/Session expired/.test(e.message)) {
       token = null; localStorage.removeItem('hc_token');
+      disconnectEvents();
       lastRenderSignature = null;
       render({ status: 'idle', savedChats: [], friends: [] });
     }
@@ -637,9 +671,79 @@ async function poll() {
   }
 }
 
+// ------------------------------------------------------ real-time (SSE) --
+// Instant delivery: the server pushes state the moment a match, message
+// or typing happens. EventSource cannot send an Authorization header, so
+// we fetch a short-lived single-use ticket first (the long-lived token
+// never goes in a URL). Any SSE failure falls back to adaptive polling
+// and reconnects with backoff.
+function disconnectEvents(invalidate = true) {
+  if (invalidate) sseGeneration += 1;
+  if (sseReconnectTimer) { clearTimeout(sseReconnectTimer); sseReconnectTimer = null; }
+  if (eventSource) { eventSource.close(); eventSource = null; }
+  sseConnected = false;
+}
+function scheduleSseReconnect() {
+  if (!token || sseReconnectTimer) return;
+  const delay = Math.min(1000 * 2 ** sseFailures, 30000);
+  sseFailures += 1;
+  sseReconnectTimer = setTimeout(() => {
+    sseReconnectTimer = null;
+    connectEvents();
+  }, delay);
+}
+async function connectEvents() {
+  if (!token || typeof EventSource === 'undefined') return;
+  const generation = ++sseGeneration;
+  disconnectEvents(false);
+  let ticket;
+  try {
+    ticket = (await api('/api/events/ticket', { body: {} })).ticket;
+  } catch (e) {
+    if (/Session expired/.test(e.message)) {
+      token = null; localStorage.removeItem('hc_token');
+      lastRenderSignature = null;
+      render({ status: 'idle', savedChats: [], friends: [] });
+      return;
+    }
+    scheduleSseReconnect();
+    schedulePoll(); // polling fallback while SSE is down
+    return;
+  }
+  if (!token || generation !== sseGeneration) return; // superseded
+  const params = new URLSearchParams({ ticket });
+  const cursor = msgCursor();
+  if (cursor.convId) {
+    params.set('conv', cursor.convId);
+    if (cursor.sinceMsgId) params.set('since', cursor.sinceMsgId);
+  }
+  if (homeOverride) params.set('home', '1');
+  const source = new EventSource('/api/events?' + params.toString());
+  eventSource = source;
+  source.onopen = () => {
+    sseConnected = true;
+    sseFailures = 0;
+    schedulePoll(); // relax polling to the 30s safety net
+  };
+  source.addEventListener('state', (event) => {
+    try { render(JSON.parse(event.data)); } catch (e) { /* ignore bad frame */ }
+  });
+  source.onerror = () => {
+    if (eventSource === source) eventSource = null;
+    sseConnected = false;
+    source.close();
+    poll(); // catch up immediately via the polling fallback
+    scheduleSseReconnect();
+  };
+}
+
 function startPolling() {
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) { stopTitleFlash(); poll(); }
+    if (!document.hidden) {
+      stopTitleFlash();
+      if (token && !sseConnected) connectEvents();
+      poll();
+    }
   });
   schedulePoll();
 }
@@ -683,6 +787,7 @@ $('startBtn').onclick = async () => {
     if (joined.token) { token = joined.token; localStorage.setItem('hc_token', token); }
     homeOverride = false;
     render(joined.state);
+    connectEvents();
     loadChallenge();
   } catch (e) {
     await handleJoinError('joinError', e);
@@ -701,6 +806,7 @@ $('resumeBtn').onclick = async () => {
     localStorage.setItem('hc_token', token);
     homeOverride = false;
     render(resumed.state);
+    connectEvents();
     loadChallenge();
   } catch (e) {
     await handleJoinError('resumeError', e);
@@ -729,6 +835,7 @@ $('homeBtn').onclick = async () => {
   closeChatMenu();
   homeOverride = true;
   if (currentState) render(currentState);
+  connectEvents(); // home lists (saved/friends) pushed while on home
   window.scrollTo(0, 0);
   try {
     const cursor = msgCursor();
@@ -743,6 +850,7 @@ $('homeBtn').onclick = async () => {
 $('backToChatBtn').onclick = () => {
   homeOverride = false;
   if (currentState) render(currentState);
+  connectEvents();
   $('messageInput').focus({ preventScroll: true });
 };
 $('saveBtn').onclick = () => convAction('save');
@@ -822,7 +930,7 @@ $('messageInput').addEventListener('focus', () => {
 });
 $('messageInput').addEventListener('input', () => {
   const id = convId();
-  if (id && Date.now() - typingSentAt > 3000) {
+  if (id && Date.now() - typingSentAt > 2000) {
     typingSentAt = Date.now();
     api('/api/conversations/' + id + '/typing', { body: {} }).catch(() => {});
   }
@@ -832,9 +940,33 @@ $('sendForm').onsubmit = async (e) => {
   e.preventDefault();
   const input = $('messageInput');
   const text = input.value.trim();
-  if (!text) return;
-  if (await convAction('messages', { text })) input.value = '';
+  const id = convId();
+  if (!text || !id) return;
+  // Optimistic send: the bubble appears instantly (🕐), then the
+  // confirmed message replaces it when the server responds / pushes.
+  const clientId = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  const pending = {
+    id: 'tmp-' + clientId, clientId, convId: id,
+    mine: true, text, ts: Date.now(), pending: true,
+  };
+  pendingMessages.set(clientId, pending);
+  if (currentState && currentState.conversation) {
+    currentState.conversation.messages.push(pending);
+    render(currentState);
+  }
+  input.value = '';
   input.focus();
+  const ok = await convAction('messages', { text, clientId });
+  if (!ok) {
+    pendingMessages.delete(clientId);
+    if (currentState && currentState.conversation) {
+      currentState.conversation.messages =
+        currentState.conversation.messages.filter((m) => m.id !== pending.id);
+      lastRenderSignature = null;
+      render(currentState);
+    }
+    if (!input.value) input.value = text; // let them retry without retyping
+  }
 };
 
 // --------------------------------------------------------------- init ------
@@ -867,5 +999,6 @@ $('sendForm').onsubmit = async (e) => {
     loadChallenge();
   }
   if (!bootstrapped) await poll();
+  if (token) connectEvents();
   startPolling();
 })();
