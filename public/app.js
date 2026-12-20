@@ -112,6 +112,10 @@ let turnstileToken = null;
 let currentState = null;
 let pollTimer = null;
 let lastMessageCount = -1;
+let renderedConvId = null;
+let renderedCount = 0;
+let renderedLastId = null;
+let endedShownFor = null;
 let lastRenderSignature = null;
 let reportReason = 'Harassment or abuse';
 
@@ -126,6 +130,7 @@ function applyLang() {
   });
   $('langToggle').textContent = lang === 'en' ? 'বাংলা' : 'English';
   $('messageInput').placeholder = t().typeMessage;
+  renderedConvId = null; // force message list rebuild in the new language
   if (currentState) render(currentState);
 }
 
@@ -187,7 +192,23 @@ function renderSignature(state) {
   ]);
 }
 
+function msgCursor() {
+  const conv = currentState && currentState.conversation;
+  if (!conv || !conv.messages.length) return {};
+  return { convId: conv.id, sinceMsgId: conv.messages[conv.messages.length - 1].id };
+}
+
 function render(state) {
+  // Incremental poll responses carry only newer messages: merge them into
+  // the history we already have instead of replacing it.
+  const incoming = state.conversation;
+  const existing = currentState && currentState.conversation;
+  if (incoming && incoming.messagesPartial && existing && existing.id === incoming.id) {
+    const seen = new Set(existing.messages.map((m) => m.id));
+    incoming.messages = existing.messages.concat(
+      incoming.messages.filter((m) => !seen.has(m.id)));
+  }
+  if (incoming) delete incoming.messagesPartial;
   currentState = state;
   const signature = renderSignature(state);
   if (signature === lastRenderSignature) return; // nothing changed: skip DOM work
@@ -295,14 +316,31 @@ function renderChat(conv) {
 
   const box = $('messages');
   const count = conv.messages.length;
-  box.textContent = '';
-  if (count === 0) {
-    const sys = document.createElement('div');
-    sys.className = 'system-msg';
-    sys.textContent = t().sayHi;
-    box.appendChild(sys);
+  // Append-only rendering: a typing toggle or one new message must not
+  // rebuild the whole message list (that was visible jank on phones).
+  const canAppend = renderedConvId === conv.id && count >= renderedCount &&
+    (renderedCount === 0 ||
+      (conv.messages[renderedCount - 1] &&
+        conv.messages[renderedCount - 1].id === renderedLastId));
+  if (!canAppend) {
+    box.textContent = '';
+    renderedCount = 0;
+    renderedLastId = null;
+    endedShownFor = null;
+    if (count === 0) {
+      const sys = document.createElement('div');
+      sys.className = 'system-msg';
+      sys.id = 'sayHiMsg';
+      sys.textContent = t().sayHi;
+      box.appendChild(sys);
+    }
   }
-  conv.messages.forEach((m) => {
+  if (count > 0) {
+    const hi = $('sayHiMsg');
+    if (hi) hi.remove();
+  }
+  for (let i = renderedCount; i < count; i++) {
+    const m = conv.messages[i];
     const div = document.createElement('div');
     div.className = 'msg ' + (m.mine ? 'mine' : 'theirs');
     appendMessageText(div, m.text);
@@ -311,8 +349,12 @@ function renderChat(conv) {
     time.textContent = new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     div.appendChild(time);
     box.appendChild(div);
-  });
-  if (conv.status === 'ended') {
+  }
+  renderedConvId = conv.id;
+  renderedCount = count;
+  renderedLastId = count ? conv.messages[count - 1].id : null;
+  if (conv.status === 'ended' && endedShownFor !== conv.id) {
+    endedShownFor = conv.id;
     const sys = document.createElement('div');
     sys.className = 'system-msg';
     sys.textContent = conv.partnerLeft ? t().partnerLeft : t().youLeft;
@@ -332,7 +374,7 @@ let pollFailures = 0;
 function pollDelay() {
   if (!token) return 10000; // nothing to fetch until joined; just re-check
   const status = currentState ? currentState.status : 'idle';
-  let delay = (status === 'waiting' || status === 'chatting') ? 1200 : 6000;
+  let delay = status === 'chatting' ? 1500 : status === 'waiting' ? 2000 : 8000;
   if (pollFailures > 0) delay = Math.min(delay * 2 ** pollFailures, 20000);
   return delay;
 }
@@ -348,7 +390,12 @@ async function poll() {
   if (!token) { schedulePoll(); return; } // counts are not public: no stats polling
   pollInFlight = true;
   try {
-    render(await api('/api/state'));
+    const cursor = msgCursor();
+    const qs = cursor.convId
+      ? '?conv=' + encodeURIComponent(cursor.convId) +
+        '&since=' + encodeURIComponent(cursor.sinceMsgId)
+      : '';
+    render(await api('/api/state' + qs));
     pollFailures = 0;
   } catch (e) {
     pollFailures += 1;
@@ -404,10 +451,10 @@ $('startBtn').onclick = async () => {
     validateJoin();
     $('startBtn').disabled = true;
     const joined = await api('/api/join', {
-      body: { gender: selectedGender, wantGender: selectedWant, adult: true, ...humanBody() },
+      body: { gender: selectedGender, wantGender: selectedWant, adult: true, queue: true, ...humanBody() },
     });
     if (joined.token) { token = joined.token; localStorage.setItem('hc_token', token); }
-    render(await api('/api/queue', { body: {} }));
+    render(joined.state);
     loadChallenge();
   } catch (e) {
     showError('joinError', e.message);
@@ -443,7 +490,8 @@ async function convAction(action, body = {}) {
   if (!id) return;
   try {
     showError('chatError', '');
-    render(await api('/api/conversations/' + id + '/' + action, { body }));
+    render(await api('/api/conversations/' + id + '/' + action,
+      { body: { ...msgCursor(), ...body } }));
     return true;
   } catch (e) { showError('chatError', e.message); return false; }
 }
@@ -515,7 +563,7 @@ $('reportSend').onclick = async () => {
 let typingSentAt = 0;
 $('messageInput').addEventListener('input', () => {
   const id = convId();
-  if (id && Date.now() - typingSentAt > 2500) {
+  if (id && Date.now() - typingSentAt > 3000) {
     typingSentAt = Date.now();
     api('/api/conversations/' + id + '/typing', { body: {} }).catch(() => {});
   }
@@ -533,10 +581,18 @@ $('sendForm').onsubmit = async (e) => {
 // --------------------------------------------------------------- init ------
 (async function init() {
   applyLang();
+  let bootstrapped = false;
   try {
-    const config = await api('/api/config');
-    turnstileSiteKey = config.turnstileSiteKey;
-  } catch (e) { /* math captcha fallback */ }
+    const boot = await api('/api/bootstrap');
+    turnstileSiteKey = boot.turnstileSiteKey;
+    if (boot.challenge) {
+      challenge = boot.challenge;
+      $('captchaQuestion').textContent = challenge.question;
+      $('captchaAnswer').value = '';
+    }
+    if (boot.state) render(boot.state);
+    bootstrapped = true;
+  } catch (e) { /* fall through to the old multi-request path */ }
   if (turnstileSiteKey) {
     document.querySelector('.captcha-row').hidden = true;
     const script = document.createElement('script');
@@ -548,9 +604,9 @@ $('sendForm').onsubmit = async (e) => {
       });
     };
     document.head.appendChild(script);
-  } else {
+  } else if (!bootstrapped || !challenge) {
     loadChallenge();
   }
-  await poll();
+  if (!bootstrapped) await poll();
   startPolling();
 })();
