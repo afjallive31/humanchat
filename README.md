@@ -73,7 +73,11 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   instead of re-rendering the whole list, and your own message appears
   instantly as a pending (🕐) bubble that is reconciled with the confirmed
   message (echoed `clientId`) instead of duplicating. First paint needs one `/api/bootstrap`
-  round trip; joining is a single request. Static files are
+  round trip; joining is a single request, and tapping **Start Chatting**
+  shows an instant joining spinner + people/lobby skeleton (optimistic UI)
+  while it runs — presence pushes to other clients are deferred/coalesced
+  after the join response, so joining never waits on everybody else's
+  screen. Static files are preloaded and
   gzip-compressed and served under versioned URLs (`/app.js?v=<hash>`) with
   one-year immutable caching, so repeat visits load almost instantly.
   Polling/typing never write to the database — persistence is coalesced to

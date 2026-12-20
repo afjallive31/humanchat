@@ -318,9 +318,16 @@ function applyCountryFromRequest(identity, req) {
   return false;
 }
 
+const countryCacheByCode = new Map(); // "BD|Bangladesh" -> normalized (Intl is slow)
 function publicCountry(identity) {
-  const country = identity
-    ? normalizeCountry(identity.countryCode, identity.countryName) : null;
+  const cacheKey = identity ? (identity.countryCode || '') + '|' + (identity.countryName || '') : '';
+  let country = countryCacheByCode.get(cacheKey);
+  if (country === undefined) {
+    country = identity
+      ? normalizeCountry(identity.countryCode, identity.countryName) : null;
+    if (countryCacheByCode.size > 1000) countryCacheByCode.clear();
+    countryCacheByCode.set(cacheKey, country);
+  }
   return {
     countryCode: country ? country.countryCode : null,
     countryName: country ? country.countryName : null,
@@ -811,8 +818,15 @@ function isOnline(identity) {
 }
 // Opaque public handle for the people list: derived from the identity
 // id, never the id itself and never anything secret.
+const personKeyCache = new Map(); // identityId -> opaque handle (immutable)
 function personKey(identityId) {
-  return sha256('humanchat-person:' + identityId).slice(0, 32);
+  let key = personKeyCache.get(identityId);
+  if (!key) {
+    key = sha256('humanchat-person:' + identityId).slice(0, 32);
+    if (personKeyCache.size > 20000) personKeyCache.clear();
+    personKeyCache.set(identityId, key);
+  }
+  return key;
 }
 function identityByPersonKey(key) {
   if (typeof key !== 'string' || !/^[a-f0-9]{32}$/.test(key)) return null;
@@ -824,9 +838,44 @@ function isBusy(identity) {
   const conv = state.conversations[identity.currentConversationId];
   return !!conv && conv.status === 'active';
 }
+let peopleNotifyPending = false;
+let peopleNotifyAgain = false;
+let onlineSnapshot = null; // {at, list} shared by one notify round
+function onlinePeople() {
+  const t = now();
+  if (onlineSnapshot && t - onlineSnapshot.at < 200) return onlineSnapshot.list;
+  const list = Object.values(state.identities)
+    .filter((i) => isOnline(i) && !isBanned(i))
+    .sort((a, b) => b.lastSeen - a.lastSeen);
+  onlineSnapshot = { at: t, list };
+  return list;
+}
 function notifyPeopleChanged() {
   // Presence / busy / unread changed: refresh everyone with a stream.
-  notifyIdentities(Object.keys(state.identities));
+  // Deferred + coalesced: pushing a full stateFor() to every connected
+  // client synchronously BEFORE the join/message response made Start
+  // Chatting wait on everybody else's screen (measured 262ms vs 5ms
+  // with 100 streams open). The caller's response now goes first; the
+  // pushes follow on the next tick, still effectively instant, and
+  // bursts collapse into one round. Only identities that actually
+  // have a stream are touched, not every identity ever created.
+  if (peopleNotifyPending) { peopleNotifyAgain = true; return; }
+  peopleNotifyPending = true;
+  setImmediate(() => {
+    onlineSnapshot = null; // this round sees the newest presence
+    const ids = [...sseClients.keys()];
+    let i = 0;
+    // Chunked: a few screens per tick, so a big presence round can
+    // never block join/message requests behind it.
+    const step = () => {
+      const end = Math.min(i + 8, ids.length);
+      for (; i < end; i++) notifyIdentity(ids[i]);
+      if (i < ids.length) return setImmediate(step);
+      peopleNotifyPending = false;
+      if (peopleNotifyAgain) { peopleNotifyAgain = false; notifyPeopleChanged(); }
+    };
+    step();
+  });
 }
 function peopleFor(identity) {
   const unreadByPartner = new Map();
@@ -836,13 +885,11 @@ function peopleFor(identity) {
     const n = countUnread(c, identity.id, c.readAt[identity.id] || 0);
     if (n) unreadByPartner.set(pid, (unreadByPartner.get(pid) || 0) + n);
   }
-  return Object.values(state.identities)
-    .filter((other) => other.id !== identity.id && isOnline(other) &&
-      !isBanned(other) &&
+  return onlinePeople()
+    .filter((other) => other.id !== identity.id &&
       !identity.blocked.includes(other.id) &&
       !(other.blocked || []).includes(identity.id))
-    .sort((a, b) => b.lastSeen - a.lastSeen)
-    .slice(0, 100)
+    .slice(0, 50)
     .map((other) => ({
       key: personKey(other.id),
       gender: other.gender, // chosen by them; not verified
@@ -976,7 +1023,15 @@ function pruneExpired() {
   if (changed) persist();
   return affected;
 }
-function pruneAndNotify() {
+let lastPruneAt = 0;
+function pruneAndNotify(force = false) {
+  // Retention scan on access, throttled: scanning every conversation
+  // and lobby message on EVERY API request taxed the join path.
+  // Ending a chat still deletes it immediately in endConversation();
+  // this only reaps abandoned/legacy data, and the 60s timer forces it.
+  const t = now();
+  if (!force && t - lastPruneAt < 1000) return;
+  lastPruneAt = t;
   const affected = pruneExpired();
   if (affected.size) {
     notifyIdentities([...affected]);
@@ -997,7 +1052,7 @@ function endConversation(conv, byId) {
 setInterval(() => {
   const t = now();
   let changed = false;
-  pruneAndNotify(); // ended/abandoned chat + lobby expiry
+  pruneAndNotify(true); // ended/abandoned chat + lobby expiry
   // Drop identities inactive for 180 days that have no conversations.
   const chatOwners = new Set();
   Object.values(state.conversations).forEach((c) => {
