@@ -140,7 +140,10 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   gender, country flag and online/busy status, so they can tap to chat.)
 - Identity = a random token kept in the browser's local storage. No name, email or password.
 - Storage: if `DATABASE_URL` is set, state is kept in Postgres (one JSONB document —
-  simple and fine for a small site). Otherwise a local `data.json` file is used (testing only).
+  simple and fine for a small site). Otherwise a local `data.json` file is used (testing only;
+  on a hosted service that file is ephemeral and resets on every redeploy — the server
+  logs a loud warning, and `GET /api/health` reports `"storage":"postgres"|"file"` so you
+  can verify which mode production is actually in).
 - Retention: chats are **deleted when you leave**, unless **both partners
   agreed to save** (`save-request` → partner `save-accept` within 10
   minutes; `save-decline`/timeout = not saved). A saved chat is kept on the
@@ -193,7 +196,8 @@ npm test      # end-to-end test with two simulated users
 
 Environment variables (see `.env.example`): `PORT`, `DATABASE_URL`, `TRUST_PROXY`,
 `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET`, `ADMIN_PASSWORD`, `CHALLENGE_SECRET` (optional),
-`OWNER_CHECK_TOKEN` (optional, enables `GET /api/owner-check`).
+`OWNER_CHECK_TOKEN` (optional, enables `GET /api/owner-check`),
+`LIFETIME_MIN_MESSAGES`/`_USERS`/`_CHATS`/`_REPORTS` (optional counter floors).
 
 ## Owner admin dashboard
 
@@ -223,6 +227,14 @@ Security notes:
 - The dashboard shows all-time lifetime counters (messages, people, chats,
   reports, plus a last-30-days daily breakdown) that only ever increase — deleting a
   chat never lowers them — alongside currently-stored counts and online count.
+  The counters also live in their **own store** (Postgres table `humanchat_lifetime`,
+  or a `data.json.lifetime.json` sidecar in local-file mode), separate from the
+  whole-state document. Every load and every write max-merges them, and the old
+  instance no longer overwrites state on shutdown during a redeploy, so a stale or
+  empty instance can never reset the totals to zero. If totals were ever lost before
+  this protection existed, seed the last known values with the optional floor
+  variables `LIFETIME_MIN_MESSAGES`, `LIFETIME_MIN_USERS`, `LIFETIME_MIN_CHATS`,
+  `LIFETIME_MIN_REPORTS` (they only ever raise the counters).
 - The public home page carries a privacy note saying chats are not end-to-end
   encrypted and only reported chats may be reviewed for safety, with action taken
   against anyone found guilty. Keep that note if you change the home page.

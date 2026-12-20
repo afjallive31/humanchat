@@ -3,3 +3,5 @@ data.json
 data.json.tmp
 .env
 .owner-check-token
+data.json.lifetime.json
+data.json.lifetime.json.tmp

@@ -100,6 +100,50 @@ let state = {
 let pgPool = null;
 let saveTimer = null;
 let saveChain = Promise.resolve();
+let storageMode = 'file'; // 'postgres' when DATABASE_URL is in use (see /api/health)
+// Lifetime counters also live in their OWN store (Postgres table
+// humanchat_lifetime, or this sidecar file in local-file mode), separate
+// from the whole-state document. Every load and every write merges them
+// with max(), so a stale/empty instance — e.g. the old container during
+// a redeploy, or a fresh instance that loaded no state row — can never
+// overwrite the owner's all-time totals with lower (or zero) values.
+const LIFETIME_FILE = process.env.LIFETIME_FILE || DATA_FILE + '.lifetime.json';
+const LIFETIME_TOTAL_FIELDS = [
+  'totalMessagesEver', 'totalUsersEver', 'totalChatsEver', 'totalReportsEver',
+];
+const LIFETIME_DAILY_KINDS = ['messages', 'users', 'chats', 'reports'];
+function emptyLifetime() {
+  return {
+    totalMessagesEver: 0, totalUsersEver: 0, totalChatsEver: 0,
+    totalReportsEver: 0, daily: {},
+  };
+}
+// Raise target's counters to at least source's (never lower). Returns
+// true when target changed. Tolerates missing/garbage source data.
+function mergeLifetimeMax(target, source) {
+  if (!target || typeof target !== 'object') return false;
+  if (!source || typeof source !== 'object') return false;
+  let changed = false;
+  for (const field of LIFETIME_TOTAL_FIELDS) {
+    const v = Number(source[field]);
+    if (Number.isFinite(v) && v > (Number(target[field]) || 0)) {
+      target[field] = Math.floor(v); changed = true;
+    }
+  }
+  if (!target.daily || typeof target.daily !== 'object') target.daily = {};
+  const srcDaily = source.daily && typeof source.daily === 'object' ? source.daily : {};
+  for (const [date, day] of Object.entries(srcDaily)) {
+    if (!day || typeof day !== 'object') continue;
+    if (!target.daily[date]) target.daily[date] = { messages: 0, users: 0, chats: 0, reports: 0 };
+    for (const kind of LIFETIME_DAILY_KINDS) {
+      const v = Number(day[kind]);
+      if (Number.isFinite(v) && v > (Number(target.daily[date][kind]) || 0)) {
+        target.daily[date][kind] = Math.floor(v); changed = true;
+      }
+    }
+  }
+  return changed;
+}
 
 async function loadState() {
   if (process.env.DATABASE_URL) {
@@ -115,10 +159,28 @@ async function loadState() {
     await pgPool.query(
       'CREATE TABLE IF NOT EXISTS humanchat_state (id INT PRIMARY KEY, data JSONB NOT NULL)'
     );
+    await pgPool.query(
+      'CREATE TABLE IF NOT EXISTS humanchat_lifetime (id INT PRIMARY KEY, data JSONB NOT NULL)'
+    );
     const res = await pgPool.query('SELECT data FROM humanchat_state WHERE id = 1');
     if (res.rows.length && res.rows[0].data) state = Object.assign(state, res.rows[0].data);
+    // Counters survive even if the state row is missing/reset: merge the
+    // dedicated lifetime row in with max() before anything can persist.
+    const ltRes = await pgPool.query('SELECT data FROM humanchat_lifetime WHERE id = 1');
+    if (ltRes.rows.length && ltRes.rows[0].data) {
+      if (!state.lifetime || typeof state.lifetime !== 'object') state.lifetime = emptyLifetime();
+      mergeLifetimeMax(state.lifetime, ltRes.rows[0].data);
+    }
+    storageMode = 'postgres';
     console.log('HumanChat: using Postgres storage (DATABASE_URL).');
   } else {
+    if (process.env.NODE_ENV === 'production' ||
+        process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_PROJECT_ID ||
+        process.env.RENDER) {
+      console.error('HumanChat WARNING: DATABASE_URL is not set in a hosted ' +
+        'environment — state is in an ephemeral local file and WILL reset ' +
+        'to zero on every redeploy. Set DATABASE_URL to Postgres.');
+    }
     try {
       const raw = fs.readFileSync(DATA_FILE, 'utf8');
       state = Object.assign(state, JSON.parse(raw));
@@ -126,19 +188,71 @@ async function loadState() {
     } catch (e) {
       console.log('HumanChat: starting with empty local storage at ' + DATA_FILE);
     }
+    try {
+      const savedLifetime = JSON.parse(fs.readFileSync(LIFETIME_FILE, 'utf8'));
+      if (!state.lifetime || typeof state.lifetime !== 'object') state.lifetime = emptyLifetime();
+      mergeLifetimeMax(state.lifetime, savedLifetime);
+    } catch (e) { /* no sidecar yet */ }
   }
 }
 
 async function writeSnapshot(snapshot) {
+  const snap = JSON.parse(snapshot);
+  if (!snap.lifetime || typeof snap.lifetime !== 'object') snap.lifetime = emptyLifetime();
   if (pgPool) {
-    await pgPool.query(
-      'INSERT INTO humanchat_state (id, data) VALUES (1, $1::jsonb) ' +
-      'ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data',
-      [snapshot]
-    );
+    // One transaction, row locks: read the counters already stored
+    // (dedicated table + inside the state row), max-merge them into
+    // this snapshot and into memory, then write both rows. A stale or
+    // empty instance therefore cannot lower the totals, and it catches
+    // up to the stored maximum instead of clobbering it.
+    const client = await pgPool.connect();
+    try {
+      await client.query('BEGIN');
+      const ltRes = await client.query(
+        'SELECT data FROM humanchat_lifetime WHERE id = 1 FOR UPDATE');
+      const stRes = await client.query(
+        'SELECT data FROM humanchat_state WHERE id = 1 FOR UPDATE');
+      if (ltRes.rows.length) mergeLifetimeMax(snap.lifetime, ltRes.rows[0].data);
+      if (stRes.rows.length && stRes.rows[0].data) {
+        mergeLifetimeMax(snap.lifetime, stRes.rows[0].data.lifetime);
+      }
+      if (!state.lifetime || typeof state.lifetime !== 'object') state.lifetime = emptyLifetime();
+      mergeLifetimeMax(state.lifetime, snap.lifetime);
+      mergeLifetimeMax(snap.lifetime, state.lifetime);
+      await client.query(
+        'INSERT INTO humanchat_lifetime (id, data) VALUES (1, $1::jsonb) ' +
+        'ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data',
+        [JSON.stringify(snap.lifetime)]
+      );
+      await client.query(
+        'INSERT INTO humanchat_state (id, data) VALUES (1, $1::jsonb) ' +
+        'ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data',
+        [JSON.stringify(snap)]
+      );
+      await client.query('COMMIT');
+    } catch (e) {
+      try { await client.query('ROLLBACK'); } catch (e2) { /* ignore */ }
+      throw e;
+    } finally {
+      client.release();
+    }
   } else {
+    // Same max-merge for local files: counters already on disk (sidecar
+    // or inside the data file) win over a lower in-memory snapshot.
+    for (const file of [LIFETIME_FILE, DATA_FILE]) {
+      try {
+        const existing = JSON.parse(fs.readFileSync(file, 'utf8'));
+        mergeLifetimeMax(snap.lifetime, file === LIFETIME_FILE ? existing : existing.lifetime);
+      } catch (e) { /* not written yet */ }
+    }
+    if (!state.lifetime || typeof state.lifetime !== 'object') state.lifetime = emptyLifetime();
+    mergeLifetimeMax(state.lifetime, snap.lifetime);
+    mergeLifetimeMax(snap.lifetime, state.lifetime);
+    const ltTmp = LIFETIME_FILE + '.tmp';
+    fs.writeFileSync(ltTmp, JSON.stringify(snap.lifetime));
+    fs.renameSync(ltTmp, LIFETIME_FILE);
     const tmp = DATA_FILE + '.tmp';
-    fs.writeFileSync(tmp, snapshot);
+    fs.writeFileSync(tmp, JSON.stringify(snap));
     fs.renameSync(tmp, DATA_FILE);
   }
 }
@@ -158,7 +272,9 @@ function persist() {
     const snapshot = JSON.stringify(state);
     saveChain = saveChain.then(() => writeSnapshot(snapshot)).catch((e) => {
       console.error('HumanChat: failed to persist state:', e.message);
-      stateDirty = true; // retry on the next change / shutdown flush
+      stateDirty = true; // retry shortly, not only on the next change
+      const retry = setTimeout(persist, 10000);
+      if (retry.unref) retry.unref();
     });
   }, 1000);
   if (saveTimer.unref) saveTimer.unref();
@@ -169,10 +285,18 @@ let shuttingDown = false;
 async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
+  const hadPendingTimer = !!saveTimer;
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
   try {
     await saveChain;
-    await writeSnapshot(JSON.stringify(state));
+    // Only flush when this instance actually has unsaved changes.
+    // During a redeploy the OLD instance gets SIGTERM after the new one
+    // may already be serving; unconditionally writing its snapshot
+    // would overwrite newer data (and lower the lifetime counters).
+    if (stateDirty || hadPendingTimer) {
+      stateDirty = false;
+      await writeSnapshot(JSON.stringify(state));
+    }
   } catch (e) {
     console.error('HumanChat: final persist failed:', e.message);
   }
@@ -630,6 +754,21 @@ function ensureLifetime() {
   const stored = storedCounts();
   for (const [kind, field] of Object.entries(LIFETIME_FIELDS)) {
     if (lt[field] < stored[kind]) { lt[field] = stored[kind]; changed = true; }
+  }
+  // Optional owner-set floors (e.g. last known totals from before a
+  // storage reset): LIFETIME_MIN_MESSAGES / _USERS / _CHATS / _REPORTS.
+  // Only ever raise counters; unset/invalid values are ignored.
+  const floors = {
+    totalMessagesEver: process.env.LIFETIME_MIN_MESSAGES,
+    totalUsersEver: process.env.LIFETIME_MIN_USERS,
+    totalChatsEver: process.env.LIFETIME_MIN_CHATS,
+    totalReportsEver: process.env.LIFETIME_MIN_REPORTS,
+  };
+  for (const [field, raw] of Object.entries(floors)) {
+    const floor = Number(raw);
+    if (raw !== undefined && Number.isFinite(floor) && floor > lt[field]) {
+      lt[field] = Math.floor(floor); changed = true;
+    }
   }
   // Keep only the last 30 days of daily breakdown (totals stay forever).
   const keys = Object.keys(lt.daily).sort();
@@ -1694,7 +1833,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
   const ip = clientIp(req);
   const auth = () => identityByToken((req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
 
-  if (pathname === '/api/health') return sendJson(res, 200, { ok: true });
+  if (pathname === '/api/health') return sendJson(res, 200, { ok: true, storage: storageMode });
   if (pathname === '/api/config') {
     return sendJson(res, 200, { turnstileSiteKey: TURNSTILE_SITE_KEY || null });
   }
