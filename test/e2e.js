@@ -81,6 +81,28 @@ async function main() {
     r = await api('/api/admin/stats');
     check('admin stats disabled without ADMIN_PASSWORD', r.status === 404);
 
+    // Online/waiting counts are private: no public stats endpoint.
+    r = await api('/api/stats');
+    check('public /api/stats hidden (404, no counts)',
+      r.status === 404 && !('online' in r.data) && !('waiting' in r.data));
+
+    // Smooth browsing: gzip + ETag revalidation for static assets.
+    let res = await fetch(BASE + '/app.js', { headers: { 'Accept-Encoding': 'gzip' } });
+    const etag = res.headers.get('etag');
+    check('app.js served gzipped with cache headers',
+      res.status === 200 && res.headers.get('content-encoding') === 'gzip' &&
+      /max-age=300/.test(res.headers.get('cache-control') || '') && !!etag);
+    await res.text();
+    res = await fetch(BASE + '/app.js', { headers: { 'If-None-Match': etag } });
+    check('app.js revalidation returns 304', res.status === 304);
+    res = await fetch(BASE + '/', { headers: { 'Accept-Encoding': 'gzip' } });
+    check('home page gzipped, HTML revalidates',
+      res.headers.get('content-encoding') === 'gzip' &&
+      /no-cache/.test(res.headers.get('cache-control') || ''));
+    const homeHtml = await res.text();
+    check('home page shows no online/waiting counts',
+      !/id="stats"/.test(homeHtml) && !/online now/.test(homeHtml));
+
     // Human check + 18+ gate reject bad joins.
     let human = await solveChallenge();
     r = await api('/api/join', { body: { gender: 'female', adult: false, ...human } });
@@ -98,6 +120,8 @@ async function main() {
 
     r = await api('/api/queue', { token: tokenA, body: {} });
     check('user A waits in queue', r.data.status === 'waiting');
+    check('public state exposes no online/waiting counts',
+      !('online' in r.data) && !('waiting' in r.data));
     r = await api('/api/queue', { token: tokenB, body: {} });
     check('user B matched immediately', r.data.status === 'chatting');
     const convId = r.data.conversation.id;
@@ -121,6 +145,39 @@ async function main() {
     r = await api('/api/conversations/' + convId + '/messages',
       { token: tokenA, body: { text: 'x'.repeat(1001) } });
     check('over-long message rejected', r.status === 400);
+
+    // Content rules: phone numbers, emails and photos blocked; reels allowed.
+    const blocked = [
+      ['BD phone number blocked', 'আমার নম্বর 01712345678, কল দিও'],
+      ['BD phone with spaces blocked', 'call me 01712 345 678'],
+      ['international phone blocked', 'my number is +880 1712-345678'],
+      ['phone with dots blocked', '01712.345.678'],
+      ['Bengali-digit phone blocked', 'নম্বর ০১৭১২৩৪৫৬৭৮'],
+      ['UAE phone blocked', '+971 50 123 4567'],
+      ['email address blocked', 'mail me at someone@example.com'],
+      ['image file link blocked', 'dekho https://example.com/photo.jpg'],
+      ['image-hosting link blocked', 'https://i.imgur.com/abc123'],
+      ['data URL image blocked', 'data:image/png;base64,iVBORw0KGgo='],
+    ];
+    for (const [name, text] of blocked) {
+      r = await api('/api/conversations/' + convId + '/messages',
+        { token: tokenA, body: { text } });
+      check(name, r.status === 400 && /যাবে না/.test(r.data.error || ''));
+    }
+    const allowed = [
+      ['Facebook reel link allowed', 'এই রিলসটা দেখো https://www.facebook.com/reel/1234567890123456'],
+      ['Instagram reel link allowed', 'https://www.instagram.com/reel/Cabc123XYZ/'],
+      ['YouTube Shorts link allowed', 'https://www.youtube.com/shorts/aBcDeFgHiJk'],
+      ['TikTok link allowed', 'https://www.tiktok.com/@someone/video/7301234567890123456'],
+      ['normal Bengali message allowed', 'আজ আবহাওয়াটা খুব সুন্দর, ২০২৬ সালটা ভালো যাক 😊'],
+    ];
+    let expectedCount = 2;
+    for (const [name, text] of allowed) {
+      r = await api('/api/conversations/' + convId + '/messages',
+        { token: tokenB, body: { text } });
+      expectedCount += 1;
+      check(name, r.status === 200 && r.data.conversation.messages.length === expectedCount);
+    }
 
     // Mutual save: one side alone is not enough.
     r = await api('/api/conversations/' + convId + '/save', { token: tokenA, body: {} });
@@ -153,7 +210,7 @@ async function main() {
     check('resume with correct code works', r.status === 200 && !!r.data.token);
     const tokenA2 = r.data.token;
     check('resumed chat keeps full history',
-      r.data.state.conversation.messages.length === 2 &&
+      r.data.state.conversation.messages.length === 7 &&
       r.data.state.conversation.messages[0].text === 'Hello from A 👋');
     r = await api('/api/state', { token: tokenA });
     check('old device token no longer works after resume', r.status === 401);
@@ -161,7 +218,7 @@ async function main() {
     // Continue the resumed chat; B sees the new message as unread.
     r = await api('/api/conversations/' + convId + '/messages',
       { token: tokenA2, body: { text: 'I am back!' } });
-    check('A messages again after resume', r.data.conversation.messages.length === 3);
+    check('A messages again after resume', r.data.conversation.messages.length === 8);
     await api('/api/conversations/' + convId + '/leave', { token: tokenB, body: {} });
     r = await api('/api/state', { token: tokenB });
     check('B sees unread count on saved chat',
@@ -186,7 +243,7 @@ async function main() {
     human = await solveChallenge();
     r = await api('/api/resume', { body: { code: codeB, adult: true, ...human } });
     check('saved chat survives server restart', r.status === 200 &&
-      r.data.state.conversation.messages.length === 3);
+      r.data.state.conversation.messages.length === 8);
 
     // Owner admin dashboard (enabled via ADMIN_PASSWORD, test-only value).
     server.kill();
@@ -208,7 +265,7 @@ async function main() {
 
     r = await api('/api/admin/stats', { cookie: adminCookie });
     check('admin stats include totals (messages, chats, saved, reports)',
-      r.status === 200 && r.data.totalMessages === 3 &&
+      r.status === 200 && r.data.totalMessages === 8 &&
       r.data.totalConversations >= 1 && r.data.savedChats === 1 &&
       r.data.reportsCount === 1 && r.data.totalIdentities >= 2 &&
       typeof r.data.online === 'number' && typeof r.data.waiting === 'number');
@@ -218,13 +275,13 @@ async function main() {
     r = await api('/api/admin/conversations', { cookie: adminCookie });
     const listed = (r.data.conversations || []).find((c) => c.id === convId);
     check('admin conversation list has details',
-      !!listed && listed.messageCount === 3 && listed.saved === true &&
+      !!listed && listed.messageCount === 8 && listed.saved === true &&
       listed.participantGenders.includes('female') &&
       listed.participantGenders.includes('male') && !!listed.createdAt);
 
     r = await api('/api/admin/conversations/' + convId, { cookie: adminCookie });
     check('admin can view conversation messages for moderation',
-      r.status === 200 && r.data.conversation.messages.length === 3 &&
+      r.status === 200 && r.data.conversation.messages.length === 8 &&
       r.data.conversation.messages[0].text === 'Hello from A 👋');
 
     r = await api('/api/admin/reports', { cookie: adminCookie });
