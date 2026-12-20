@@ -103,6 +103,35 @@ async function main() {
     check('home page shows no online/waiting counts',
       !/id="stats"/.test(homeHtml) && !/online now/.test(homeHtml));
 
+    // Performance: versioned asset URLs are immutable-cached for a year.
+    const versioned = homeHtml.match(/\/app\.js\?v=([a-f0-9]+)/);
+    check('home page references versioned app.js', !!versioned);
+    if (versioned) {
+      res = await fetch(BASE + '/app.js?v=' + versioned[1]);
+      check('versioned app.js is immutable-cached',
+        /max-age=31536000, immutable/.test(res.headers.get('cache-control') || ''));
+      await res.text();
+    }
+    // Stale-cache guard: served HTML must reference ONLY versioned assets,
+    // so an old cached app.js/style.css can never mix with new HTML
+    // (Afjal's phone showed 'undefined online now' + floating menu from
+    // exactly that mix).
+    check('home HTML has no unversioned asset references',
+      !/href="\/style\.css"/.test(homeHtml) && !/src="\/app\.js"/.test(homeHtml) &&
+      /\/style\.css\?v=[a-f0-9]+/.test(homeHtml));
+    res = await fetch(BASE + '/admin', { headers: { 'Accept-Encoding': 'gzip' } });
+    const adminHtml = await res.text();
+    check('admin HTML references only versioned assets, HTML revalidates',
+      /\/style\.css\?v=[a-f0-9]+/.test(adminHtml) &&
+      /\/admin\.js\?v=[a-f0-9]+/.test(adminHtml) &&
+      !/href="\/style\.css"/.test(adminHtml) && !/src="\/admin\.js"/.test(adminHtml) &&
+      /no-cache, must-revalidate/.test(res.headers.get('cache-control') || ''));
+    // Performance: bootstrap returns config + challenge (+ state) at once.
+    r = await api('/api/bootstrap');
+    check('bootstrap returns challenge in one round trip',
+      r.status === 200 && !!r.data.challenge && !!r.data.challenge.question &&
+      r.data.state === null);
+
     // Chat menu: anchored dropdown under the ⋮ button, hidden by default.
     // (Regression: display:flex on .chat-menu used to override [hidden],
     // leaving Report/Block/Leave floating over the messages.)
@@ -110,6 +139,13 @@ async function main() {
       /class="menu-wrap"[\s\S]*id="menuBtn"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"[\s\S]*id="chatMenu"[^>]*role="menu"[^>]*hidden/.test(homeHtml));
     res = await fetch(BASE + '/style.css');
     const css = await res.text();
+    // Composer pinned to the very bottom while chatting; footer hidden so
+    // it cannot push the composer up; menu only under the ⋮ button.
+    check('chatting layout pins composer at bottom, hides footer/topbar',
+      /body\.chatting \{ height: 100dvh; overflow: hidden; \}/.test(css) &&
+      /body\.chatting \.topbar, body\.chatting \.footer \{ display: none; \}/.test(css) &&
+      /body\.chatting \.messages \{[^}]*flex: 1;[^}]*overflow-y: auto;/.test(css) &&
+      /body\.chatting \.send-row \{[^}]*flex: none;[^}]*safe-area-inset-bottom/.test(css));
     check('chat menu [hidden] wins and menu anchors under the button',
       /\.chat-menu\[hidden\] \{ display: none !important; \}/.test(css) &&
       /\.menu-wrap \{ position: relative;/.test(css) &&
@@ -153,6 +189,26 @@ async function main() {
     check('A receives B\u2019s message',
       r.data.conversation.messages.some((m) => m.text === 'Hi A, this is B' && !m.mine));
 
+    // Performance: incremental poll sends only messages after the cursor.
+    const lastMsgId = r.data.conversation.messages[r.data.conversation.messages.length - 1].id;
+    r = await api('/api/state?conv=' + convId + '&since=' + lastMsgId, { token: tokenA });
+    check('incremental poll with no new messages is tiny/partial',
+      r.data.conversation.messagesPartial === true &&
+      r.data.conversation.messages.length === 0 &&
+      r.data.conversation.messageCount === 2 &&
+      r.data.savedChats.length === 0);
+    await api('/api/conversations/' + convId + '/messages',
+      { token: tokenB, body: { text: 'One more from B' } });
+    r = await api('/api/state?conv=' + convId + '&since=' + lastMsgId, { token: tokenA });
+    check('incremental poll sends only the new message',
+      r.data.conversation.messagesPartial === true &&
+      r.data.conversation.messages.length === 1 &&
+      r.data.conversation.messages[0].text === 'One more from B');
+    r = await api('/api/state?conv=' + convId + '&since=deadbeef', { token: tokenA });
+    check('unknown cursor falls back to full history',
+      r.data.conversation.messagesPartial === false &&
+      r.data.conversation.messages.length === 3);
+
     // Message length limit.
     r = await api('/api/conversations/' + convId + '/messages',
       { token: tokenA, body: { text: 'x'.repeat(1001) } });
@@ -183,7 +239,7 @@ async function main() {
       ['TikTok link allowed', 'https://www.tiktok.com/@someone/video/7301234567890123456'],
       ['normal Bengali message allowed', 'আজ আবহাওয়াটা খুব সুন্দর, ২০২৬ সালটা ভালো যাক 😊'],
     ];
-    let expectedCount = 2;
+    let expectedCount = 3;
     for (const [name, text] of allowed) {
       r = await api('/api/conversations/' + convId + '/messages',
         { token: tokenB, body: { text } });
@@ -222,7 +278,7 @@ async function main() {
     check('resume with correct code works', r.status === 200 && !!r.data.token);
     const tokenA2 = r.data.token;
     check('resumed chat keeps full history',
-      r.data.state.conversation.messages.length === 7 &&
+      r.data.state.conversation.messages.length === 8 &&
       r.data.state.conversation.messages[0].text === 'Hello from A 👋');
     r = await api('/api/state', { token: tokenA });
     check('old device token no longer works after resume', r.status === 401);
@@ -230,7 +286,7 @@ async function main() {
     // Continue the resumed chat; B sees the new message as unread.
     r = await api('/api/conversations/' + convId + '/messages',
       { token: tokenA2, body: { text: 'I am back!' } });
-    check('A messages again after resume', r.data.conversation.messages.length === 8);
+    check('A messages again after resume', r.data.conversation.messages.length === 9);
     await api('/api/conversations/' + convId + '/leave', { token: tokenB, body: {} });
     r = await api('/api/state', { token: tokenB });
     check('B sees unread count on saved chat',
@@ -255,7 +311,7 @@ async function main() {
     human = await solveChallenge();
     r = await api('/api/resume', { body: { code: codeB, adult: true, ...human } });
     check('saved chat survives server restart', r.status === 200 &&
-      r.data.state.conversation.messages.length === 8);
+      r.data.state.conversation.messages.length === 9);
 
     // Owner admin dashboard (enabled via ADMIN_PASSWORD, test-only value).
     server.kill();
@@ -277,7 +333,7 @@ async function main() {
 
     r = await api('/api/admin/stats', { cookie: adminCookie });
     check('admin stats include totals (messages, chats, saved, reports)',
-      r.status === 200 && r.data.totalMessages === 8 &&
+      r.status === 200 && r.data.totalMessages === 9 &&
       r.data.totalConversations >= 1 && r.data.savedChats === 1 &&
       r.data.reportsCount === 1 && r.data.totalIdentities >= 2 &&
       typeof r.data.online === 'number' && typeof r.data.waiting === 'number');
@@ -287,13 +343,13 @@ async function main() {
     r = await api('/api/admin/conversations', { cookie: adminCookie });
     const listed = (r.data.conversations || []).find((c) => c.id === convId);
     check('admin conversation list has details',
-      !!listed && listed.messageCount === 8 && listed.saved === true &&
+      !!listed && listed.messageCount === 9 && listed.saved === true &&
       listed.participantGenders.includes('female') &&
       listed.participantGenders.includes('male') && !!listed.createdAt);
 
     r = await api('/api/admin/conversations/' + convId, { cookie: adminCookie });
     check('admin can view conversation messages for moderation',
-      r.status === 200 && r.data.conversation.messages.length === 8 &&
+      r.status === 200 && r.data.conversation.messages.length === 9 &&
       r.data.conversation.messages[0].text === 'Hello from A 👋');
 
     r = await api('/api/admin/reports', { cookie: adminCookie });
