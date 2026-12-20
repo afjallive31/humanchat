@@ -46,11 +46,10 @@ const STAT_LABELS = [
   ['totalMessagesEver', '✉️ সর্বমোট ম্যাসেজ (সবসময়) / Total messages (all time)'],
   ['totalUsersEver', '👥 সর্বমোট মানুষ (সবসময়) / Total people (all time)'],
   ['totalChatsEver', '💬 সর্বমোট চ্যাট (সবসময়) / Total chats (all time)'],
-  ['totalSavedChatsEver', '💾 সেভ করা চ্যাট (সবসময়) / Saved chats (all time)'],
   ['totalReportsEver', '🚩 রিপোর্ট (সবসময়) / Reports (all time)'],
   ['bannedNow', '⛔ এখন ব্যান / Banned now'],
   ['lobbyMessages', '💬 লবি ম্যাসেজ / Lobby messages'],
-  ['totalMessages', '✉️ এখন সেভ থাকা ম্যাসেজ / Messages stored now'],
+  ['totalMessages', '✉️ এখন থাকা ম্যাসেজ / Messages stored now'],
   ['totalIdentities', '👥 এখন থাকা ব্যবহারকারী / Users stored now'],
 ];
 
@@ -99,7 +98,7 @@ function renderConversations(conversations) {
     return;
   }
   conversations.forEach((conv) => {
-    const btn = el('button', 'saved-item admin-conv-item');
+    const btn = el('button', 'list-item admin-conv-item');
     btn.type = 'button';
     const countries = (conv.participantCountries || [])
       .map((c) => countryLabel(c.countryCode, c.countryName)).filter(Boolean);
@@ -107,7 +106,7 @@ function renderConversations(conversations) {
       conv.participantGenders.join(' ↔ ') +
       (countries.length ? ' · ' + countries.join(' ↔ ') : '') +
       ' · ' + conv.messageCount + ' ম্যাসেজ/messages' +
-      ' · ' + conv.status + (conv.saved ? ' · 💾 saved · ⏳ মুছে যাবে/deletes ' + fmtTime(conv.expiresAt) : ''));
+      ' · ' + conv.status);
     const right = el('span', 'hint', fmtTime(conv.createdAt));
     btn.append(left, right);
     btn.onclick = () => loadConversation(conv.id);
@@ -124,7 +123,7 @@ async function loadConversation(id) {
       (countryLabel(p.countryCode, p.countryName)
         ? ' ' + countryLabel(p.countryCode, p.countryName) : '') +
       (p.online ? ' 🟢' : ' ⚪')).join(' ↔ ') +
-    ' · ' + conversation.status + (conversation.saved ? ' · 💾 saved · ⏳ মুছে যাবে/deletes ' + fmtTime(conversation.expiresAt) : '') +
+    ' · ' + conversation.status +
     ' · শুরু/started ' + fmtTime(conversation.createdAt) +
     ' · শেষ/last ' + fmtTime(conversation.lastActivity);
   const box = $('convMessages');

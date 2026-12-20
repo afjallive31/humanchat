@@ -49,7 +49,7 @@ h2 { font-size: 18px; margin: 4px 0 10px; }
 .check-row input { width: 20px; height: 20px; margin-top: 1px; accent-color: var(--accent); }
 .captcha-row { display: flex; gap: 8px; align-items: center; }
 .captcha-q { font-size: 20px; font-weight: 700; min-width: 110px; }
-input[type="text"], input[type="password"], #captchaAnswer, #resumeCode, #messageInput {
+input[type="text"], input[type="password"], #captchaAnswer, #messageInput {
   background: var(--bg); color: var(--text); border: 1px solid var(--border);
   border-radius: 12px; padding: 11px 14px; font-size: 16px;
 }
@@ -77,14 +77,14 @@ input[type="text"], input[type="password"], #captchaAnswer, #resumeCode, #messag
   animation: spin 0.9s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-.saved-item {
+.list-item {
   display: flex; justify-content: space-between; align-items: center; gap: 10px;
   padding: 12px 0; border-top: 1px solid var(--border); cursor: pointer; width: 100%;
   background: none; border-left: none; border-right: none; border-bottom: none;
   color: var(--text); text-align: left; font-size: 15px;
 }
-.saved-item:first-child { border-top: none; }
-/* Home-while-chatting: back-to-chat banner + old friends list. */
+.list-item:first-child { border-top: none; }
+/* Home-while-chatting: back-to-chat banner + current chats list. */
 .back-banner {
   display: flex; justify-content: space-between; align-items: center; gap: 10px;
 }
@@ -98,7 +98,6 @@ button.friend-item { cursor: pointer; }
   flex: none; border: 1px solid var(--border); border-radius: 999px;
   padding: 2px 9px; font-size: 12px; color: var(--muted); white-space: nowrap;
 }
-.friend-status.is-saved { border-color: var(--accent); color: var(--accent); }
 .badge {
   background: var(--accent); color: #052e16; border-radius: 999px;
   padding: 1px 8px; font-size: 12px; font-weight: 700;
@@ -136,9 +135,6 @@ button.friend-item { cursor: pointer; }
   background: #14532d; border: 1px solid var(--accent); border-radius: 12px;
   padding: 12px 16px; margin-bottom: 12px; font-size: 14px;
 }
-.code-banner { background: #1e3a5f; border-color: #3b82f6; }
-.code-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.code-row code { font-size: 19px; font-weight: 700; letter-spacing: 1px; }
 .messages { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 12px; min-height: 200px; }
 .msg { max-width: 80%; padding: 10px 14px; border-radius: 18px; line-height: 1.4; word-wrap: break-word; white-space: pre-wrap; }
 .msg.mine { align-self: flex-end; background: var(--mine); border-bottom-right-radius: 6px; }
@@ -333,7 +329,7 @@ body::before {
 .brand { font-size: 21px; }
 main { max-width: 920px; padding: 20px 16px 8px; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-.hero, .join-card, .home-section, #savedCard, #friendsCard, .resume-card {
+.hero, .join-card, .home-section, #friendsCard {
   animation: rise .55s cubic-bezier(.22,.8,.32,1) both;
 }
 .join-card { animation-delay: .07s; }
@@ -434,11 +430,11 @@ main { max-width: 920px; padding: 20px 16px 8px; }
   background: rgba(15,23,42,.45); border: 1px dashed rgba(125,211,252,.38);
 }
 .human-check .field-label { margin-top: 0 !important; }
-#captchaAnswer, #resumeCode {
+#captchaAnswer {
   background: rgba(2,6,23,.72); border: 1.5px solid rgba(148,163,184,.34);
   border-radius: 12px; min-height: 48px;
 }
-#captchaAnswer:focus, #resumeCode:focus {
+#captchaAnswer:focus {
   outline: none; border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(34,197,94,.22);
 }
@@ -497,8 +493,7 @@ main { max-width: 920px; padding: 20px 16px 8px; }
 }
 .steps h3 { margin: 2px 0 4px; font-size: 16px; }
 .steps p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
-#savedCard, #friendsCard { margin-top: 20px; }
-.resume-card { margin-top: 20px; }
+#friendsCard { margin-top: 20px; }
 .footer { padding: 24px 16px 30px; }
 
 @media (min-width: 700px) {
@@ -520,7 +515,7 @@ main { max-width: 920px; padding: 20px 16px 8px; }
   .captcha-q { min-width: 88px; font-size: 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hero, .join-card, .home-section, #savedCard, #friendsCard, .resume-card,
+  .hero, .join-card, .home-section, #friendsCard,
   .live-dot, .seen-row.seen-enter, .seen-row.just-seen,
   .seen-row.just-seen .check-path { animation: none; }
   .feature-card, #view-home .choice, #startBtn, .secondary-btn,
