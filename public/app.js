@@ -14,7 +14,7 @@ const I18N = {
     featNoHistoryT: 'No chat history', featNoHistoryD: 'We keep no chat history: a chat is deleted as soon as you both leave it. Only a reported chat is kept, for safety review.',
     featSeenT: 'Instant + seen', featSeenD: 'Messages arrive instantly, with ✓✓ seen receipts.',
     howTitle: 'How it works',
-    step1T: 'Choose & confirm', step1D: 'Pick your gender and prove you are human.',
+    step1T: 'Choose & confirm', step1D: 'Pick your gender and prove you are human — just once, never again on this device.',
     step2T: 'Say hello to someone', step2D: 'See who is online — gender and country flag — tap anyone, and your private chat starts instantly.',
     step3T: 'Chat freely', step3D: 'Enjoy the conversation — when you both leave, the chat is deleted. No history is kept.',
     sub: 'No login. No ads. Someone, somewhere, is one hello away — choose your gender, prove you are human, and say it.',
@@ -22,6 +22,7 @@ const I18N = {
     genderHint: 'Shown to your chat partner as the gender you chose. Without login it cannot be verified — please be honest.',
     adult: 'I am 18 years or older and I will treat people with respect.',
     humanLabel: 'Prove you are human',
+    humanVerifiedNote: '✓ Welcome back — you already proved you are human, so no check this time.',
     start: 'Start Chatting',
     peopleTitle: 'Who will you say hello to?',
     peopleHint: 'Tap anyone and say hello — your private chat starts instantly. No waiting, no matching.',
@@ -88,7 +89,7 @@ const I18N = {
     featNoHistoryT: 'চ্যাট হিস্ট্রি থাকে না', featNoHistoryD: 'আমরা কোনো চ্যাট হিস্ট্রি রাখি না: দুজনে চ্যাট ছাড়লেই চ্যাটটা মুছে যায়। শুধু রিপোর্ট করা চ্যাট নিরাপত্তা পর্যালোচনার জন্য রাখা হয়।',
     featSeenT: 'সাথে সাথে + দেখেছেন', featSeenD: 'ম্যাসেজ পৌঁছায় সাথে সাথে, ✓✓ দেখেছেন চিহ্নসহ।',
     howTitle: 'কীভাবে কাজ করে',
-    step1T: 'বেছে নিন ও নিশ্চিত করুন', step1D: 'নিজের জেন্ডার বেছে নিন, মানুষ কিনা প্রমাণ করুন।',
+    step1T: 'বেছে নিন ও নিশ্চিত করুন', step1D: 'নিজের জেন্ডার বেছে নিন, মানুষ কিনা প্রমাণ করুন — মাত্র একবার, এই ডিভাইসে আর কখনো নয়।',
     step2T: 'কাউকে হ্যালো বলো', step2D: 'কে কে অনলাইনে আছে দেখো — জেন্ডার ও দেশের পতাকাসহ — যেকোনো একজনকে চাপ দিলেই সাথে সাথে প্রাইভেট চ্যাট।',
     step3T: 'নিশ্চিন্তে চ্যাট করুন', step3D: 'গল্প জমুক — দুজনে চ্যাট ছাড়লেই চ্যাটটা মুছে যাবে। কোনো হিস্ট্রি রাখা হয় না।',
     sub: 'লগিন নেই। বিজ্ঞাপন নেই। পৃথিবীর কোথাও একজন মানুষ তোমার একটা হ্যালোর দূরত্বে — জেন্ডার বেছে নাও, মানুষ কিনা প্রমাণ করো, আর হ্যালো বলো।',
@@ -96,6 +97,7 @@ const I18N = {
     genderHint: 'আপনি যেটা বেছে নেবেন সেটাই সঙ্গীকে দেখানো হবে। লগিন ছাড়া যাচাই করা যায় না — অনুগ্রহ করে সত্যিটা বেছে নিন।',
     adult: 'আমার বয়স ১৮ বছর বা তার বেশি এবং আমি সবার সঙ্গে ভদ্র আচরণ করবো।',
     humanLabel: 'প্রমাণ করুন আপনি মানুষ',
+    humanVerifiedNote: '✓ আবার স্বাগতম — আপনি আগেই প্রমাণ করেছেন আপনি মানুষ, তাই এবার আর যাচাই লাগবে না।',
     start: 'কথা শুরু করো',
     peopleTitle: 'কাকে হ্যালো বলবে?',
     peopleHint: 'যেকোনো একজনকে চাপ দিয়ে হ্যালো বলো — সাথে সাথে প্রাইভেট চ্যাট শুরু। অপেক্ষা নেই, ম্যাচিং নেই।',
@@ -159,6 +161,11 @@ let lang = localStorage.getItem('hc_lang') ||
 let token = localStorage.getItem('hc_token') || null;
 let selectedGender = localStorage.getItem('hc_gender') || null;
 let challenge = null;
+// Human check is once only: a stored token means it was passed at
+// first join. Tentatively verified until bootstrap confirms the token
+// is still valid (a stale token brings the check back).
+let humanVerified = !!token;
+let genderSyncedFromState = false;
 let turnstileSiteKey = null;
 let turnstileToken = null;
 let currentState = null;
@@ -250,16 +257,45 @@ async function api(pathname, options = {}) {
   return data;
 }
 
+function setHumanVerified(verified) {
+  const wasVerified = humanVerified;
+  humanVerified = !!verified;
+  const check = $('humanCheck');
+  if (check) check.hidden = humanVerified;
+  const note = $('humanVerifiedNote');
+  if (note) note.hidden = !humanVerified;
+  if (humanVerified && !wasVerified) {
+    // 18+ was already confirmed at first join too.
+    const adult = $('adultCheck');
+    if (adult) adult.checked = true;
+    challenge = null;
+    turnstileToken = null;
+  }
+}
+
+function expireSession() {
+  token = null;
+  localStorage.removeItem('hc_token');
+  genderSyncedFromState = false;
+  setHumanVerified(false); // a fresh identity must prove human again
+  disconnectEvents();
+  lastRenderSignature = null;
+  render({ status: 'idle', friends: [] });
+  loadChallenge();
+}
+
 async function loadChallenge() {
-  if (turnstileSiteKey) return;
+  if (humanVerified || turnstileSiteKey) return;
   try {
     challenge = await api('/api/challenge', { body: {} });
+    if (challenge.humanVerified) { setHumanVerified(true); return; }
     $('captchaQuestion').textContent = challenge.question;
     $('captchaAnswer').value = '';
   } catch (e) { /* next poll will retry */ }
 }
 
 function humanBody() {
+  if (humanVerified) return {}; // already proved human at first join
   return {
     challengeId: challenge ? challenge.challengeId : null,
     answer: $('captchaAnswer').value,
@@ -408,6 +444,20 @@ function detectNotifications(prev, next) {
 }
 
 function render(state) {
+  // Any authenticated state proves the human check was passed once:
+  // keep it hidden and restore the chosen gender on refresh/rejoin.
+  if (state.me) {
+    setHumanVerified(true);
+    if (!genderSyncedFromState && state.me.gender) {
+      genderSyncedFromState = true;
+      selectedGender = state.me.gender;
+      localStorage.setItem('hc_gender', selectedGender);
+      document.querySelectorAll('#genderRow .choice').forEach(
+        (b) => b.classList.toggle('selected', b.dataset.gender === selectedGender));
+      const adult = $('adultCheck');
+      if (adult) adult.checked = true;
+    }
+  }
   // Incremental poll responses carry only newer messages: merge them into
   // the history we already have instead of replacing it.
   const incoming = state.conversation;
@@ -937,12 +987,7 @@ async function poll() {
     pollFailures = 0;
   } catch (e) {
     pollFailures += 1;
-    if (/Session expired/.test(e.message)) {
-      token = null; localStorage.removeItem('hc_token');
-      disconnectEvents();
-      lastRenderSignature = null;
-      render({ status: 'idle', friends: [] });
-    }
+    if (/Session expired/.test(e.message)) expireSession();
   } finally {
     pollInFlight = false;
     schedulePoll();
@@ -979,9 +1024,7 @@ async function connectEvents() {
     ticket = (await api('/api/events/ticket', { body: {} })).ticket;
   } catch (e) {
     if (/Session expired/.test(e.message)) {
-      token = null; localStorage.removeItem('hc_token');
-      lastRenderSignature = null;
-      render({ status: 'idle', friends: [] });
+      expireSession();
       return;
     }
     scheduleSseReconnect();
@@ -1045,7 +1088,7 @@ $('langToggle').onclick = () => {
 function validateJoin() {
   if (!selectedGender) throw new Error(t().pickGender);
   if (!$('adultCheck').checked) throw new Error(t().needAdult);
-  if (!turnstileSiteKey && !$('captchaAnswer').value.trim()) throw new Error(t().needHuman);
+  if (!humanVerified && !turnstileSiteKey && !$('captchaAnswer').value.trim()) throw new Error(t().needHuman);
 }
 
 $('startBtn').onclick = async () => {
@@ -1057,10 +1100,10 @@ $('startBtn').onclick = async () => {
       body: { gender: selectedGender, adult: true, ...humanBody() },
     });
     if (joined.token) { token = joined.token; localStorage.setItem('hc_token', token); }
+    setHumanVerified(true); // proved once: never ask again on this device
     homeOverride = false;
     render(joined.state);
     connectEvents();
-    loadChallenge();
   } catch (e) {
     await handleJoinError('joinError', e);
   } finally { $('startBtn').disabled = false; }
@@ -1270,19 +1313,30 @@ if ('serviceWorker' in navigator) {
 // --------------------------------------------------------------- init ------
 (async function init() {
   applyLang();
+  setHumanVerified(humanVerified); // hide the check immediately for returning users
   let bootstrapped = false;
   try {
     const boot = await api('/api/bootstrap');
     turnstileSiteKey = boot.turnstileSiteKey;
-    if (boot.challenge) {
-      challenge = boot.challenge;
-      $('captchaQuestion').textContent = challenge.question;
-      $('captchaAnswer').value = '';
+    if (boot.state) {
+      // Valid token: session + people list restored, no human check.
+      setHumanVerified(true);
+      render(boot.state);
+    } else {
+      if (token) { // stale/invalid token: new identity, prove human again
+        token = null;
+        localStorage.removeItem('hc_token');
+      }
+      setHumanVerified(false);
+      if (boot.challenge) {
+        challenge = boot.challenge;
+        $('captchaQuestion').textContent = challenge.question;
+        $('captchaAnswer').value = '';
+      }
     }
-    if (boot.state) render(boot.state);
     bootstrapped = true;
   } catch (e) { /* fall through to the old multi-request path */ }
-  if (turnstileSiteKey) {
+  if (turnstileSiteKey && !humanVerified) {
     document.querySelector('.captcha-row').hidden = true;
     const script = document.createElement('script');
     script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
