@@ -551,6 +551,48 @@ function savedChatsFor(identity) {
     });
 }
 
+// Old friends: past chat partners on this device's identity, one entry
+// per partner (latest/saved conversation represents them). Only gender,
+// times and counts are exposed — no other personal information.
+function friendsFor(identity) {
+  const byPartner = new Map();
+  for (const c of Object.values(state.conversations)) {
+    if (!c.participants.includes(identity.id)) continue;
+    const partner = partnerOf(c, identity.id);
+    const prev = byPartner.get(partner.id);
+    const entry = prev || {
+      id: c.id,
+      partnerGender: partner.gender,
+      partnerOnline: now() - partner.lastSeen < 90 * 1000,
+      lastActivity: c.lastActivity,
+      messageCount: 0,
+      saved: false,
+      status: c.status,
+      unread: 0,
+      _savedAt: 0,
+    };
+    entry.messageCount += c.messages.length;
+    entry.lastActivity = Math.max(entry.lastActivity, c.lastActivity);
+    entry.unread += countUnread(c, identity.id, c.readAt[identity.id] || 0);
+    if (c.status === 'active') entry.status = 'active';
+    // A saved conversation is the one tapping the friend should reopen.
+    if (c.saved && c.lastActivity >= entry._savedAt) {
+      entry.id = c.id;
+      entry.saved = true;
+      entry._savedAt = c.lastActivity;
+      if (entry.status !== 'active') entry.status = c.status;
+    } else if (!entry.saved && c.lastActivity >= entry.lastActivity) {
+      entry.id = c.id;
+      if (entry.status !== 'active') entry.status = c.status;
+    }
+    byPartner.set(partner.id, entry);
+  }
+  return [...byPartner.values()]
+    .sort((a, b) => b.lastActivity - a.lastActivity)
+    .slice(0, 50)
+    .map(({ _savedAt, ...friend }) => friend);
+}
+
 function stateFor(identity, opts = {}) {
   identity.lastSeen = now(); // in memory only; never persisted on its own
   const conv = identity.currentConversationId
@@ -558,13 +600,16 @@ function stateFor(identity, opts = {}) {
   const waiting = state.queue.some((q) => q.identityId === identity.id);
   const status = conv ? 'chatting' : waiting ? 'waiting' : 'idle';
   const since = conv && opts.convId === conv.id ? opts.sinceMsgId : null;
+  // Saved chats + old friends are only shown on the home screen. The
+  // client asks for them with ?home=1 when it goes home mid-chat, so
+  // ordinary chat polls stay light.
+  const showHomeLists = status === 'idle' || opts.home === true;
   return {
     me: { gender: identity.gender, wantGender: identity.wantGender },
     status,
     conversation: conv ? publicConversation(conv, identity, since) : null,
-    // Saved-chat list is only shown on the home screen; computing and
-    // sending it on every chat poll is wasted work and bytes.
-    savedChats: status === 'idle' ? savedChatsFor(identity) : [],
+    savedChats: showHomeLists ? savedChatsFor(identity) : [],
+    friends: showHomeLists ? friendsFor(identity) : [],
     // Online/waiting counts are owner-only (admin dashboard); never public.
   };
 }
@@ -880,6 +925,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     }
     return sendJson(res, 200, stateFor(identity, {
       convId: query.get('conv'), sinceMsgId: query.get('since'),
+      home: query.get('home') === '1',
     }));
   }
 

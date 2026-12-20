@@ -8,6 +8,10 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - Get matched with another person who is waiting
 - If **both** of you agree, the chat is saved and each of you gets a **secret resume code**
   (`HC-XXXX-XXXX-XXXX`) to reopen the same chat later, on any device, right where you left off
+- Tap **🏠 Home** while chatting to visit the home page without leaving the chat;
+  a "Back to chat" banner returns you. Home lists your saved chats and **old friends**
+  (past partners on this device: gender, last talked, message count, saved/ended) —
+  tapping a saved friend reopens that chat
 - Next partner, block, and report are built in
 - English / বাংলা interface toggle
 
