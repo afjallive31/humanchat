@@ -436,6 +436,19 @@ async function main() {
       /\.seen-row\.just-seen \{[^}]*animation: seenPop/.test(css) &&
       /prefers-reduced-motion: reduce\) \{[^}]*\.seen-row\.just-seen/.test(css) &&
       !/https?:\/\//.test(css.match(/\.seen-row \{[^}]*\}/)[0]));
+    // Quote-reply markup: composer preview with cancel, quote block in
+    // the bubble, tap/long-press/swipe + ↩ button, tap-quote highlight.
+    check('quote-reply composer preview + gestures exist (bilingual)',
+      /id="replyPreview" class="reply-preview" hidden/.test(homeHtml) &&
+      /id="replyCancel"/.test(homeHtml) &&
+      /id="lobbyReplyPreview" class="reply-preview" hidden/.test(homeHtml) &&
+      /makeQuoteBlock/.test(appJs) && /quote-block/.test(appJs) &&
+      /attachReplyGestures/.test(appJs) && /pointerdown/.test(appJs) &&
+      /replyToId/.test(appJs) && /msg-highlight/.test(appJs) &&
+      /scrollIntoView/.test(appJs) &&
+      /Replying to your partner/.test(appJs) && /সঙ্গীর ম্যাসেজের রিপ্লাই/.test(appJs) &&
+      /\.quote-block \{/.test(css) && /\.reply-preview \{/.test(css) &&
+      /@keyframes msgHighlight/.test(css));
     // Stale shell mixing (old HTML + new JS) must not crash the client.
     check('client guards missing install button (stale shell)',
       /const installBtnEl = \$\('installBtn'\);\s*if \(installBtnEl\)/.test(appJs));
@@ -987,6 +1000,49 @@ async function main() {
     await api('/api/conversations/' + seenConvId + '/leave', { token: tokenT, body: {} });
 
 
+    // Quote-reply: tap a specific message and reply to it; the quoted
+    // message is stored on the reply and shown to both sides.
+    const tokenQ1 = await joinUser('female', 'anyone');
+    const tokenQ2 = await joinUser('male', 'anyone');
+    await api('/api/queue', { token: tokenQ1, body: {} });
+    r = await api('/api/queue', { token: tokenQ2, body: {} });
+    check('quote-reply pair matched', r.data.status === 'chatting');
+    const quoteConvId = r.data.conversation.id;
+    r = await api('/api/conversations/' + quoteConvId + '/messages',
+      { token: tokenQ1, body: { text: 'Quote this exact line please' } });
+    const quotedMsg = r.data.conversation.messages
+      .find((m) => m.text === 'Quote this exact line please');
+    check('original message has an id to quote', !!quotedMsg && !!quotedMsg.id);
+    r = await api('/api/conversations/' + quoteConvId + '/messages',
+      { token: tokenQ2, body: { text: 'Replying to that line', replyToId: quotedMsg.id } });
+    const quoteReply = r.data.conversation.messages
+      .find((m) => m.text === 'Replying to that line');
+    check('reply stores quote (id + snippet, theirs for replier)',
+      !!quoteReply && !!quoteReply.replyTo &&
+      quoteReply.replyTo.id === quotedMsg.id &&
+      quoteReply.replyTo.text === 'Quote this exact line please' &&
+      quoteReply.replyTo.mine === false &&
+      !('senderId' in quoteReply.replyTo));
+    r = await api('/api/state', { token: tokenQ1 });
+    const quoteSeenByAuthor = r.data.conversation.messages
+      .find((m) => m.text === 'Replying to that line');
+    check('quoted author sees quote marked as their own message',
+      !!quoteSeenByAuthor && quoteSeenByAuthor.replyTo.mine === true &&
+      quoteSeenByAuthor.replyTo.text === 'Quote this exact line please');
+    // Invalid / foreign replyToId is ignored: plain message, no quote,
+    // and no error (filters and sending unchanged).
+    r = await api('/api/conversations/' + quoteConvId + '/messages',
+      { token: tokenQ2, body: { text: 'Reply with bogus quote id', replyToId: 'deadbeefdeadbeef' } });
+    const bogusReply = r.data.conversation.messages
+      .find((m) => m.text === 'Reply with bogus quote id');
+    check('invalid replyToId ignored, message still sent without quote',
+      r.status === 200 && !!bogusReply && !bogusReply.replyTo);
+    r = await api('/api/conversations/' + quoteConvId + '/messages',
+      { token: tokenQ2, body: { text: 'call me 01712345678', replyToId: quotedMsg.id } });
+    check('quote-reply still blocked by phone filter', r.status === 400);
+    await api('/api/conversations/' + quoteConvId + '/leave', { token: tokenQ1, body: {} });
+    await api('/api/conversations/' + quoteConvId + '/leave', { token: tokenQ2, body: {} });
+
     // Lobby: two waiting users who cannot match each other can still
     // talk in the public waiting room, with gender + country flag.
     const tokenL1 = await joinUser('female', 'female', { 'cf-ipcountry': 'BD' });
@@ -1011,8 +1067,15 @@ async function main() {
       !!lobbySeen && lobbySeen.mine === false && lobbySeen.gender === 'female' &&
       lobbySeen.countryCode === 'BD' && !('senderId' in lobbySeen));
     r = await api('/api/lobby/messages',
-      { token: tokenL2, body: { text: 'Lobby reply from Dubai side' } });
+      { token: tokenL2, body: { text: 'Lobby reply from Dubai side', replyToId: lobbySeen.id } });
     check('lobby reply works both ways', r.status === 200);
+    const lobbyQuoteReply = r.data.lobby
+      .find((m) => m.text === 'Lobby reply from Dubai side');
+    check('lobby quote-reply stores quoted message',
+      !!lobbyQuoteReply && !!lobbyQuoteReply.replyTo &&
+      lobbyQuoteReply.replyTo.id === lobbySeen.id &&
+      lobbyQuoteReply.replyTo.text === 'Lobby hello everyone' &&
+      lobbyQuoteReply.replyTo.mine === false);
     r = await api('/api/state', { token: tokenL1 });
     check('first user sees lobby reply with AE country',
       r.data.lobby.some((m) => m.text === 'Lobby reply from Dubai side' &&
