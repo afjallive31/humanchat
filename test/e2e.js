@@ -1883,11 +1883,66 @@ async function main() {
     check('lifetime counters stay after retention deletions (counts only)',
       r.status === 200 && r.data.totalMessagesEver >= 13 &&
       !('totalSavedChatsEver' in r.data) && !('savedChats' in r.data));
+    const countersBeforeReset = {
+      totalMessagesEver: r.data.totalMessagesEver,
+      totalUsersEver: r.data.totalUsersEver,
+      totalChatsEver: r.data.totalChatsEver,
+    };
+    r = await api('/api/health');
+    check('health reports storage mode (file in tests, postgres in prod)',
+      r.status === 200 && r.data.ok === true && r.data.storage === 'file');
+
+    // Redeploy/reset simulation: the whole-state document loses its
+    // lifetime counters (zeroed, as after a fresh/empty instance
+    // overwrote it). The dedicated lifetime store must restore the
+    // maximum on restart — counters never go back to zero.
+    server.kill();
+    await new Promise((r2) => setTimeout(r2, 500));
+    const reset = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    reset.lifetime = {
+      totalMessagesEver: 0, totalUsersEver: 0, totalChatsEver: 0,
+      totalReportsEver: 0, daily: {},
+    };
+    fs.writeFileSync(DATA_FILE, JSON.stringify(reset));
+    server = startServer({ ADMIN_PASSWORD: 'test-admin-password', OWNER_CHECK_TOKEN: 'test-owner-token' });
+    await waitHealth();
+    r = await api('/api/admin/login', { body: { password: 'test-admin-password' } });
+    const resetAdminCookie = (r.headers.get('set-cookie') || '').split(';')[0];
+    r = await api('/api/admin/stats', { cookie: resetAdminCookie });
+    check('lifetime counters restored from dedicated store after state reset',
+      r.status === 200 &&
+      r.data.totalMessagesEver >= countersBeforeReset.totalMessagesEver &&
+      r.data.totalUsersEver >= countersBeforeReset.totalUsersEver &&
+      r.data.totalChatsEver >= countersBeforeReset.totalChatsEver &&
+      r.data.totalMessagesEver > 0);
+    r = await api('/api/owner-check', { headers: { 'x-owner-token': 'test-owner-token' } });
+    check('owner-check counters also survive the reset',
+      r.status === 200 &&
+      r.data.totalMessagesEver >= countersBeforeReset.totalMessagesEver &&
+      r.data.totalUsersEver >= countersBeforeReset.totalUsersEver);
+
+    // Owner-set floors seed last-known totals (only ever raise).
+    server.kill();
+    await new Promise((r2) => setTimeout(r2, 500));
+    server = startServer({
+      ADMIN_PASSWORD: 'test-admin-password',
+      LIFETIME_MIN_MESSAGES: String(countersBeforeReset.totalMessagesEver + 7),
+      LIFETIME_MIN_USERS: '1', // below current: must not lower anything
+    });
+    await waitHealth();
+    r = await api('/api/admin/login', { body: { password: 'test-admin-password' } });
+    const floorAdminCookie = (r.headers.get('set-cookie') || '').split(';')[0];
+    r = await api('/api/admin/stats', { cookie: floorAdminCookie });
+    check('LIFETIME_MIN_* floors raise counters, never lower them',
+      r.status === 200 &&
+      r.data.totalMessagesEver >= countersBeforeReset.totalMessagesEver + 7 &&
+      r.data.totalUsersEver >= countersBeforeReset.totalUsersEver);
 
     console.log('\nAll ' + passed + ' checks passed.');
   } finally {
     server.kill();
     try { fs.unlinkSync(DATA_FILE); } catch (e) { /* already gone */ }
+    try { fs.unlinkSync(DATA_FILE + '.lifetime.json'); } catch (e) { /* already gone */ }
   }
 }
 
