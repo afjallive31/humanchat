@@ -14,6 +14,9 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   tapping a saved friend reopens that chat
 - Next partner, block, and report are built in
 - English / বাংলা interface toggle
+- Installable as an app (PWA): add it to the home screen; the service
+  worker caches the static shell only, never chat/API data
+- Emoji picker in the composer and ✓ sent / ✓✓ seen receipts
 
 > **Honest note on gender:** without login, nobody's gender can be verified.
 > HumanChat shows each person the gender their partner *chose*, and labels it that way.
@@ -58,7 +61,26 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   1,000-character message limit. Reels/short-video links (Facebook, Instagram, YouTube
   Shorts, TikTok) may be shared and render as a tappable card; phone numbers (including
   Bengali digits), email addresses, and photos (image links/data URLs — there is no
-  upload feature) are blocked server-side.
+  upload feature) are blocked server-side. Obvious abusive profanity (English, Bengali
+  script and common Bengali transliteration) and spam links (link shorteners, repeated
+  links, many links at once, money/giveaway pitches with a link) are also blocked
+  server-side with a bilingual message; ordinary conversation and reels links are
+  unaffected. Reports from **3 distinct partners** temporarily ban that identity from
+  joining the queue for **24 hours** (duplicate reports from one person never stack;
+  after a served ban, fresh reports are needed to re-trigger). The admin dashboard
+  shows how many people are banned now.
+- If nobody is found within about 5 minutes of waiting, the search expires with a
+  clear bilingual notice (beep + title flash if the tab is hidden) and a one-tap
+  **আবার খুঁজুন / Search again** button instead of silently resetting to home.
+- Seen receipts: your messages show ✓ (sent) and ✓✓ (seen) once your partner has
+  read them, updated instantly over SSE. The emoji button in the composer opens a
+  small built-in emoji grid (no external assets) and inserts at the cursor.
+- PWA: `manifest.webmanifest` + `sw.js` + PNG/SVG logo icons make HumanChat
+  installable (standalone, home-screen icon, install button when the browser
+  offers it). The service worker caches the **static shell only** — HTML is
+  network-first, versioned JS/CSS is cache-first — and never caches `/api/*`,
+  `/admin`, or any chat data, so realtime delivery and deploy freshness are
+  unaffected.
 
 ## Run it locally
 
@@ -69,7 +91,8 @@ npm test      # end-to-end test with two simulated users
 ```
 
 Environment variables (see `.env.example`): `PORT`, `DATABASE_URL`, `TRUST_PROXY`,
-`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET`, `ADMIN_PASSWORD`, `CHALLENGE_SECRET` (optional).
+`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET`, `ADMIN_PASSWORD`, `CHALLENGE_SECRET` (optional),
+`QUEUE_STALE_MS` (optional waiting-search expiry, default 5 minutes).
 
 ## Owner admin dashboard
 
@@ -101,6 +124,39 @@ Security notes:
 - Because the owner can review chats, the public home page carries a privacy note
   saying chats are not end-to-end encrypted and the owner may review chats and
   reports for safety/moderation. Keep that note if you change the home page.
+
+### Backup & restore
+
+The dashboard has a **⬇️ ব্যাকআপ ডাউনলোড / Download backup** button
+(`GET /api/admin/backup`, same owner-only admin session as the rest of the
+dashboard; rate-limited, `no-store`, never public). It downloads
+`humanchat-backup-YYYY-MM-DD.json` containing the full state: identities
+(tokens only as stored hashes), all conversations, reports, queue and the
+lifetime counters. **Keep backup files private — they contain every chat.**
+Download one regularly (e.g. weekly) and before changing hosting, since the
+free database/hosting can expire.
+
+To restore manually (stop the service first, and take a fresh backup of the
+current state before overwriting anything):
+
+- **Local file storage:** extract the `state` object into the data file and
+  start with it, e.g.
+  ```sh
+  node -e "const fs=require('fs');const b=JSON.parse(fs.readFileSync('humanchat-backup-YYYY-MM-DD.json','utf8'));fs.writeFileSync('data.json',JSON.stringify(b.state))"
+  DATA_FILE=./data.json npm start
+  ```
+- **Postgres (`DATABASE_URL`):** write the same `state` object back into the
+  single state row with the bundled `pg` package:
+  ```sh
+  DATABASE_URL='postgres://…' node -e "
+  const fs=require('fs');const {Pool}=require('pg');
+  const b=JSON.parse(fs.readFileSync('humanchat-backup-YYYY-MM-DD.json','utf8'));
+  (async()=>{const p=new Pool({connectionString:process.env.DATABASE_URL});
+  await p.query('CREATE TABLE IF NOT EXISTS humanchat_state (id INT PRIMARY KEY, data JSONB NOT NULL)');
+  await p.query('INSERT INTO humanchat_state (id,data) VALUES (1,\$1::jsonb) ON CONFLICT (id) DO UPDATE SET data=EXCLUDED.data',[JSON.stringify(b.state)]);
+  await p.end();console.log('restored');})()"
+  ```
+  Then redeploy/restart the web service so it loads the restored state.
 
 ## Launch it publicly on Render (free)
 
@@ -194,7 +250,7 @@ Cloudflare Turnstile is free and much stronger:
 
 ```
 server.js        the whole backend (API, matching, storage, admin API)
-public/          index.html, style.css, app.js (EN/বাংলা UI); privacy.html, terms.html, robots.txt, og.svg; admin.html + admin.js (owner dashboard at /admin)
+public/          index.html, style.css, app.js (EN/বাংলা UI); privacy.html, terms.html, robots.txt, og.svg; manifest.webmanifest, sw.js, icon-192.png, icon-512.png (PWA); admin.html + admin.js (owner dashboard at /admin)
 test/e2e.js      end-to-end test: two users, save, resume, report, block, restart, admin dashboard
 render.yaml      Render Blueprint (free web service + free Postgres)
 package.json     start/test scripts; only dependency is "pg"

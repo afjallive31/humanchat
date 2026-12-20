@@ -30,7 +30,15 @@ const WANTS = ['anyone', 'female', 'male', 'nonbinary', 'other'];
 const MAX_MESSAGE_LEN = 1000;
 const MAX_MESSAGES_PER_CHAT = 2000;
 const CHALLENGE_TTL_MS = 10 * 60 * 1000; // signed challenges stay valid 10 minutes
-const QUEUE_STALE_MS = 5 * 60 * 1000;
+// How long a person may wait in the queue before the search expires and
+// they are told (with a one-tap "search again"). Env override is mainly
+// for tests; production default is 5 minutes.
+const QUEUE_STALE_MS = Math.max(1000,
+  parseInt(process.env.QUEUE_STALE_MS, 10) || 5 * 60 * 1000);
+// Auto-ban: reports from this many DISTINCT partners temporarily ban an
+// identity from joining the queue.
+const REPORT_BAN_THRESHOLD = 3;
+const REPORT_BAN_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 // Every user-facing error is bilingual (বাংলা + English); the client
 // shows it as-is, so Bengali users are never stuck with English-only text.
@@ -57,6 +65,12 @@ const ERR = {
   onlySavedDelete: 'শুধু সেভ করা চ্যাট এখানে মুছা যায়। / Only saved chats can be deleted here.',
   serverError: 'কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন। / Something went wrong. Please try again.',
   tooLong: (max) => 'ম্যাসেজটা বেশি লম্বা (সর্বোচ্চ ' + max + ' অক্ষর)। / Message is too long (max ' + max + ' characters).',
+  banned: (identity) => {
+    const hours = Math.max(1, Math.ceil(((identity && identity.bannedUntil) - Date.now()) / 3600000));
+    return 'অনেক রিপোর্ট পাওয়ায় আপনি সাময়িকভাবে ব্যান হয়েছেন। প্রায় ' + hours +
+      ' ঘণ্টা পরে আবার চেষ্টা করুন। / You are temporarily banned after repeated reports. ' +
+      'Please try again in about ' + hours + (hours === 1 ? ' hour.' : ' hours.');
+  },
 };
 
 // ---------------------------------------------------------------- state ----
@@ -228,6 +242,80 @@ function extractUrls(text) {
   return text.match(/(?:https?:\/\/|www\.)[^\s<>"']+/gi) || [];
 }
 
+// Profanity filter: only obvious abusive words (English, Bengali script
+// and common Bengali transliteration), kept deliberately modest so
+// normal conversation is not blocked. Matching is on whole words after
+// normalizing case, common leetspeak and repeated letters, plus a
+// "squashed" pass (spaces/punctuation removed) for longer terms and
+// spaced-out spellings like "m a d a r c h o d".
+const PROFANITY = [
+  // English
+  'fuck', 'fucking', 'fucker', 'motherfucker', 'bitch', 'bastard',
+  'asshole', 'dickhead', 'cunt', 'whore', 'slut', 'nigger', 'nigga',
+  'faggot', 'wanker', 'prick',
+  // Bengali transliteration
+  'madarchod', 'maderchod', 'madar chod', 'banchod', 'benchud',
+  'khanki', 'khankir pola', 'khankir chele', 'khankir baccha',
+  'magir pola', 'magi', 'chudi', 'choda', 'chodna', 'haramjada',
+  'haramzada', 'kuttar baccha',
+  // Bengali script
+  'মাদারচোদ', 'বানচোদ', 'খানকি', 'খানকির পোলা', 'খানকির ছেলে',
+  'মাগি', 'মাগির পোলা', 'চুদি', 'চোদা', 'হারামজাদা', 'কুত্তার বাচ্চা',
+];
+function normalizeForFilter(text) {
+  return String(text).toLowerCase()
+    .replace(/[@4]/g, 'a').replace(/0/g, 'o').replace(/1/g, 'i')
+    .replace(/3/g, 'e').replace(/5/g, 's').replace(/7/g, 't').replace(/\$/g, 's')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+const squashForFilter = (s) => s.replace(/\s+/g, '').replace(/(.)\1+/g, '$1');
+const PROFANITY_NORM = PROFANITY.map((term) => {
+  const spaced = normalizeForFilter(term);
+  return { spaced, squashed: squashForFilter(spaced) };
+});
+function hasProfanity(text) {
+  const spaced = ' ' + normalizeForFilter(text) + ' ';
+  const squashed = squashForFilter(normalizeForFilter(text));
+  return PROFANITY_NORM.some(({ spaced: term, squashed: sq }) =>
+    spaced.includes(' ' + term + ' ') ||
+    // Longer terms also match squashed/spaced-out spellings; short
+    // terms stay whole-word only to avoid false positives.
+    (sq.length >= 6 && squashed.includes(sq)));
+}
+
+// Spam links: link shorteners (a classic scam vehicle), the same link
+// repeated, many links at once, or a money/giveaway pitch with a link.
+// Ordinary links and reels/short-video links stay allowed.
+const SPAM_LINK_HOSTS = new Set([
+  'bit.ly', 'tinyurl.com', 'is.gd', 'v.gd', 'cutt.ly', 'shorturl.at',
+  'rb.gy', 'rebrand.ly', 'tiny.cc', 'goo.gl', 'ow.ly', 'buff.ly',
+  's.id', 'bl.ink', 'short.io', 'trib.al', 'lnkd.in', 'shorturl.com',
+  'adf.ly', 'bc.vc', 'ouo.io', 'shorte.st', 'linkvertise.com',
+]);
+function hasSpamLink(text, urls) {
+  if (!urls.length) return false;
+  if (urls.length > 3) return true;
+  const seen = new Set();
+  for (const raw of urls) {
+    const clean = raw.replace(/[),.!?;:'"”’]+$/, '');
+    const key = clean.toLowerCase().replace(/\/+$/, '');
+    if (seen.has(key)) return true; // same link repeated
+    seen.add(key);
+    let host = '';
+    try {
+      host = new URL(clean.startsWith('www.') ? 'https://' + clean : clean)
+        .hostname.replace(/^www\./, '').toLowerCase();
+    } catch (e) { /* ignore */ }
+    if (SPAM_LINK_HOSTS.has(host)) return true;
+  }
+  // Obvious money/giveaway pitch carrying a link.
+  if (/\b(earn money|free money|double your money|money giveaway|crypto giveaway|free recharge|investment profit|guaranteed income)\b/i.test(text) ||
+      /(টাকা ইনকাম|ফ্রি টাকা|টাকা দ্বিগুণ)/.test(text)) return true;
+  return false;
+}
+
 // Returns an error string (Bengali + English) or null when the message is OK.
 function messageContentError(text) {
   if (/data:image\//i.test(text) || /!\[[^\]]*\]\(/.test(text)) {
@@ -241,9 +329,15 @@ function messageContentError(text) {
       return 'ছবি পাঠানো যাবে না। / Photos are not allowed.';
     }
   }
-  // Strip URLs before phone/email checks so reel IDs (long numbers in the
-  // link) are never mistaken for a phone number.
+  if (hasSpamLink(text, extractUrls(text))) {
+    return 'স্প্যাম লিংক পাঠানো যাবে না। / Spam links are not allowed.';
+  }
+  // Strip URLs before phone/email/profanity checks so reel IDs (long
+  // numbers in the link) are never mistaken for a phone number.
   const noUrls = normalizeDigits(text.replace(/(?:https?:\/\/|www\.)[^\s<>"']+/gi, ' '));
+  if (hasProfanity(noUrls)) {
+    return 'গালাগালি করা যাবে না। ভদ্রভাবে কথা বলুন। / Abusive language is not allowed. Please be respectful.';
+  }
   if (/[\w.+-]+@[\w-]+(\.[\w-]+)+/.test(noUrls) ||
       /\b[\w.+-]+\s*(?:\[at\]|\(at\)|\bat\b)\s*[\w-]+\s*(?:\[dot\]|\(dot\)|\bdot\b)\s*(?:com|net|org|info|io|co|bd|gmail)\b/i.test(noUrls)) {
     return 'ইমেইল ঠিকানা দেওয়া যাবে না। / Email addresses are not allowed.';
@@ -444,6 +538,11 @@ function adminStats() {
     totalMessages: conversations.reduce((sum, c) => sum + c.messages.length, 0),
     savedChats: conversations.filter((c) => c.saved).length,
     reportsCount: state.reports.length,
+    // Auto-banned after reports from 3+ distinct partners.
+    bannedNow: Object.values(state.identities)
+      .filter((i) => i.bannedUntil && i.bannedUntil > now()).length,
+    bannedTotal: Object.values(state.identities)
+      .filter((i) => (i.banCount || 0) > 0).length,
     // …and all-time counters that never go down.
     ...lifetime,
     lifetime,
@@ -553,16 +652,67 @@ function compatible(a, b) {
   return wantOk(a, b) && wantOk(b, a);
 }
 
+function isBanned(identity) {
+  return !!identity && !!identity.bannedUntil && identity.bannedUntil > now();
+}
+
+// Queue entries carry queuedAt (when the search started) separately
+// from ts (last sign of life, refreshed by polls). A search expires
+// QUEUE_STALE_MS after queuedAt even if the client is still polling —
+// previously the poll refresh meant a waiting search never expired and
+// then silently reset. On expiry the identity is flagged
+// (queueExpiredAt) so the client can show a clear notice with a
+// one-tap "search again" instead of silently dropping to home.
+const queueTimers = new Map(); // identityId -> expiry timeout
+function clearQueueTimer(identityId) {
+  const timer = queueTimers.get(identityId);
+  if (timer) { clearTimeout(timer); queueTimers.delete(identityId); }
+}
+function queueEntryExpired(q, t = now()) {
+  return t - (q.queuedAt || q.ts) >= QUEUE_STALE_MS || t - q.ts >= QUEUE_STALE_MS;
+}
+function expireQueueEntry(identityId) {
+  clearQueueTimer(identityId);
+  const entry = state.queue.find((q) => q.identityId === identityId);
+  if (!entry) return false;
+  if (!queueEntryExpired(entry)) { scheduleQueueExpiry(entry); return false; }
+  state.queue = state.queue.filter((q) => q.identityId !== identityId);
+  const identity = state.identities[identityId];
+  if (identity && !identity.currentConversationId) {
+    identity.queueExpiredAt = now(); // client shows notice + search again
+  }
+  persist();
+  notifyIdentity(identityId); // instant via SSE; pollers see it next poll
+  return true;
+}
+function scheduleQueueExpiry(entry) {
+  if (queueTimers.has(entry.identityId)) return;
+  const delay = Math.max(0, (entry.queuedAt || entry.ts) + QUEUE_STALE_MS - now());
+  const timer = setTimeout(() => expireQueueEntry(entry.identityId), delay);
+  if (timer.unref) timer.unref();
+  queueTimers.set(entry.identityId, timer);
+}
+
 function tryMatch(identity) {
+  if (isBanned(identity)) { leaveQueue(identity); return null; }
   // Remove stale / invalid queue entries first. This runs on every waiting
   // poll, so it must only persist when something actually changed —
   // otherwise each waiting user writes the whole state to Postgres
   // every couple of seconds.
   const queueBefore = state.queue.length;
+  const expiredIds = [];
   state.queue = state.queue.filter((q) => {
     const other = state.identities[q.identityId];
-    return other && (q.identityId === identity.id ||
-      (now() - q.ts < QUEUE_STALE_MS && !other.currentConversationId));
+    if (!other || isBanned(other)) { clearQueueTimer(q.identityId); return false; }
+    if (q.identityId === identity.id) return true; // handled below
+    if (other.currentConversationId) { clearQueueTimer(q.identityId); return false; }
+    if (queueEntryExpired(q)) {
+      clearQueueTimer(q.identityId);
+      other.queueExpiredAt = now();
+      expiredIds.push(q.identityId);
+      return false;
+    }
+    return true;
   });
   let changed = state.queue.length !== queueBefore;
   for (let i = 0; i < state.queue.length; i++) {
@@ -570,6 +720,10 @@ function tryMatch(identity) {
     if (!other || other.id === identity.id) continue;
     if (identity.blocked.includes(other.id) || other.blocked.includes(identity.id)) continue;
     if (!compatible(identity, other)) continue;
+    clearQueueTimer(other.id);
+    clearQueueTimer(identity.id);
+    identity.queueExpiredAt = null;
+    other.queueExpiredAt = null;
     state.queue.splice(i, 1);
     state.queue = state.queue.filter((q) => q.identityId !== identity.id);
     const conv = {
@@ -591,22 +745,54 @@ function tryMatch(identity) {
     other.currentConversationId = conv.id;
     identity.currentConversationId = conv.id;
     persist();
-    notifyIdentities([other.id, identity.id]); // instant match via SSE
+    notifyIdentities([other.id, identity.id, ...expiredIds]); // instant via SSE
     return conv;
   }
   const mine = state.queue.find((q) => q.identityId === identity.id);
   if (!mine) {
-    state.queue.push({ identityId: identity.id, ts: now() });
+    const entry = { identityId: identity.id, ts: now(), queuedAt: now() };
+    state.queue.push(entry);
+    scheduleQueueExpiry(entry);
     changed = true;
+  } else if (queueEntryExpired(mine)) {
+    // Search ran its full time with no match: expire with a notice
+    // (queueExpiredAt) instead of silently resetting to home.
+    clearQueueTimer(identity.id);
+    state.queue = state.queue.filter((q) => q.identityId !== identity.id);
+    identity.queueExpiredAt = now();
+    changed = true;
+    expiredIds.push(identity.id);
   } else {
+    if (!mine.queuedAt) mine.queuedAt = mine.ts; // pre-existing entries
     mine.ts = now(); // still waiting: refresh in memory only, no DB write
+    scheduleQueueExpiry(mine);
   }
   if (changed) persist();
+  if (expiredIds.length) notifyIdentities(expiredIds);
   return null;
 }
 
 function leaveQueue(identity) {
+  clearQueueTimer(identity.id);
   state.queue = state.queue.filter((q) => q.identityId !== identity.id);
+}
+
+// Auto-ban after reports from REPORT_BAN_THRESHOLD distinct partners
+// (counted since the last ban, so a served ban needs fresh reports to
+// re-trigger; duplicate reports from one person never stack up).
+function applyReportBan(reported) {
+  if (!reported || isBanned(reported)) return false;
+  const since = reported.lastBannedAt || 0;
+  const reporters = new Set(state.reports
+    .filter((r) => r.reportedId === reported.id && r.ts > since &&
+      now() - r.ts < 90 * 24 * 3600 * 1000)
+    .map((r) => r.reporterId));
+  if (reporters.size < REPORT_BAN_THRESHOLD) return false;
+  reported.bannedUntil = now() + REPORT_BAN_MS;
+  reported.lastBannedAt = now();
+  reported.banCount = (reported.banCount || 0) + 1;
+  leaveQueue(reported);
+  return true;
 }
 
 function endConversation(conv, byId) {
@@ -628,8 +814,13 @@ setInterval(() => {
   const notifyIds = new Set();
   const queueBefore = state.queue.length;
   state.queue = state.queue.filter((q) => {
-    const keep = t - q.ts < QUEUE_STALE_MS;
-    if (!keep) notifyIds.add(q.identityId); // tell them they left the queue
+    const keep = !queueEntryExpired(q, t);
+    if (!keep) {
+      clearQueueTimer(q.identityId);
+      const ident = state.identities[q.identityId];
+      if (ident && !ident.currentConversationId) ident.queueExpiredAt = t;
+      notifyIds.add(q.identityId); // tell them their search expired
+    }
     return keep;
   });
   if (state.queue.length !== queueBefore) changed = true;
@@ -681,8 +872,12 @@ function publicConversation(conv, identity, sinceMsgId) {
     iRequestedSave: !!conv.saveRequests[identity.id],
     partnerRequestedSave: !!conv.saveRequests[partner.id],
     myResumeCode: myCode && myCode.plain ? myCode.plain : null, // shown until acknowledged
+    partnerReadAt: conv.readAt[partner.id] || 0,
     messages: msgs.map((m) => ({
       id: m.id, mine: m.senderId === identity.id, text: m.text, ts: m.ts,
+      // Seen receipt for my own messages: partner has read up to here.
+      seen: m.senderId === identity.id &&
+        (conv.readAt[partner.id] || 0) >= m.ts,
       // Echoed so the sender's optimistic (instant) bubble can be
       // reconciled with the confirmed message instead of duplicating.
       ...(m.clientId ? { clientId: m.clientId } : {}),
@@ -778,6 +973,12 @@ function stateFor(identity, opts = {}) {
   return {
     me: { gender: identity.gender, wantGender: identity.wantGender },
     status,
+    // Set when a waiting search expired: client shows a notice with a
+    // one-tap "search again" instead of silently resetting to home.
+    queueExpiredAt: status === 'idle' && identity.queueExpiredAt &&
+      now() - identity.queueExpiredAt < 24 * 3600 * 1000
+      ? identity.queueExpiredAt : null,
+    bannedUntil: isBanned(identity) ? identity.bannedUntil : null,
     conversation: conv ? publicConversation(conv, identity, since) : null,
     savedChats: showHomeLists ? savedChatsFor(identity) : [],
     friends: showHomeLists ? friendsFor(identity) : [],
@@ -964,7 +1165,7 @@ function clientIp(req) {
   return req.socket.remoteAddress || 'unknown';
 }
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' };
 
 const staticCache = new Map(); // full path -> {mtimeMs, size, etag, body, gzipBody}
 const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg']);
@@ -1023,7 +1224,7 @@ function serveStatic(req, res, pathname, query = new URLSearchParams()) {
   // (?v=<hash> matching current content) is immutable for a year;
   // unversioned requests get a short cache + ETag revalidation.
   const versioned = ext !== '.html' && query.get('v') === entry.version;
-  const cacheControl = ext === '.html'
+  const cacheControl = ext === '.html' || file === 'sw.js' || file === 'manifest.webmanifest'
     ? 'no-cache, must-revalidate'
     : versioned
       ? 'public, max-age=31536000, immutable'
@@ -1126,6 +1327,31 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     if (pathname === '/api/admin/stats' && req.method === 'GET') {
       return sendJson(res, 200, adminStats());
     }
+    if (pathname === '/api/admin/backup' && req.method === 'GET') {
+      // Full-state backup download, owner-only (same authenticated
+      // admin session as every other /api/admin/* endpoint; disabled
+      // entirely without ADMIN_PASSWORD). Contains all chats/reports,
+      // so it must never be public. Identity tokens are only stored
+      // hashed, and the backup carries those hashes as stored.
+      if (rateLimited('admin-backup:' + ip, 10, 60 * 60 * 1000)) {
+        return sendJson(res, 429, { error: ERR.tooMany });
+      }
+      ensureLifetime();
+      const payload = JSON.stringify({
+        app: 'HumanChat',
+        backupVersion: 1,
+        exportedAt: new Date().toISOString(),
+        state,
+      });
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="humanchat-backup-' +
+          dayKey(now()) + '.json"',
+        'Cache-Control': 'no-store',
+        'Content-Length': Buffer.byteLength(payload),
+      });
+      return res.end(payload);
+    }
     if (pathname === '/api/admin/conversations' && req.method === 'GET') {
       const conversations = Object.values(state.conversations)
         .sort((a, b) => b.lastActivity - a.lastActivity)
@@ -1188,7 +1414,13 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       identity.wantGender = wantGender;
       identity.lastSeen = now();
     }
-    if (body.queue === true && !identity.currentConversationId) tryMatch(identity);
+    if (body.queue === true && isBanned(identity)) {
+      return sendJson(res, 403, { error: ERR.banned(identity) });
+    }
+    if (body.queue === true && !identity.currentConversationId) {
+      identity.queueExpiredAt = null; // fresh search
+      tryMatch(identity);
+    }
     persist();
     notifyIdentity(identity.id); // sync any other tabs instantly
     return sendJson(res, 200, { token, state: stateFor(identity) });
@@ -1251,23 +1483,29 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
   }
 
   if (pathname === '/api/queue' && req.method === 'POST') {
+    if (isBanned(identity)) {
+      leaveQueue(identity);
+      return sendJson(res, 403, { error: ERR.banned(identity) });
+    }
     if (identity.currentConversationId) {
       const conv = state.conversations[identity.currentConversationId];
       if (conv && conv.status === 'active') return sendJson(res, 200, stateFor(identity));
       identity.currentConversationId = null;
     }
+    identity.queueExpiredAt = null; // fresh search (incl. "search again")
     tryMatch(identity);
     return sendJson(res, 200, stateFor(identity));
   }
 
   if (pathname === '/api/queue/leave' && req.method === 'POST') {
     leaveQueue(identity);
+    identity.queueExpiredAt = null; // deliberate cancel/dismiss, no notice
     persist();
     notifyIdentity(identity.id);
     return sendJson(res, 200, stateFor(identity));
   }
 
-  const convMatch = pathname.match(/^\/api\/conversations\/([a-f0-9]+)\/(messages|typing|save|save\/ack|code\/regenerate|leave|block|report|delete|open)$/);
+  const convMatch = pathname.match(/^\/api\/conversations\/([a-f0-9]+)\/(messages|typing|read|save|save\/ack|code\/regenerate|leave|block|report|delete|open)$/);
   if (convMatch && req.method === 'POST') {
     const conv = state.conversations[convMatch[1]];
     const action = convMatch[2];
@@ -1324,6 +1562,18 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       persist();
       notifyConversation(conv); // partner sees it instantly, no poll wait
       return replyState();
+    }
+
+    if (action === 'read') {
+      // Seen receipts: I am looking at this chat, mark it read and push
+      // the update to my partner instantly via SSE (✓ -> ✓✓).
+      const before = conv.readAt[identity.id] || 0;
+      conv.readAt[identity.id] = now();
+      if (conv.readAt[identity.id] > before) {
+        persist();
+        notifyIdentity(partner.id);
+      }
+      return sendJson(res, 200, { ok: true });
     }
 
     if (action === 'typing') {
@@ -1391,22 +1641,40 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
 
     if (action === 'report') {
       const reason = String(body.reason || '').slice(0, 500);
-      state.reports.push({
-        id: uid(), reporterId: identity.id, reportedId: partner.id,
-        conversationId: conv.id, reason,
-        recentMessages: conv.messages.slice(-10).map((m) => ({
-          from: m.senderId === identity.id ? 'reporter' : 'reported',
-          text: m.text, ts: m.ts,
-        })),
-        ts: now(),
-      });
-      bumpLifetime('reports');
+      // One report per person per chat: repeats never stack up toward
+      // an auto-ban (only distinct partners count).
+      const alreadyReported = state.reports.some((r) =>
+        r.reporterId === identity.id && r.conversationId === conv.id);
+      if (!alreadyReported) {
+        state.reports.push({
+          id: uid(), reporterId: identity.id, reportedId: partner.id,
+          conversationId: conv.id, reason,
+          recentMessages: conv.messages.slice(-10).map((m) => ({
+            from: m.senderId === identity.id ? 'reporter' : 'reported',
+            text: m.text, ts: m.ts,
+          })),
+          ts: now(),
+        });
+        bumpLifetime('reports');
+      }
+      const reportedIdentity = state.identities[partner.id];
+      const bannedNow = applyReportBan(reportedIdentity);
+      if (bannedNow && conv.status === 'active') {
+        // End the chat for both sides right away.
+        conv.status = 'ended';
+        conv.endedBy = partner.id;
+        conv.endedAt = now();
+        for (const pid of conv.participants) {
+          const p = state.identities[pid];
+          if (p && p.currentConversationId === conv.id) p.currentConversationId = null;
+        }
+      }
       if (body.block === true && !identity.blocked.includes(partner.id)) {
         identity.blocked.push(partner.id);
         endConversation(conv, identity.id); // notifies both sides
       }
       persist();
-      notifyIdentity(identity.id);
+      notifyIdentities([identity.id, partner.id]);
       return replyState();
     }
 
@@ -1451,6 +1719,8 @@ server.headersTimeout = 80000;
 loadState().then(() => {
   rebuildTokenIndex();
   if (ensureLifetime()) persist(); // seed all-time counters from stored data
+  // Re-arm queue-expiry timers for searches persisted across a restart.
+  state.queue.forEach((q) => scheduleQueueExpiry(q));
   server.listen(PORT, () => console.log('HumanChat listening on port ' + PORT));
 }).catch((e) => {
   console.error('HumanChat failed to start:', e);
