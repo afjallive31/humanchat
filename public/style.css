@@ -634,60 +634,178 @@ main { max-width: 920px; padding: 20px 16px 8px; }
   .reply-btn { transition: none; }
 }
 
-/* Reactions: tap / long-press a partner message (or its ☺ button)
-   for ❤️ 😂 😮 😢 👍. The badge overlaps the bubble's bottom corner;
-   extra bottom margin keeps it clear of the next message. */
-.msg.has-reaction, .lobby-bubble.has-reaction { margin-bottom: 14px; }
+/* Reactions, Messenger style: double-tap a partner message for an
+   instant ❤️ pop; single tap / long-press opens a floating glass pill
+   picker above the bubble; the badge pill overlaps the bubble's
+   bottom corner. Extra bottom margin keeps the badge clear of the
+   next message. */
+.msg, .lobby-bubble {
+  touch-action: manipulation; /* no double-tap zoom delay */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+.msg.has-reaction, .lobby-bubble.has-reaction { margin-bottom: 16px; }
 .reaction-badge {
-  position: absolute; bottom: -11px; z-index: 2;
-  display: inline-flex; align-items: center; gap: 2px;
-  padding: 1px 7px; border-radius: 999px; font-size: 13px; line-height: 1.5;
-  background: var(--card); color: var(--text);
-  border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,.25);
-  font-family: inherit;
+  position: absolute; bottom: -12px; z-index: 2;
+  display: inline-flex; align-items: center; gap: 3px;
+  min-height: 23px; padding: 2px 8px; border-radius: 999px;
+  font-size: 13px; line-height: 1.35; font-family: inherit;
+  background: var(--card);
+  background: color-mix(in srgb, var(--card) 86%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(1.5);
+  backdrop-filter: blur(10px) saturate(1.5);
+  color: var(--text); border: 1px solid var(--border);
+  box-shadow: 0 4px 14px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.10);
+  transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
 }
 button.reaction-badge { cursor: pointer; }
-.msg.theirs .reaction-badge, .lobby-msg:not(.mine) .reaction-badge { right: 8px; }
-.msg.mine .reaction-badge, .lobby-msg.mine .reaction-badge { left: 8px; }
-.reaction-badge.mine { border-color: var(--accent); }
+button.reaction-badge:hover { transform: translateY(-1px) scale(1.06); }
+button.reaction-badge:active { transform: scale(.94); }
+.msg.theirs .reaction-badge, .lobby-msg:not(.mine) .reaction-badge { right: 10px; }
+.msg.mine .reaction-badge, .lobby-msg.mine .reaction-badge { left: 10px; }
+.reaction-badge.mine {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, var(--card));
+  box-shadow: 0 4px 16px rgba(34,197,94,.35), inset 0 1px 0 rgba(255,255,255,.14);
+}
+.reaction-emoji { filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+.reaction-count { font-size: 11px; font-weight: 700; color: var(--muted); }
+.reaction-badge.badge-pop { animation: badgePop .38s cubic-bezier(.2,1.6,.35,1) both; }
+@keyframes badgePop {
+  0% { transform: scale(.4); opacity: 0; }
+  55% { transform: scale(1.22); opacity: 1; }
+  78% { transform: scale(.94); }
+  100% { transform: scale(1); opacity: 1; }
+}
 .react-btn {
   position: absolute; top: 50%; transform: translateY(-50%);
   width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
-  border: 1px solid var(--border); background: var(--card); color: var(--text);
+  border: 1px solid var(--border); color: var(--text);
+  background: var(--card);
+  background: color-mix(in srgb, var(--card) 85%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 3px 10px rgba(0,0,0,.22);
   font-size: 16px; line-height: 1; display: flex; align-items: center;
-  justify-content: center; opacity: 0; transition: opacity .15s;
+  justify-content: center; opacity: 0;
+  transition: opacity .15s ease, transform .15s ease;
 }
 .msg.theirs .react-btn, .lobby-msg:not(.mine) .react-btn { right: -74px; }
 .msg:hover .react-btn, .msg:focus-within .react-btn,
 .lobby-bubble:hover .react-btn, .lobby-bubble:focus-within .react-btn,
 .react-btn:focus-visible { opacity: 1; }
+.react-btn:hover { transform: translateY(-50%) scale(1.12); }
+.react-btn:active { transform: translateY(-50%) scale(.92); }
 @media (hover: none) { .react-btn { opacity: .55; } }
+/* Floating glass pill picker above the bubble, growing out of it. */
 .reaction-picker {
   position: fixed; z-index: 80; display: flex; align-items: center; gap: 2px;
   padding: 6px 8px; border-radius: 999px;
-  background: var(--card); border: 1px solid var(--border);
-  box-shadow: 0 10px 30px rgba(0,0,0,.35);
-  animation: reactionPop .16s ease both;
+  background: var(--card);
+  background: color-mix(in srgb, var(--card) 80%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+  border: 1px solid var(--border);
+  box-shadow: 0 18px 44px rgba(0,0,0,.42), 0 4px 14px rgba(0,0,0,.25),
+    inset 0 1px 0 rgba(255,255,255,.14);
+  animation: pickerIn .24s cubic-bezier(.2,1.45,.32,1) both;
+}
+.reaction-picker.closing { animation: pickerOut .15s ease-in both; }
+.reaction-picker::after { /* little tail pointing at the bubble */
+  content: ''; position: absolute; left: var(--tail-x, 50%); bottom: -5px;
+  width: 12px; height: 12px; border-radius: 2px;
+  background: color-mix(in srgb, var(--card) 80%, transparent);
+  border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  transform: translateX(-50%) rotate(45deg);
+}
+.reaction-picker.below::after {
+  bottom: auto; top: -5px;
+  border: none; border-left: 1px solid var(--border);
+  border-top: 1px solid var(--border);
+}
+@keyframes pickerIn {
+  from { opacity: 0; transform: translateY(10px) scale(.65); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes pickerOut {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(6px) scale(.8); }
 }
 .reaction-option {
-  width: 42px; height: 42px; border-radius: 50%; cursor: pointer;
-  border: none; background: transparent; font-size: 24px; line-height: 1;
+  width: 44px; height: 44px; border-radius: 50%; cursor: pointer;
+  border: none; background: transparent; font-size: 26px; line-height: 1;
   display: flex; align-items: center; justify-content: center;
-  transition: transform .12s, background .12s;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,.30));
+  animation: optionIn .3s cubic-bezier(.2,1.6,.35,1) both;
+  transition: transform .14s ease, background .14s ease;
+}
+@keyframes optionIn {
+  from { opacity: 0; transform: translateY(12px) scale(.4); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 .reaction-option:hover, .reaction-option:focus-visible {
-  transform: scale(1.25); background: rgba(148,163,184,.18); outline: none;
+  transform: translateY(-4px) scale(1.28);
+  background: rgba(148,163,184,.20); outline: none;
 }
-.reaction-option.selected { background: rgba(34,197,94,.25); }
-.reaction-remove, .reaction-reply { font-size: 17px; color: var(--text); }
-@keyframes reactionPop {
-  from { opacity: 0; transform: translateY(6px) scale(.92); }
-  to { opacity: 1; transform: none; }
+.reaction-option:active { transform: scale(.9); }
+.reaction-option.selected {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  transform: scale(1.08);
+}
+.reaction-option.picked { animation: pickedPop .18s ease both; }
+@keyframes pickedPop {
+  0% { transform: scale(1.1); }
+  55% { transform: scale(1.55) translateY(-6px); }
+  100% { transform: scale(1.3) translateY(-3px); }
+}
+.reaction-remove, .reaction-reply {
+  font-size: 16px; color: var(--muted); width: 36px; height: 36px;
+  background: rgba(148,163,184,.14); filter: none;
+}
+/* Double-tap ❤️ burst at the fingertip + bubble pulse. */
+.heart-pop {
+  position: absolute; z-index: 5; pointer-events: none;
+  font-size: 62px; line-height: 1;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 6px 18px rgba(244,63,94,.55));
+  animation: heartPop .7s cubic-bezier(.2,1.4,.32,1) both;
+}
+.heart-pop::after { /* expanding ring around the heart */
+  content: ''; position: absolute; inset: 6px; border-radius: 50%;
+  border: 3px solid rgba(244,63,94,.65);
+  animation: heartRing .55s ease-out both;
+}
+.heart-pop.removing {
+  font-size: 40px; filter: grayscale(.7) drop-shadow(0 4px 10px rgba(0,0,0,.35));
+}
+.heart-pop.removing::after { display: none; }
+@keyframes heartPop {
+  0% { opacity: 0; transform: translate(-50%,-50%) scale(0) rotate(-14deg); }
+  28% { opacity: 1; transform: translate(-50%,-54%) scale(1.28) rotate(4deg); }
+  48% { transform: translate(-50%,-58%) scale(.94) rotate(0deg); }
+  68% { opacity: 1; transform: translate(-50%,-66%) scale(1.06); }
+  100% { opacity: 0; transform: translate(-50%,-92%) scale(1); }
+}
+@keyframes heartRing {
+  from { opacity: .9; transform: scale(.45); }
+  to { opacity: 0; transform: scale(1.9); }
+}
+.msg.heart-pulse, .lobby-bubble.heart-pulse {
+  animation: heartPulse .34s ease both;
+}
+@keyframes heartPulse {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.018); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .reaction-picker { animation: none; }
-  .reaction-option, .react-btn { transition: none; }
-  .reaction-option:hover, .reaction-option:focus-visible { transform: none; }
+  .reaction-picker, .reaction-picker.closing, .reaction-option,
+  .reaction-option.picked, .reaction-badge.badge-pop,
+  .heart-pop, .heart-pop::after,
+  .msg.heart-pulse, .lobby-bubble.heart-pulse { animation: none; }
+  .reaction-option, .react-btn, .reaction-badge { transition: none; }
+  .reaction-option:hover, .reaction-option:focus-visible,
+  button.reaction-badge:hover { transform: none; }
 }
 
 /* People online: tap a person for a direct private chat (no matching). */
