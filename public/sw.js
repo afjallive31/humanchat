@@ -8,7 +8,7 @@
  * only an offline fallback); versioned JS/CSS (?v=<hash>) is immutable
  * and cache-first, matching the server's cache headers.
  */
-const CACHE = 'humanchat-shell-v1';
+const CACHE = 'humanchat-shell-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg',
   '/icon-192.png', '/icon-512.png'];
 

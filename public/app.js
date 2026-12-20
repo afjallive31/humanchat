@@ -214,9 +214,13 @@ function applyLang() {
   $('messageInput').placeholder = t().typeMessage;
   $('sendBtn').setAttribute('aria-label', t().send);
   $('sendBtn').title = t().send;
-  $('emojiBtn').setAttribute('aria-label', t().emojiLabel);
-  $('emojiBtn').title = t().emojiLabel;
-  $('installBtn').textContent = t().installApp;
+  const emojiBtnEl = $('emojiBtn');
+  if (emojiBtnEl) {
+    emojiBtnEl.setAttribute('aria-label', t().emojiLabel);
+    emojiBtnEl.title = t().emojiLabel;
+  }
+  const installBtnEl = $('installBtn');
+  if (installBtnEl) installBtnEl.textContent = t().installApp;
   renderedConvId = null; // force message list rebuild in the new language
   if (currentState) render(currentState);
 }
@@ -643,28 +647,25 @@ function renderChat(conv) {
     time.textContent = m.pending ? '🕐'
       : new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     div.appendChild(time);
-    if (m.mine && !m.pending) {
-      const seen = document.createElement('span');
-      seen.className = 'seen' + (m.seen ? ' is-seen' : '');
-      seen.textContent = m.seen ? '✓✓' : '✓';
-      seen.title = m.seen ? t().seenLabel : t().sentLabel;
-      seen.setAttribute('aria-label', seen.title);
-      div.appendChild(seen);
-    }
     box.appendChild(div);
   }
-  // Seen receipts update in place (append-only list is not rebuilt):
-  // ✓ sent -> ✓✓ seen when the partner reads, pushed instantly via SSE.
-  if (conv.partnerReadAt) {
-    box.querySelectorAll('.msg.mine .seen:not(.is-seen)').forEach((seenEl) => {
-      const msg = conv.messages.find((m) => m.id === seenEl.parentElement.dataset.msgId);
-      if (msg && conv.partnerReadAt >= msg.ts) {
-        seenEl.textContent = '✓✓';
-        seenEl.classList.add('is-seen');
-        seenEl.title = t().seenLabel;
-        seenEl.setAttribute('aria-label', t().seenLabel);
-      }
-    });
+  // Seen receipt: clear small text under my last message, e.g.
+  // "✓ পাঠানো হয়েছে" -> "✓✓ দেখেছেন" when the partner reads it.
+  // partnerReadAt is in the render signature and pushed via SSE, so
+  // this flips instantly without rebuilding the message list. The row
+  // is removed/re-appended each render so it always sits at the end.
+  const oldSeenRow = box.querySelector('#seenRow');
+  if (oldSeenRow) oldSeenRow.remove();
+  const lastMsg = conv.messages[conv.messages.length - 1];
+  if (lastMsg && lastMsg.mine && !lastMsg.pending) {
+    const isSeen = !!lastMsg.seen ||
+      (conv.partnerReadAt && conv.partnerReadAt >= lastMsg.ts);
+    const seenRow = document.createElement('div');
+    seenRow.id = 'seenRow';
+    seenRow.className = 'seen-row' + (isSeen ? ' is-seen' : '');
+    seenRow.textContent = (isSeen ? '✓✓ ' : '✓ ') +
+      (isSeen ? t().seenLabel : t().sentLabel);
+    box.appendChild(seenRow);
   }
   markChatRead(conv);
   renderedConvId = conv.id;
@@ -1024,6 +1025,7 @@ function closeEmojiPicker() {
 }
 (function buildEmojiPicker() {
   const picker = $('emojiPicker');
+  if (!picker || !$('emojiBtn')) return; // stale shell: never crash
   EMOJIS.forEach((emoji) => {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -1135,7 +1137,8 @@ $('installBtn').onclick = async () => {
 };
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => { /* optional */ });
+    navigator.serviceWorker.register('/sw.js')
+      .then((reg) => reg.update()).catch(() => { /* optional */ });
   });
 }
 

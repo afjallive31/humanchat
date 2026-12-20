@@ -150,8 +150,8 @@ button.friend-item { cursor: pointer; }
 .reel-card-domain { font-size: 12px; opacity: .8; }
 .system-msg { align-self: center; color: var(--muted); font-size: 13px; text-align: center; padding: 6px; }
 .typing { color: var(--muted); font-size: 13px; padding: 0 4px 8px; font-style: italic; }
-.send-row { display: flex; gap: 8px; position: sticky; bottom: 12px; }
-.send-row #messageInput { flex: 1; border-radius: 999px; }
+.send-row { display: flex; gap: 8px; align-items: center; width: 100%; position: sticky; bottom: 12px; }
+.send-row #messageInput { flex: 1; min-width: 0; border-radius: 999px; }
 .send-btn { width: auto; border-radius: 999px; padding: 11px 22px; }
 .modal {
   position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 20;
@@ -276,18 +276,34 @@ main.legal-main { max-width: 760px; }
 /* Admin backup download */
 .backup-btn { width: auto; }
 
-/* Seen receipts: subtle ✓ sent / ✓✓ seen on own messages */
-.msg .seen { margin-left: 4px; font-size: 11px; opacity: .65; letter-spacing: -2px; }
-.msg .seen.is-seen { color: #38bdf8; opacity: 1; }
+/* Seen receipt: clear small text under my last message
+   ("✓ পাঠানো হয়েছে" / "✓✓ দেখেছেন"), right-aligned like the bubble. */
+.seen-row {
+  align-self: flex-end; font-size: 12px; color: var(--muted);
+  padding: 0 4px 2px; line-height: 1.3;
+}
+.seen-row.is-seen { color: #38bdf8; font-weight: 600; }
 
-/* Emoji picker above the composer */
-.emoji-btn { flex: none; font-size: 20px; padding: 8px 10px; border-radius: 50%; }
+/* Emoji button: a clearly visible white circle the same size as the
+   send button, inside the composer row — never a faint ghost button
+   that blends into the dark background (Afjal could not see it). */
+#emojiBtn, .emoji-btn {
+  display: flex !important; visibility: visible !important; opacity: 1 !important;
+  flex: none; width: 48px; height: 48px; min-width: 48px; padding: 0;
+  align-items: center; justify-content: center;
+  font-size: 24px; line-height: 1; border-radius: 50%;
+  background: #f8fafc; border: 2px solid #cbd5e1; cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0,0,0,.35);
+}
+#emojiBtn:hover, #emojiBtn:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 0; }
+/* Emoji picker: sits directly above the composer, full composer width */
 .emoji-picker {
   display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px;
-  max-height: 220px; overflow-y: auto; padding: 10px; margin: 0 0 8px;
+  flex: none; max-height: 220px; overflow-y: auto; padding: 10px; margin: 0 0 8px;
   background: var(--card, #1e293b); border: 1px solid var(--border);
   border-radius: 16px;
 }
+body.chatting .emoji-picker { margin: 0 10px 8px; }
 .emoji-picker[hidden] { display: none !important; }
 .emoji-picker button {
   font-size: 24px; line-height: 1.3; padding: 6px 0; border: none;
