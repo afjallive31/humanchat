@@ -3,7 +3,7 @@
 Talk to a real human, anywhere in the world. **No login. No ads.**
 
 - Pick your gender
-- Pass a quick human-vs-bot check (math question + honeypot, or Cloudflare Turnstile if configured)
+- Pass a quick human-vs-bot check (math question + honeypot, or Cloudflare Turnstile if configured) — **once only**: the stored token restores the session and online-people list on refresh/rejoin with no repeat check; only a brand-new identity (or a stale token) must prove human again
 - Confirm you are 18+
 - See who is online (gender + country flag) and tap anyone to start a
   private chat instantly — no matching, no waiting, no accept step

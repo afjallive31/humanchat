@@ -1155,6 +1155,9 @@ function stateFor(identity, opts = {}) {
     me: {
       key: personKey(identity.id),
       gender: identity.gender,
+      // A valid token means the human check was already passed when
+      // this identity first joined: never ask again on refresh/rejoin.
+      humanVerified: true,
       wantGender: identity.wantGender || 'anyone', // legacy, unused
       ...publicCountry(identity),
     },
@@ -1478,11 +1481,16 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     const identity = auth();
     return sendJson(res, 200, {
       turnstileSiteKey: TURNSTILE_SITE_KEY || null,
-      challenge: TURNSTILE_SITE_KEY ? null : makeChallenge(),
+      // Human check is once only: a returning user with a valid token
+      // gets their state (people list included) and no new challenge.
+      // New visitors (or a stale/invalid token) still get a challenge.
+      humanVerified: !!identity,
+      challenge: identity || TURNSTILE_SITE_KEY ? null : makeChallenge(),
       state: identity ? stateFor(identity) : null,
     });
   }
   if (pathname === '/api/challenge' && req.method === 'POST') {
+    if (auth()) return sendJson(res, 200, { humanVerified: true, challengeId: null, question: null });
     if (rateLimited('challenge:' + ip, 30, 10 * 60 * 1000)) {
       return sendJson(res, 429, { error: ERR.tooMany });
     }
@@ -1617,10 +1625,12 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     if (body.adult !== true) return sendJson(res, 400, { error: ERR.needAdult });
     if (!GENDERS.includes(body.gender)) return sendJson(res, 400, { error: ERR.pickGender });
     const wantGender = 'anyone'; // preferred-gender matching removed
-    if (!(await verifyHuman(body, ip))) {
+    let identity = auth();
+    // Once only: only a brand-new identity must prove human. A valid
+    // token already proved it at first join, so rejoin/refresh skips it.
+    if (!identity && !(await verifyHuman(body, ip))) {
       return sendJson(res, 400, { error: ERR.humanFailed });
     }
-    let identity = auth();
     let token = null;
     if (!identity) {
       token = newToken();
