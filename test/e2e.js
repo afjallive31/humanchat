@@ -608,7 +608,7 @@ async function main() {
       /id="toast" class="toast" role="status" aria-live="polite" hidden/.test(homeHtml) &&
       /copySiteLink: 'Copy site link', linkCopied: 'Link copied'/.test(appJs) &&
       /copySiteLink: 'সাইটের লিংক কপি করুন', linkCopied: 'লিংক কপি হয়েছে'/.test(appJs) &&
-      /const SITE_LINK = 'https:\/\/humanchat\.pages\.dev\/'/.test(appJs) &&
+      /const SITE_LINK = 'https:\/\/is\.gd\/humanchat'/.test(appJs) &&
       /navigator\.clipboard\.writeText\(SITE_LINK\)/.test(appJs) &&
       /document\.execCommand\('copy'\)/.test(appJs) &&
       /window\.prompt\(t\(\)\.copySiteLink, SITE_LINK\)/.test(appJs) &&
