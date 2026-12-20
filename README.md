@@ -83,7 +83,10 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - Quote-reply / কোট-রিপ্লাই: swipe right, use the ↩ button, or the ↩
   in the reaction picker to reply to a specific message (Messenger style). The
   composer shows the quoted message with a cancel ✕; the sent bubble
-  shows the quote above the reply text, and tapping the quote scrolls
+  shows the quote above the reply text, labelled **Stranger / অপরিচিত**
+  for the other person and **You / তুমি** for your own message (no
+  partner/gender label; the country flag stays in the chat header /
+  lobby message meta), and tapping the quote scrolls
   to and highlights the original. Works in private chat and the lobby.
   The server validates `replyToId` against the same conversation/lobby
   (invalid ids are ignored) and stores a snippet snapshot, so the quote
