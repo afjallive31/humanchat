@@ -151,6 +151,48 @@ async function main() {
       r.status === 200 && !!r.data.challenge && !!r.data.challenge.question &&
       r.data.state === null);
 
+    // Privacy + Terms pages, robots.txt, share preview, footer links.
+    res = await fetch(BASE + '/privacy');
+    const privacyHtml = await res.text();
+    check('privacy page: bilingual, honest about encryption/owner review',
+      res.status === 200 && /Privacy/.test(privacyHtml) && /গোপনীয়তা/.test(privacyHtml) &&
+      /not end-to-end encrypted/.test(privacyHtml) &&
+      /site owner may review chats/.test(privacyHtml) &&
+      /phone numbers, photos and email addresses are blocked/.test(privacyHtml) &&
+      /Reels/.test(privacyHtml) && /kept until it is deleted/.test(privacyHtml) &&
+      /Unsaved chats are deleted/.test(privacyHtml) &&
+      /do not sell your data/.test(privacyHtml) &&
+      /id="hc-logo"/.test(privacyHtml) &&
+      /\/style\.css\?v=[a-f0-9]+/.test(privacyHtml));
+    res = await fetch(BASE + '/terms');
+    const termsHtml = await res.text();
+    check('terms page: bilingual, respectful behaviour, block/report',
+      res.status === 200 && /Terms of use/.test(termsHtml) &&
+      /ব্যবহারের শর্তাবলি/.test(termsHtml) &&
+      /No harassment, abuse, spam, scams or illegal content/.test(termsHtml) &&
+      /block and report anyone at any time/.test(termsHtml) &&
+      /remove access/.test(termsHtml) && /18 or older/.test(termsHtml));
+    res = await fetch(BASE + '/robots.txt');
+    const robots = await res.text();
+    check('robots.txt allows home, disallows admin/api',
+      res.status === 200 && /User-agent: \*/.test(robots) &&
+      /Disallow: \/admin/.test(robots) && /Disallow: \/api\//.test(robots));
+    check('home footer links to privacy and terms',
+      /href="\/privacy" data-i18n="privacyLink"/.test(homeHtml) &&
+      /href="\/terms" data-i18n="termsLink"/.test(homeHtml));
+    check('share preview: OG + Twitter meta, theme-color, versioned og image',
+      /property="og:title"/.test(homeHtml) &&
+      /property="og:description"[^>]*লগিন নেই/.test(homeHtml) &&
+      /property="og:image" content="\/og\.svg\?v=[a-f0-9]+"/.test(homeHtml) &&
+      /name="twitter:card" content="summary_large_image"/.test(homeHtml) &&
+      /name="twitter:image" content="\/og\.svg\?v=[a-f0-9]+"/.test(homeHtml) &&
+      /name="theme-color" content="#0f172a"/.test(homeHtml));
+    res = await fetch(BASE + '/og.svg');
+    check('og.svg share image served as SVG',
+      res.status === 200 &&
+      /image\/svg\+xml/.test(res.headers.get('content-type') || '') &&
+      /HumanChat/.test(await res.text()));
+
     // Chat menu: anchored dropdown under the ⋮ button, hidden by default.
     // (Regression: display:flex on .chat-menu used to override [hidden],
     // leaving Report/Block/Leave floating over the messages.)
@@ -198,16 +240,38 @@ async function main() {
       /homeOverride/.test(appJs) &&
       /পুরান বন্ধু/.test(appJs) && /চ্যাটে ফিরুন/.test(appJs) &&
       /params\.set\('home', '1'\)/.test(appJs));
+    check('language toggle is prominent (globe + accent pill)',
+      /id="langToggle" class="ghost-btn lang-toggle"[^>]*>🌐 <span id="langToggleLabel">/.test(homeHtml) &&
+      /\.lang-toggle \{[^}]*border: 2px solid var\(--accent\);[^}]*font-weight: 700;/.test(css));
+    check('app.js defaults language from browser (bn -> Bengali), remembers toggle',
+      /navigator\.languages/.test(appJs) &&
+      /startsWith\('bn'\) \? 'bn' : 'en'/.test(appJs) &&
+      /localStorage\.getItem\('hc_lang'\)/.test(appJs) &&
+      /localStorage\.setItem\('hc_lang', lang\)/.test(appJs));
+    check('app.js match/new-message sound + title flash, unlocked by interaction',
+      /AudioContext/.test(appJs) && /createOscillator/.test(appJs) &&
+      /pointerdown', unlockAudio/.test(appJs) &&
+      /flashTitle/.test(appJs) && /document\.hidden/.test(appJs) &&
+      /detectNotifications/.test(appJs) &&
+      /নতুন ম্যাসেজ/.test(appJs) && /ম্যাচ হয়েছে/.test(appJs));
+    check('app.js human-check failure auto-fetches a fresh question',
+      /handleJoinError/.test(appJs) &&
+      /মানুষ-যাচাই/.test(appJs) && /newQuestion/.test(appJs) &&
+      /নতুন প্রশ্ন দেওয়া হয়েছে/.test(appJs));
 
     // Human check + 18+ gate reject bad joins.
     let human = await solveChallenge();
     r = await api('/api/join', { body: { gender: 'female', adult: false, ...human } });
-    check('under-18 / unconfirmed join rejected', r.status === 400);
+    check('under-18 / unconfirmed join rejected (bilingual error)',
+      r.status === 400 && /১৮ বছর/.test(r.data.error) &&
+      /18 or older/.test(r.data.error));
     human = await solveChallenge();
     r = await api('/api/join', {
       body: { gender: 'female', adult: true, challengeId: human.challengeId, answer: 99999 },
     });
-    check('wrong human-check answer rejected', r.status === 400);
+    check('wrong human-check answer rejected (bilingual, asks new question)',
+      r.status === 400 && /মানুষ-যাচাই মেলেনি/.test(r.data.error) &&
+      /Human check failed/.test(r.data.error));
 
     // Two users join and match.
     const tokenA = await joinUser('female', 'anyone');
@@ -272,7 +336,9 @@ async function main() {
     // Message length limit.
     r = await api('/api/conversations/' + convId + '/messages',
       { token: tokenA, body: { text: 'x'.repeat(1001) } });
-    check('over-long message rejected', r.status === 400);
+    check('over-long message rejected (bilingual error)',
+      r.status === 400 && /বেশি লম্বা/.test(r.data.error) &&
+      /too long \(max 1000/.test(r.data.error));
 
     // Content rules: phone numbers, emails and photos blocked; reels allowed.
     const blocked = [
@@ -347,7 +413,9 @@ async function main() {
       r.data.state.conversation.messages.length === 8 &&
       r.data.state.conversation.messages[0].text === 'Hello from A 👋');
     r = await api('/api/state', { token: tokenA });
-    check('old device token no longer works after resume', r.status === 401);
+    check('old device token no longer works after resume (bilingual error)',
+      r.status === 401 && /সেশন শেষ/.test(r.data.error) &&
+      /Session expired/.test(r.data.error));
 
     // Continue the resumed chat; B sees the new message as unread.
     r = await api('/api/conversations/' + convId + '/messages',
@@ -369,15 +437,18 @@ async function main() {
     await api('/api/queue/leave', { token: tokenA2, body: {} });
     await api('/api/queue/leave', { token: tokenB, body: {} });
 
-    // Persistence across a server restart (local file fallback).
+    // Persistence across a server restart (local file fallback). The
+    // human-check challenge is obtained BEFORE the restart and answered
+    // after it: signed challenges must survive restarts/redeploys, so a
+    // correct answer never fails as 'stale'.
+    const preRestartHuman = await solveChallenge();
     server.kill();
     await new Promise((r2) => setTimeout(r2, 600));
     server = startServer();
     await waitHealth();
-    human = await solveChallenge();
-    r = await api('/api/resume', { body: { code: codeB, adult: true, ...human } });
-    check('saved chat survives server restart', r.status === 200 &&
-      r.data.state.conversation.messages.length === 9);
+    r = await api('/api/resume', { body: { code: codeB, adult: true, ...preRestartHuman } });
+    check('saved chat survives restart; pre-restart human check still valid',
+      r.status === 200 && r.data.state.conversation.messages.length === 9);
 
     // Owner admin dashboard (enabled via ADMIN_PASSWORD, test-only value).
     server.kill();
