@@ -1732,7 +1732,7 @@ document.addEventListener('keydown', (e) => {
 // link so people can paste it e.g. in a Facebook comment. Clipboard
 // API first, hidden-textarea fallback for older/insecure browsers,
 // manual-copy prompt as a last resort. Toast confirms bilingually.
-const SITE_LINK = 'https://humanchat.pages.dev/';
+const SITE_LINK = 'https://is.gd/humanchat';
 let toastTimer = null;
 function showToast(msg) {
   const el = $('toast');
