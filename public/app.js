@@ -26,7 +26,7 @@ const I18N = {
     start: 'Start Chatting', startHint: 'One tap — you connect with someone online and can message right away.', joining: 'Joining…', loadingPeople: 'Finding people online…',
     peopleTitle: 'Who will you say hello to?',
     peopleHint: 'Start Chatting connects you automatically with someone online. You can also tap anyone here to chat with them directly.',
-    peopleEmpty: 'No one else is online right now. Stay here — as soon as someone comes, your chat starts automatically. Or talk in the lobby below.',
+    peopleEmpty: 'No one else is online right now. Stay here — as soon as someone comes, your chat starts automatically.',
     autoWaiting: '⏳ Waiting for someone to come online — your chat will start automatically.',
     personOnline: 'Online', personBusy: 'Chatting now', tapToChat: 'Tap to chat',
     safetyHint: 'You can share Reels links, but phone numbers and photos are not allowed. Never share your address, passwords or money with a stranger. You can block and report anyone at any time.',
@@ -54,10 +54,7 @@ const I18N = {
     friendSaved: '💾 Saved',
     friendMessages: (n) => n + (n === 1 ? ' message' : ' messages'),
     lastTalked: 'Last talked',
-    lobbyTitle: 'Lobby',
-    lobbyHint: 'Talk here with everyone who is online. Your gender and country flag are shown. Phone numbers and photos are blocked. Lobby messages are automatically removed after 1 day.',
-    lobbyEmpty: 'No lobby messages yet — say hello! 👋',
-    lobbyPlaceholder: 'Message the lobby…', lobbyYou: 'You', cancel: 'Cancel',
+    cancel: 'Cancel',
     bannedNotice: 'You are temporarily banned after repeated reports. Please try again later.',
     report: 'Report', block: 'Block', leave: 'Leave chat', nextPerson: 'Next',
     send: 'Send', typeMessage: 'Type a message…',
@@ -140,7 +137,7 @@ const I18N = {
     start: 'কথা শুরু করো', startHint: 'এক চাপেই অনলাইনে থাকা কারো সঙ্গে যুক্ত হয়ে সরাসরি ম্যাসেজ করতে পারবে।', joining: 'যোগ দিচ্ছি…', loadingPeople: 'অনলাইনে কারা আছে খুঁজছি…',
     peopleTitle: 'কাকে হ্যালো বলবে?',
     peopleHint: 'Start Chatting চাপলেই অনলাইনে থাকা কারো সঙ্গে অটোমেটিক যুক্ত হয়ে যাবে। চাইলে এখান থেকে যেকোনো একজনকে চাপ দিয়ে সরাসরিও কথা বলতে পারো।',
-    peopleEmpty: 'এখন আর কেউ অনলাইনে নেই। এখানেই থাকুন — কেউ এলেই আপনার চ্যাট অটোমেটিক শুরু হয়ে যাবে। অথবা নিচের লবিতে কথা বলুন।',
+    peopleEmpty: 'এখন আর কেউ অনলাইনে নেই। এখানেই থাকুন — কেউ এলেই আপনার চ্যাট অটোমেটিক শুরু হয়ে যাবে।',
     autoWaiting: '⏳ কেউ অনলাইনে আসার অপেক্ষা — এলেই আপনার চ্যাট অটোমেটিক শুরু হয়ে যাবে।',
     personOnline: 'অনলাইনে আছেন', personBusy: 'এখন চ্যাটে আছেন', tapToChat: 'চ্যাট করতে চাপ দিন',
     safetyHint: 'রিলসের লিংক শেয়ার করতে পারবেন, কিন্তু ফোন নম্বর ও ছবি দেওয়া যাবে না। অপরিচিত কাউকে ঠিকানা, পাসওয়ার্ড বা টাকা দেবেন না। যেকোনো সময় ব্লক ও রিপোর্ট করতে পারবেন।',
@@ -169,10 +166,6 @@ const I18N = {
     friendMessages: (n) => n + 'টি ম্যাসেজ',
     lastTalked: 'শেষ কথা',
     cancel: 'বাতিল',
-    lobbyTitle: 'লবি',
-    lobbyHint: 'অনলাইনে থাকা সবার সঙ্গে এখানে কথা বলুন। আপনার জেন্ডার ও দেশের পতাকা দেখানো হবে। ফোন নম্বর ও ছবি ব্লক থাকে। লবির ম্যাসেজ ১ দিন পর অটোমেটিক মুছে যায়।',
-    lobbyEmpty: 'লবিতে এখনো কোনো ম্যাসেজ নেই — হ্যালো বলুন! 👋',
-    lobbyPlaceholder: 'লবিতে ম্যাসেজ লিখুন…', lobbyYou: 'আপনি',
     bannedNotice: 'অনেক রিপোর্ট পাওয়ায় আপনি সাময়িকভাবে ব্যান হয়েছেন। পরে আবার চেষ্টা করুন।',
     report: 'রিপোর্ট', block: 'ব্লক', leave: 'চ্যাট ছাড়ুন', nextPerson: 'পরের জন',
     send: 'পাঠান', typeMessage: 'ম্যাসেজ লিখুন…',
@@ -314,14 +307,12 @@ let sseReconnectTimer = null;
 let sseGeneration = 0;
 const pendingMessages = new Map(); // clientId -> optimistic message
 let replyingTo = null; // {id, text, mine, convId} quote-reply target (private)
-let lobbyReplyingTo = null; // {id, text, mine} quote-reply target (lobby)
 let renderedLang = null; // rebuild bubbles when language flips (quote labels)
 let bootstrapPromise = null; // in-flight /api/bootstrap (challenge + state)
 let joining = false; // Start Chatting in flight: optimistic loading UI shown
 let bootState = null; // state from this visit's join, for instant re-Start
 let bootStateAt = 0;
 let prefetchedTicket = null; // SSE ticket from bootstrap/join (skips a POST)
-let autoCancelInFlight = false; // lobby typing cancels auto-wait once
 // Own client version, from the versioned /app.js?v=<hash> script URL.
 // The server sends its current version in every state; a mismatch
 // means this tab/PWA is stuck on an old cached shell (old menu!).
@@ -452,7 +443,6 @@ function applyLang() {
   applyTheme();
   applySound();
   $('messageInput').placeholder = t().typeMessage;
-  $('lobbyInput').placeholder = t().lobbyPlaceholder;
   $('sendBtn').setAttribute('aria-label', t().send);
   $('sendBtn').title = t().send;
   const installBtnEl = $('installBtn');
@@ -705,8 +695,6 @@ function renderSignature(state) {
       (endedChat.save || {}).status || 'none'] : null,
     (state.people || []).map((p) => [p.key, p.gender, p.countryCode, p.busy, p.unread]),
     state.me ? state.me.countryCode : null,
-    (state.lobby || []).map((m) => [m.id, m.mine, m.gender, m.countryCode, m.replyTo && m.replyTo.id,
-      (m.reactions || []).map((r) => r.emoji + r.count + (r.mine ? '*' : ''))]),
     state.savedFriendsCount || 0,
     (state.friends || []).map((f) => [f.id, f.status, f.messageCount,
       f.lastActivity, f.unread, f.partnerOnline, f.partnerCountryCode, f.canOpen,
@@ -818,8 +806,7 @@ function detectNotifications(prev, next) {
 // still comes back old after refreshing.
 function inputsEmpty() {
   const msg = $('messageInput');
-  const lobby = $('lobbyInput');
-  return !(msg && msg.value.trim()) && !(lobby && lobby.value.trim());
+  return !(msg && msg.value.trim());
 }
 function showUpdateBanner(version) {
   if (updateBannerShownFor === version) return;
@@ -949,7 +936,6 @@ function render(state) {
   $('view-chat').hidden = !showChat;
   const friendsView = $('view-friends');
   if (friendsView) friendsView.hidden = !showFriends;
-  renderLobby(state);
   if (state.bannedUntil && state.bannedUntil > Date.now() && state.status === 'idle') {
     showError('joinError', t().bannedNotice);
     bannedNoticeShown = true;
@@ -1552,7 +1538,7 @@ function makeReactionHandlers(m, pathname, onReply) {
 // to reply to it (Messenger style). The composer shows the quoted
 // message with a cancel ✕; the sent bubble shows the quote above the
 // reply text, and tapping the quote scrolls to + highlights the
-// original. Works in private chat and in the lobby.
+// original. Works in private chat.
 function quoteSnippet(text) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
   return clean.length > 120 ? clean.slice(0, 120) + '…' : clean;
@@ -1565,7 +1551,7 @@ function makeQuoteBlock(replyTo, container) {
   const who = document.createElement('span');
   who.className = 'quote-who';
   // Quoted sender is just Stranger / You — no partner/gender label.
-  // (Country flag stays in the chat header / lobby message meta.)
+  // (Country flag stays in the chat header.)
   who.textContent = '↩ ' + (replyTo.mine ? t().quotedYou : t().quotedStranger);
   const snippet = document.createElement('span');
   snippet.className = 'quote-text';
@@ -1671,65 +1657,6 @@ function clearReplyingTo() {
   replyingTo = null;
   renderReplyPreview();
 }
-function renderLobbyReplyPreview() {
-  const preview = $('lobbyReplyPreview');
-  if (!preview) return; // stale shell without the preview markup
-  if (!lobbyReplyingTo) { preview.hidden = true; return; }
-  $('lobbyReplyLabel').textContent = '↩ ' +
-    (lobbyReplyingTo.mine ? t().replyingToYou : t().replyingToStranger);
-  $('lobbyReplyText').textContent = quoteSnippet(lobbyReplyingTo.text);
-  $('lobbyReplyCancel').title = t().cancelReply;
-  $('lobbyReplyCancel').setAttribute('aria-label', t().cancelReply);
-  preview.hidden = false;
-}
-function setLobbyReplyingTo(m) {
-  if (!m) return;
-  lobbyReplyingTo = { id: m.id, text: m.text, mine: !!m.mine };
-  renderLobbyReplyPreview();
-  $('lobbyInput').focus({ preventScroll: true });
-}
-function clearLobbyReplyingTo() {
-  lobbyReplyingTo = null;
-  renderLobbyReplyPreview();
-}
-
-function renderLobby(state) {
-  const show = humanVerified && !endedChat && activeTab === 'chat' &&
-    state.status !== 'chatting' && Array.isArray(state.lobby);
-  $('lobbyCard').hidden = !show;
-  if (!show) return;
-  const box = $('lobbyMessages');
-  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-  box.textContent = '';
-  (state.lobby || []).forEach((m) => {
-    const row = document.createElement('div');
-    row.className = 'lobby-msg' + (m.mine ? ' mine' : '');
-    const meta = document.createElement('div');
-    meta.className = 'lobby-meta';
-    const country = countryLabel(m.countryCode, m.countryName);
-    meta.textContent = (m.mine ? t().lobbyYou : genderIcon(m.gender) + ' ' + genderLabel(m.gender)) +
-      (country ? ' · ' + country : '');
-    const bubble = document.createElement('div');
-    bubble.className = 'lobby-bubble';
-    bubble.dataset.msgId = m.id;
-    if (m.replyTo) bubble.appendChild(makeQuoteBlock(m.replyTo, box));
-    appendMessageText(bubble, m.text);
-    stampReactionState(bubble, m);
-    const lobbyReact = m.mine ? null
-      : makeReactionHandlers(m, '/api/lobby/react', () => setLobbyReplyingTo(m));
-    const lobbyBadge = reactionBadge(m, lobbyReact && lobbyReact.open);
-    if (lobbyBadge) { bubble.appendChild(lobbyBadge); bubble.classList.add('has-reaction'); }
-    bubble.appendChild(makeReplyButton(() => setLobbyReplyingTo(m)));
-    if (lobbyReact) bubble.appendChild(makeReactButton(lobbyReact.open));
-    attachReplyGestures(bubble, () => setLobbyReplyingTo(m),
-      lobbyReact && lobbyReact.open, lobbyReact && lobbyReact.heart);
-    row.append(meta, bubble);
-    box.appendChild(row);
-  });
-  $('lobbyEmpty').hidden = (state.lobby || []).length > 0;
-  if (nearBottom) box.scrollTop = box.scrollHeight;
-}
-
 function renderSaveBanner(conv) {
   const banner = $('saveBanner');
   if (!banner) return; // stale cached shell
@@ -2183,7 +2110,7 @@ function validateJoin() {
 
 // Optimistic join: the tap must FEEL instant even on a long-haul
 // connection (Dubai -> US East is a few hundred ms). Show the loading
-// state and the people/lobby skeleton immediately, before the request;
+// state and the people skeleton immediately, before the request;
 // render() replaces the skeleton with real data when it lands, and a
 // failure restores the form exactly as it was.
 function setJoiningUi(on) {
@@ -2194,7 +2121,6 @@ function setJoiningUi(on) {
   btn.setAttribute('aria-busy', on ? 'true' : 'false');
   btn.textContent = on ? t().joining : t().start;
   const peopleCard = $('peopleCard');
-  const lobbyCard = $('lobbyCard');
   if (on) {
     if (peopleCard) {
       peopleCard.hidden = false;
@@ -2206,10 +2132,8 @@ function setJoiningUi(on) {
       peopleCard.querySelector('.joining-note').textContent = t().loadingPeople;
       peopleCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
-    if (lobbyCard) lobbyCard.hidden = false;
   } else if (!humanVerified) {
     if (peopleCard) peopleCard.hidden = true;
-    if (lobbyCard) lobbyCard.hidden = true;
   }
 }
 $('startBtn').onclick = async () => {
@@ -2287,42 +2211,6 @@ $('startBtn').onclick = async () => {
 // Guarded: a stale cached shell may not have the reply preview yet.
 const replyCancelEl = $('replyCancel');
 if (replyCancelEl) replyCancelEl.onclick = () => clearReplyingTo();
-const lobbyReplyCancelEl = $('lobbyReplyCancel');
-if (lobbyReplyCancelEl) lobbyReplyCancelEl.onclick = () => clearLobbyReplyingTo();
-const lobbyInputEl = $('lobbyInput');
-if (lobbyInputEl) {
-  lobbyInputEl.addEventListener('input', () => {
-    if (!currentState || !currentState.autoWaiting ||
-        !lobbyInputEl.value.trim() || autoCancelInFlight) return;
-    autoCancelInFlight = true;
-    currentState.autoWaiting = false; // optimistic: stop the waiting note
-    api('/api/auto-chat/cancel', { body: {} })
-      .then((state) => { lastRenderSignature = null; render(state); })
-      .catch(() => { /* server also clears it on lobby send */ })
-      .finally(() => { autoCancelInFlight = false; });
-  });
-}
-$('lobbyForm').onsubmit = async (e) => {
-  e.preventDefault();
-  const input = $('lobbyInput');
-  const text = input.value.trim();
-  if (!text) return;
-  showError('lobbyError', '');
-  $('lobbySendBtn').disabled = true;
-  const lobbyReply = lobbyReplyingTo;
-  try {
-    render(await api('/api/lobby/messages', {
-      body: { text, ...(lobbyReply ? { replyToId: lobbyReply.id } : {}) },
-    }));
-    clearLobbyReplyingTo();
-    input.value = '';
-    const box = $('lobbyMessages');
-    box.scrollTop = box.scrollHeight;
-  } catch (err) {
-    showError('lobbyError', err.message);
-  } finally { $('lobbySendBtn').disabled = false; input.focus(); }
-};
-
 function convId() { return currentState && currentState.conversation && currentState.conversation.id; }
 async function convAction(action, body = {}) {
   const id = convId();
@@ -2345,7 +2233,7 @@ async function convAction(action, body = {}) {
 }
 
 // Ended card -> Home: drop the on-screen copy and show the idle
-// home state the server already sent (people, lobby, Saved friends).
+// home state the server already sent (people, Saved friends).
 function dismissEndedChat() {
   activeTab = 'chat';
   endedChat = null;
