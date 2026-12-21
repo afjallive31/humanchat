@@ -271,8 +271,7 @@ async function main() {
       /Only a reported chat is kept longer, for safety review\. You must be 18 or older to use this site\./.test(privacyHtml) &&
       /দুজনে রাজি হয়ে সেভ করলে চ্যাটটা HumanChat-এ শুধু ২ দিনের জন্য থাকে/.test(privacyHtml) &&
       /বন্ধু তালিকায়/.test(privacyHtml) && !/own device/.test(privacyHtml) &&
-      /Lobby messages are automatically removed after 1 day/.test(privacyHtml) &&
-      /লবির ম্যাসেজ ১ দিন পর অটোমেটিক মুছে যায়/.test(privacyHtml) &&
+      !/Lobby|লবি/.test(privacyHtml) &&
       !/reviewed by the site owner/.test(privacyHtml) &&
       !/kept until it is deleted/.test(privacyHtml) &&
       !/All chats.*retained/.test(privacyHtml) &&
@@ -546,7 +545,7 @@ async function main() {
       homeHtml.indexOf('id="startBtn"') > -1 &&
       homeHtml.indexOf('id="startBtn"') < homeHtml.indexOf('id="peopleCard"') &&
       homeHtml.indexOf('id="peopleCard"') < homeHtml.indexOf('id="friendsCard"') &&
-      homeHtml.indexOf('id="friendsCard"') < homeHtml.indexOf('id="lobbyCard"') &&
+      !homeHtml.includes('id="lobbyCard"') &&
       /class="card saved-friends-card saved-friends-compact" id="friendsCard"/.test(homeHtml) &&
       /\.saved-friends-compact \{/.test(css) &&
       /#startBtn\.start-btn-big \{/.test(css) &&
@@ -587,17 +586,17 @@ async function main() {
       !/Instant match|সাথে সাথে ম্যাচ/.test(homeHtml + appJs));
     // Start Chatting auto-connects (Afjal): Start directly opens a
     // chat with someone online; nobody online -> waiting note, and
-    // the next Start joins automatically. People tap + lobby stay.
+    // the next Start joins automatically. People tap stays; no lobby.
     check('Start auto-connects / waits, bilingual (client wiring)',
       /auto: true/.test(appJs) &&
       /\/api\/auto-chat'/.test(appJs) &&
-      /\/api\/auto-chat\/cancel/.test(appJs) &&
+      /\/api\/auto-chat\/cancel/.test(appJs) === false &&
       /autoWaiting: '⏳ Waiting for someone to come online/.test(appJs) &&
       /কেউ অনলাইনে আসার অপেক্ষা/.test(appJs) &&
       /Start Chatting connects you automatically/.test(appJs) &&
       /অটোমেটিক যুক্ত হয়ে যাবে/.test(appJs) &&
       /state\.autoWaiting \? t\(\)\.autoWaiting/.test(appJs) &&
-      /lobbyInputEl\.addEventListener\('input'/.test(appJs));
+      !/lobby/i.test(appJs));
     // Stale shell (old cached HTML/SW) must not stick: server sends
     // appVersion in state, client compares with its own ?v= hash and
     // refreshes / shows a bilingual banner; SW is network-first for
@@ -713,7 +712,7 @@ async function main() {
     check('quote-reply composer preview + gestures exist (bilingual)',
       /id="replyPreview" class="reply-preview" hidden/.test(homeHtml) &&
       /id="replyCancel"/.test(homeHtml) &&
-      /id="lobbyReplyPreview" class="reply-preview" hidden/.test(homeHtml) &&
+      !/lobby/i.test(homeHtml) &&
       /makeQuoteBlock/.test(appJs) && /quote-block/.test(appJs) &&
       /attachReplyGestures/.test(appJs) && /pointerdown/.test(appJs) &&
       /replyToId/.test(appJs) && /msg-highlight/.test(appJs) &&
@@ -723,15 +722,14 @@ async function main() {
       /@keyframes msgHighlight/.test(css));
     // Quoted sender label is Stranger / অপরিচিত for the other person
     // and You / তুমি for my own message — never partner/gender. The
-    // shared makeQuoteBlock covers private chat + lobby, and both
-    // composer previews use the same Stranger/You wording.
-    check('quote label is Stranger/You, not partner (private + lobby)',
+    // shared makeQuoteBlock covers private chat, and the composer
+    // preview uses the same Stranger/You wording.
+    check('quote label is Stranger/You, not partner (private)',
       /quotedStranger: 'Stranger'/.test(appJs) &&
       /quotedStranger: 'অপরিচিত'/.test(appJs) &&
       /quotedYou: 'You'/.test(appJs) && /quotedYou: 'তুমি'/.test(appJs) &&
       /replyTo\.mine \? t\(\)\.quotedYou : t\(\)\.quotedStranger/.test(appJs) &&
       /replyingTo\.mine \? t\(\)\.replyingToYou : t\(\)\.replyingToStranger/.test(appJs) &&
-      /lobbyReplyingTo\.mine \? t\(\)\.replyingToYou : t\(\)\.replyingToStranger/.test(appJs) &&
       !/quotedPartner/.test(appJs) && !/replyingToPartner/.test(appJs) &&
       !/Replying to your partner/.test(appJs) &&
       !/সঙ্গীর ম্যাসেজের রিপ্লাই/.test(appJs));
@@ -841,7 +839,7 @@ async function main() {
       appJs.includes("'❤️', '😂', '😮', '😢', '👍'") &&
       /React with/.test(appJs) && /রিএকশন দিন/.test(appJs) &&
       /Remove my reaction/.test(appJs) && /আমার রিএকশন সরান/.test(appJs) &&
-      /\/react/.test(appJs) && /api\/lobby\/react/.test(appJs) &&
+      /\/react/.test(appJs) && !/api\/lobby/.test(appJs) &&
       /\.reaction-picker \{/.test(css) && /\.reaction-badge \{/.test(css));
     // Messenger-style smart reactions: double-tap = instant ❤️ pop
     // (toggle), single tap waits out the double-tap window then opens
@@ -929,7 +927,7 @@ async function main() {
 
     // Start Chatting auto-connect (only these users exist so far, so
     // pairing is deterministic): first Start with nobody online waits;
-    // lobby-typing cancel works; the next Start pairs with the waiter
+    // auto-wait cancel works; the next Start pairs with the waiter
     // automatically; returning Start (/api/auto-chat) reconnects; and
     // auto-connect never hijacks a chat already in progress.
     human = await solveChallenge();
@@ -944,7 +942,7 @@ async function main() {
       typeof r.data.state.appVersion === 'string' &&
       r.data.state.appVersion.length >= 8);
     r = await api('/api/auto-chat/cancel', { token: tokenN1, body: {} });
-    check('auto-wait can be cancelled (lobby typing path)',
+    check('auto-wait can be cancelled',
       r.status === 200 && r.data.status === 'idle' && r.data.autoWaiting === false);
     r = await api('/api/auto-chat', { token: tokenN1, body: {} });
     check('Start again with nobody online: waiting again',
@@ -1668,77 +1666,29 @@ async function main() {
     check('reactions deleted with the chat on leave',
       r.data.status === 'idle' && !r.data.conversation);
 
-    // Lobby: two joined users on home can talk in the public lobby,
-    // with gender + country flag, and see each other online.
+    // No lobby (removed): home shows people only, state carries no
+    // lobby, and lobby endpoints are gone (404).
     const tokenL1 = await joinUser('female', null, { 'cf-ipcountry': 'BD' });
     const tokenL2 = await joinUser('male', null, { 'cf-ipcountry': 'AE' });
     r = await api('/api/state', { token: tokenL1 });
-    check('lobby user 1 on home with lobby + people list',
-      r.data.status === 'idle' && Array.isArray(r.data.lobby) &&
+    check('home user: people list, no lobby in state',
+      r.data.status === 'idle' && !('lobby' in r.data) &&
       r.data.people.some((person) => person.countryCode === 'AE'));
-    r = await api('/api/state', { token: tokenL2 });
-    check('lobby user 2 on home', r.data.status === 'idle');
-    const lobbyStream = await openSse(tokenL2);
-    await lobbyStream.waitFor('event: ready');
     r = await api('/api/lobby/messages',
       { token: tokenL1, body: { text: 'Lobby hello everyone' } });
-    check('home user can send a lobby message', r.status === 200 &&
-      r.data.lobby.some((m) => m.text === 'Lobby hello everyone' && m.mine === true));
-    await lobbyStream.waitFor('Lobby hello everyone');
-    check('lobby message pushed instantly via SSE', true);
-    lobbyStream.close();
-    r = await api('/api/state', { token: tokenL2 });
-    const lobbySeen = r.data.lobby.find((m) => m.text === 'Lobby hello everyone');
-    check('other home user receives lobby message with gender + flag country',
-      !!lobbySeen && lobbySeen.mine === false && lobbySeen.gender === 'female' &&
-      lobbySeen.countryCode === 'BD' && !('senderId' in lobbySeen));
-    r = await api('/api/lobby/messages',
-      { token: tokenL2, body: { text: 'Lobby reply from Dubai side', replyToId: lobbySeen.id } });
-    check('lobby reply works both ways', r.status === 200);
-    const lobbyQuoteReply = r.data.lobby
-      .find((m) => m.text === 'Lobby reply from Dubai side');
-    check('lobby quote-reply stores quoted message',
-      !!lobbyQuoteReply && !!lobbyQuoteReply.replyTo &&
-      lobbyQuoteReply.replyTo.id === lobbySeen.id &&
-      lobbyQuoteReply.replyTo.text === 'Lobby hello everyone' &&
-      lobbyQuoteReply.replyTo.mine === false);
-    r = await api('/api/state', { token: tokenL1 });
+    check('lobby messages endpoint removed (404)', r.status === 404);
     r = await api('/api/lobby/react',
-      { token: tokenL2, body: { messageId: lobbySeen.id, emoji: '😮' } });
-    const lobbyReacted = r.data.lobby.find((m) => m.id === lobbySeen.id);
-    check('lobby reaction shows aggregated, mine for reactor',
-      r.status === 200 && lobbyReacted.reactions.length === 1 &&
-      lobbyReacted.reactions[0].emoji === '😮' &&
-      lobbyReacted.reactions[0].mine === true);
-    r = await api('/api/state', { token: tokenL1 });
-    check('lobby author sees reaction, mine=false',
-      r.data.lobby.find((m) => m.id === lobbySeen.id)
-        .reactions.some((x) => x.emoji === '😮' && x.mine === false));
-    r = await api('/api/lobby/react',
-      { token: tokenL2, body: { messageId: lobbySeen.id, emoji: null } });
-    check('lobby reaction removed with emoji null',
-      r.data.lobby.find((m) => m.id === lobbySeen.id).reactions.length === 0);
-    check('first user sees lobby reply with AE country',
-      r.data.lobby.some((m) => m.text === 'Lobby reply from Dubai side' &&
-        m.gender === 'male' && m.countryCode === 'AE'));
-    r = await api('/api/lobby/messages',
-      { token: tokenL1, body: { text: 'call me 01712345678' } });
-    check('lobby blocks phone numbers', r.status === 400);
-    r = await api('/api/lobby/messages',
-      { token: tokenL1, body: { text: 'mail me at someone@example.com' } });
-    check('lobby blocks email addresses', r.status === 400);
+      { token: tokenL2, body: { messageId: 'x', emoji: '😮' } });
+    check('lobby react endpoint removed (404)', r.status === 404);
     r = await api('/api/admin/stats', { cookie: adminCookie });
-    check('admin stats include lobby message count',
-      r.status === 200 && r.data.lobbyMessages >= 2);
-    // Home page carries the bilingual lobby UI.
+    check('admin stats have no lobby message count',
+      r.status === 200 && !('lobbyMessages' in r.data));
     res = await fetch(BASE + '/');
     const lobbyHtml = await res.text();
-    check('home page has lobby card', lobbyHtml.includes('id="lobbyCard"') &&
-      lobbyHtml.includes('data-i18n="lobbyTitle"'));
+    check('home page has no lobby card', !/lobby/i.test(lobbyHtml));
     res = await fetch(BASE + '/app.js');
     const lobbyJs = await res.text();
-    check('client has bilingual lobby labels', lobbyJs.includes("lobbyTitle: 'Lobby'") &&
-      lobbyJs.includes("lobbyTitle: 'লবি'") && lobbyJs.includes('/api/lobby/messages'));
+    check('client has no lobby code', !/lobby/i.test(lobbyJs));
     check('client privacy text is bilingual mutual 2-day save policy',
       lobbyJs.includes('Chats are deleted when you leave them — unless you both agree to save: then the chat is kept on HumanChat for only 2 days, in your Saved friends list') &&
       lobbyJs.includes('দুজনে রাজি হয়ে সেভ করলে চ্যাটটা HumanChat-এ শুধু ২ দিনের জন্য থাকে, আপনার বন্ধু তালিকায়') &&
@@ -1748,15 +1698,10 @@ async function main() {
       lobbyJs.includes('kept on HumanChat for only 2 days') &&
       !lobbyJs.includes('own device') &&
       lobbyJs.includes('save-request') && !lobbyJs.includes('/api/resume'));
-    // A direct private chat takes over: lobby hidden and sending blocked.
     const tokenL3 = await joinUser('female', 'anyone');
     r = await startDirect(tokenL3, tokenL1);
-    check('tapping online person starts private chat, lobby hidden',
-      r.data.status === 'chatting' &&
-      Array.isArray(r.data.lobby) && r.data.lobby.length === 0);
-    r = await api('/api/lobby/messages',
-      { token: tokenL3, body: { text: 'should not post' } });
-    check('lobby sending blocked during private chat', r.status === 400);
+    check('tapping online person starts private chat, no lobby',
+      r.data.status === 'chatting' && !('lobby' in r.data));
     const lobbyConvId = (await api('/api/state', { token: tokenL3 })).data.conversation.id;
     await api('/api/conversations/' + lobbyConvId + '/leave', { token: tokenL3, body: {} });
     await api('/api/conversations/' + lobbyConvId + '/leave', { token: tokenL1, body: {} });
@@ -1870,8 +1815,8 @@ async function main() {
     check('admin session no longer works after logout', r.status === 401);
 
 
-    // Lobby cap: seed 205 stored messages, restart, only latest 30 are
-    // shown and one more send trims storage back to 200.
+    // Legacy lobby data: seed stored lobby messages, restart, they
+    // are cleared outright and never shown (lobby removed).
     server.kill();
     await new Promise((r2) => setTimeout(r2, 500));
     const seeded = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
@@ -1881,20 +1826,19 @@ async function main() {
       text: 'seed lobby ' + (i + 1), ts: Date.now() + i,
     }));
     fs.writeFileSync(DATA_FILE, JSON.stringify(seeded));
-    server = startServer({ ADMIN_PASSWORD: 'test-admin-password' });
+    server = startServer({ ADMIN_PASSWORD: 'test-admin-password', OWNER_CHECK_TOKEN: 'test-owner-token' });
     await waitHealth();
     r = await api('/api/state', { token: tokenS });
-    check('lobby shows only latest 30 messages (smaller join payload)',
-      r.data.lobby.length === 30 && r.data.lobby[0].text === 'seed lobby 176' &&
-      r.data.lobby[29].text === 'seed lobby 205');
+    check('legacy lobby messages never shown (no lobby in state)',
+      r.status === 200 && !('lobby' in r.data) &&
+      !JSON.stringify(r.data).includes('seed lobby'));
     r = await api('/api/lobby/messages',
       { token: tokenS, body: { text: 'lobby cap trim check' } });
-    check('lobby send after seeding works', r.status === 200);
+    check('lobby send after seeding still 404', r.status === 404);
     await new Promise((r2) => setTimeout(r2, 1300)); // coalesced persist
     const afterCap = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-    check('lobby storage capped at 200 messages',
-      afterCap.lobby.length === 200 &&
-      afterCap.lobby[afterCap.lobby.length - 1].text === 'lobby cap trim check');
+    check('legacy lobby storage cleared',
+      !Array.isArray(afterCap.lobby) || afterCap.lobby.length === 0);
 
     // --- Retention: no chat history; only reported chats kept ---
     r = await api('/api/admin/login', { body: { password: 'test-admin-password' } });
@@ -2079,12 +2023,12 @@ async function main() {
     // Legacy data from the old save/resume policy, seeded directly:
     // an ended saved chat (must be deleted), a still-active saved
     // chat (save/code fields stripped), an ended chat, a stale
-    // abandoned chat, old + fresh lobby messages, and legacy saved
+    // abandoned chat, legacy lobby messages, and legacy saved
     // lifetime counters. Restart: startup + on-access prune enforces.
     server.kill();
     await new Promise((r2) => setTimeout(r2, 500));
     const aged = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-    aged.lobby.push(
+    aged.lobby = (aged.lobby || []); aged.lobby.push(
       { id: 'oldlobby1', senderId: 'seed', gender: 'other', countryCode: null,
         countryName: null, text: 'old lobby message', ts: Date.now() - 25 * 3600 * 1000 },
       { id: 'freshlobby1', senderId: 'seed', gender: 'other', countryCode: null,
@@ -2153,9 +2097,9 @@ async function main() {
     check('deleted chat stays deleted after restart',
       r.data.status === 'idle' && !('savedChats' in r.data) &&
       !JSON.stringify(r.data).includes('Hello then goodbye'));
-    check('lobby messages auto-expire after 1 day, fresh ones stay',
-      !r.data.lobby.some((m) => m.text === 'old lobby message') &&
-      r.data.lobby.some((m) => m.text === 'fresh lobby message'));
+    check('legacy lobby messages cleared, none shown',
+      !('lobby' in r.data) &&
+      !JSON.stringify(r.data).includes('lobby message'));
     human = await solveChallenge();
     r = await api('/api/resume', { body: { code: 'HC-XXXX-XXXX-XXXX', adult: true, ...human } });
     check('legacy resume code does not work (404)', r.status === 404);
