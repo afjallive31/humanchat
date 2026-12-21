@@ -33,8 +33,6 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const GENDERS = ['female', 'male', 'nonbinary', 'other'];
 const MAX_MESSAGE_LEN = 1000;
 const MAX_MESSAGES_PER_CHAT = 2000;
-const LOBBY_MAX_MESSAGES = 200; // stored lobby history cap
-const LOBBY_SHOW_MESSAGES = 30; // recent lobby messages sent to clients
 // Retention (owner's decision, stated on home/privacy/terms):
 // chats are deleted when you leave, UNLESS both partners agree to
 // save the chat — then it is kept on the site for only 2 days, in
@@ -42,11 +40,10 @@ const LOBBY_SHOW_MESSAGES = 30; // recent lobby messages sent to clients
 // A reported chat snapshot is kept for safety review. Block /
 // report+block / auto-ban delete even a saved chat. An unsaved
 // abandoned chat unused for a day is removed too; lifetime counters
-// are counts only, no content. Lobby messages auto-expire after a day.
+// are counts only, no content. There is no public lobby.
 const CHAT_IDLE_TTL_MS = 24 * 60 * 60 * 1000; // abandoned unsaved chat: 1 day
 const SAVED_CHAT_TTL_MS = 2 * 24 * 60 * 60 * 1000; // mutual save: 2 days only
 const SAVE_REQUEST_TTL_MS = 10 * 60 * 1000; // partner must accept within 10 min
-const LOBBY_MESSAGE_TTL_MS = 24 * 60 * 60 * 1000; // lobby: 1 day
 const CHALLENGE_TTL_MS = 10 * 60 * 1000; // signed challenges stay valid 10 minutes
 const AUTO_WAIT_TTL_MS = 30 * 60 * 1000; // Start with nobody online: auto-connect wait
 // Auto-ban: reports from this many DISTINCT partners temporarily ban an
@@ -76,7 +73,6 @@ const ERR = {
   emptyMessage: 'ম্যাসেজ খালি। কিছু লিখুন। / Message is empty.',
   serverError: 'কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন। / Something went wrong. Please try again.',
   tooLong: (max) => 'ম্যাসেজটা বেশি লম্বা (সর্বোচ্চ ' + max + ' অক্ষর)। / Message is too long (max ' + max + ' characters).',
-  lobbyChatting: 'প্রাইভেট চ্যাট চলার সময় লবিতে ম্যাসেজ পাঠানো যাবে না। / You cannot message the lobby during a private chat.',
   saveNotRequested: 'সেভের কোনো অনুরোধ নেই। / There is no save request to answer.',
   saveExpired: 'সেভের অনুরোধের সময় শেষ হয়ে গেছে। / The save request has expired.',
   invalidReaction: 'এই রিএকশন দেওয়া যাবে না। / That reaction is not allowed.',
@@ -96,7 +92,7 @@ let state = {
   queue: [],         // legacy matching queue, cleared on startup (no matching anymore)
   conversations: {}, // id -> {id, participants:[a,b], messages:[], status, endedBy, createdAt, lastActivity, readAt:{}, typingAt:{}, saved, savedAt, savedUntil, saveRequest:{by,at,expiresAt}, saveOutcome} — deleted on leave unless both agreed to save (2 days)
   reports: [],       // [{id, reporterId, reportedId, conversationId, reason, recentMessages, ts}]
-  lobby: [],         // public waiting-room messages [{id, senderId, gender, countryCode, countryName, text, ts}]
+  lobby: [],         // legacy only: lobby removed; cleared on prune, never shown/accepted
   entrySessions: {}, // sha256(entryToken) -> {identityId, issuedAt}; one per page visit, issued only after that visit's human check
   lifetime: null,    // persistent all-time counters, see ensureLifetime()
 };
@@ -820,7 +816,6 @@ function adminStats() {
     totalConversations: conversations.length,
     totalMessages: conversations.reduce((sum, c) => sum + c.messages.length, 0),
     reportsCount: state.reports.length,
-    lobbyMessages: Array.isArray(state.lobby) ? state.lobby.length : 0,
     // Auto-banned after reports from 3+ distinct partners.
     bannedNow: Object.values(state.identities)
       .filter((i) => i.bannedUntil && i.bannedUntil > now()).length,
@@ -874,7 +869,7 @@ function backupState() {
     delete conv.saveRequest; delete conv.saveOutcome;
     delete conv.saveRequests; delete conv.codes;
   }
-  copy.lobby = [];
+  delete copy.lobby; // lobby removed; legacy messages never exported
   copy.entrySessions = {}; // entry sessions never leave in a backup
   return copy;
 }
@@ -994,7 +989,7 @@ function entrySessionOk(identity, entryToken) {
 // or POST /api/auto-chat for a returning user) instantly opens a
 // private chat with someone online — longest-waiting first, then a
 // random idle person, then a random busy person. If nobody is online,
-// the presser waits (autoWaitingSince, 30 min) on home/lobby and the
+// the presser waits (autoWaitingSince, 30 min) on home and the
 // next person to press Start is paired with them automatically.
 // Tapping a person in the online list still works exactly as before.
 // No accept step: an idle recipient is taken into the chat; a busy
@@ -1030,7 +1025,7 @@ function isBusy(identity) {
   return !!conv && conv.status === 'active';
 }
 // Auto-connect waiting state (Start pressed, nobody online yet).
-// Cleared the moment any chat starts, on lobby use / cancel, and
+// Cleared the moment any chat starts, on cancel, and
 // after AUTO_WAIT_TTL_MS so a forgotten tab is never hijacked later.
 function clearAutoWaiting(identity) {
   if (identity && identity.autoWaitingSince) delete identity.autoWaitingSince;
@@ -1285,8 +1280,9 @@ function deleteConversation(conv) {
   return participants;
 }
 // Delete ended chats, saved chats past their 2 days, unsaved chats
-// abandoned unused for CHAT_IDLE_TTL_MS, expired save requests, and
-// lobby messages older than the TTL. Runs on a timer, at startup, and
+// abandoned unused for CHAT_IDLE_TTL_MS, and expired save requests.
+// Legacy lobby messages are cleared outright (lobby removed).
+// Runs on a timer, at startup, and
 // at the start of every API request (on access). Returns identity ids
 // whose screens need a refresh.
 function pruneExpired() {
@@ -1329,12 +1325,8 @@ function pruneExpired() {
     }
   }
   if (Array.isArray(state.lobby) && state.lobby.length) {
-    const kept = state.lobby.filter((m) => t - (m.ts || 0) < LOBBY_MESSAGE_TTL_MS);
-    if (kept.length !== state.lobby.length) {
-      state.lobby = kept.slice(-LOBBY_MAX_MESSAGES);
-      changed = true;
-      Object.keys(state.identities).forEach((id) => affected.add(id));
-    }
+    state.lobby = []; // lobby removed: delete any legacy messages
+    changed = true;
   }
   if (changed) persist();
   return affected;
@@ -1342,7 +1334,7 @@ function pruneExpired() {
 let lastPruneAt = 0;
 function pruneAndNotify(force = false) {
   // Retention scan on access, throttled: scanning every conversation
-  // and lobby message on EVERY API request taxed the join path.
+  // on EVERY API request taxed the join path.
   // Ending a chat still deletes it immediately in endConversation();
   // this only reaps abandoned/expired data, and the 60s timer forces it.
   const t = now();
@@ -1383,7 +1375,7 @@ function leaveConversation(conv, identity) {
 setInterval(() => {
   const t = now();
   let changed = false;
-  pruneAndNotify(true); // ended/abandoned chat + lobby expiry
+  pruneAndNotify(true); // ended/abandoned chat expiry
   // Drop identities inactive for 180 days that have no conversations.
   const chatOwners = new Set();
   Object.values(state.conversations).forEach((c) => {
@@ -1429,8 +1421,7 @@ function publicReplyTo(replyTo, identityId) {
 // ❤️ 😂 😮 😢 👍. Stored on the message as {identityId: emoji} (one
 // per person; picking another changes it, picking the same again or
 // sending emoji:null removes it), so reactions are deleted together
-// with the chat (leave/block/report) or the lobby message (1-day
-// expiry) — no separate history. Clients only ever see aggregated
+// with the chat (leave/block/report) — no separate history. Clients only ever see aggregated
 // {emoji, count, mine}; never who reacted.
 const REACTION_EMOJIS = ['❤️', '😂', '😮', '😢', '👍'];
 function publicReactions(message, identityId) {
@@ -1577,33 +1568,6 @@ function friendsFor(identity) {
     .slice(0, 20);
 }
 
-// -------------------------------------------------------------- lobby ----
-// Public lobby chat: on the home screen after joining, people can
-// talk to everyone else who is around. Same content rules as private
-// chat. During a private chat the lobby is hidden.
-function ensureLobby() {
-  if (!Array.isArray(state.lobby)) state.lobby = [];
-  return state.lobby;
-}
-function publicLobby(identity) {
-  return ensureLobby().slice(-LOBBY_SHOW_MESSAGES).map((m) => {
-    const sender = state.identities[m.senderId];
-    const country = publicCountry(sender || m);
-    return {
-      id: m.id,
-      mine: m.senderId === identity.id,
-      gender: sender ? sender.gender : (m.gender || 'other'),
-      countryCode: country.countryCode,
-      countryName: country.countryName,
-      text: m.text,
-      ts: m.ts,
-      ...(m.clientId ? { clientId: m.clientId } : {}),
-      ...(m.replyTo ? { replyTo: publicReplyTo(m.replyTo, identity.id) } : {}),
-      reactions: publicReactions(m, identity.id),
-    };
-  });
-}
-
 // Version of the served client (hash of public/app.js, fixed for the
 // life of this process — a deploy restarts it). Sent in every state
 // so a tab/PWA stuck on an old cached shell can detect the mismatch
@@ -1646,8 +1610,6 @@ function stateFor(identity, opts = {}) {
     conversation: conv ? publicConversation(conv, identity, since) : null,
     // Online people to tap and chat with directly (home screen only).
     people: showHomeLists ? peopleFor(identity) : [],
-    // Lobby is for the home screen; a private chat takes over.
-    lobby: status === 'chatting' ? [] : publicLobby(identity),
     friends: showHomeLists ? friendsFor(identity) : [],
     savedFriendsCount: showHomeLists
       ? Object.values(state.conversations)
@@ -1926,7 +1888,7 @@ function serveStatic(req, res, pathname, query = new URLSearchParams()) {
 }
 
 async function handleApi(req, res, pathname, query = new URLSearchParams()) {
-  pruneAndNotify(); // retention on access: ended/abandoned chats + lobby removed
+  pruneAndNotify(); // retention on access: ended/abandoned chats removed
   const ip = clientIp(req);
   const auth = () => identityByToken((req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
 
@@ -2054,8 +2016,8 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
       // Backup download, owner-only (same authenticated admin session
       // as every other /api/admin/* endpoint; disabled entirely
       // without ADMIN_PASSWORD). Report-only review: message contents
-      // of conversations nobody reported (and lobby messages) are
-      // stripped, so the backup cannot be used to read private chats.
+      // of conversations nobody reported are stripped, so the
+      // backup cannot be used to read private chats.
       // It still contains reports, counters and identity hashes, so
       // it must never be public.
       // Identity tokens are only stored
@@ -2181,7 +2143,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
   // Everything below needs a valid identity token AND this visit's
   // entry session (human check passed on this page load). A stored
   // token by itself — e.g. after a reload — reaches nothing here:
-  // no state/people, no auto-chat, no direct chat, no lobby.
+  // no state/people, no auto-chat, no direct chat.
   const identity = auth();
   if (!identity) return sendJson(res, 401, { error: ERR.sessionExpired });
   if (!entrySessionOk(identity, req.headers['x-entry-token'])) {
@@ -2225,8 +2187,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     tryAutoConnect(identity, excluded ? excluded.id : null);
     return sendJson(res, 200, stateFor(identity));
   }
-  // Stop waiting for an auto-connect (e.g. the user started typing in
-  // the lobby instead — never hijack them into a chat mid-sentence).
+  // Stop waiting for an auto-connect.
   if (pathname === '/api/auto-chat/cancel' && req.method === 'POST') {
     if (identity.autoWaitingSince) {
       clearAutoWaiting(identity);
@@ -2249,63 +2210,7 @@ async function handleApi(req, res, pathname, query = new URLSearchParams()) {
     return sendJson(res, 200, stateFor(identity));
   }
 
-  if (pathname === '/api/lobby/messages' && req.method === 'POST') {
-    if (isBanned(identity)) return sendJson(res, 403, { error: ERR.banned(identity) });
-    if (identity.currentConversationId) {
-      const conv = state.conversations[identity.currentConversationId];
-      if (conv && conv.status === 'active') {
-        return sendJson(res, 400, { error: ERR.lobbyChatting });
-      }
-      identity.currentConversationId = null;
-    }
-    if (rateLimited('lobby:' + identity.id, 20, 60 * 1000)) {
-      return sendJson(res, 429, { error: ERR.tooFast });
-    }
-    const text = String(body.text || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
-    if (!text) return sendJson(res, 400, { error: ERR.emptyMessage });
-    if (text.length > MAX_MESSAGE_LEN) {
-      return sendJson(res, 400, { error: ERR.tooLong(MAX_MESSAGE_LEN) });
-    }
-    const contentError = messageContentError(text);
-    if (contentError) return sendJson(res, 400, { error: contentError });
-    const clientId = typeof body.clientId === 'string' &&
-      /^[A-Za-z0-9-]{1,64}$/.test(body.clientId) ? body.clientId : null;
-    const lobby = ensureLobby();
-    const lobbyReplyTo = makeReplyTo(lobby, body.replyToId);
-    lobby.push({
-      id: uid(), senderId: identity.id, gender: identity.gender,
-      ...publicCountry(identity), text, ts: now(),
-      ...(clientId ? { clientId } : {}),
-      ...(lobbyReplyTo ? { replyTo: lobbyReplyTo } : {}),
-    });
-    if (lobby.length > LOBBY_MAX_MESSAGES) {
-      state.lobby = lobby.slice(-LOBBY_MAX_MESSAGES);
-    }
-    bumpLifetime('messages');
-    clearAutoWaiting(identity); // chose the lobby: no auto-hijack
-    persist();
-    // Instant for everyone not in a private chat (waiting + idle/home).
-    notifyIdentities(Object.values(state.identities)
-      .filter((i) => !i.currentConversationId).map((i) => i.id));
-    return sendJson(res, 200, stateFor(identity));
-  }
-
-  if (pathname === '/api/lobby/react' && req.method === 'POST') {
-    if (isBanned(identity)) return sendJson(res, 403, { error: ERR.banned(identity) });
-    if (rateLimited('react:' + identity.id, 60, 60 * 1000)) {
-      return sendJson(res, 429, { error: ERR.tooFast });
-    }
-    const target = ensureLobby().find((m) => m.id === body.messageId);
-    if (!target) return sendJson(res, 404, { error: ERR.messageNotFound });
-    if (!applyReaction(target, identity.id, body.emoji ?? null)) {
-      return sendJson(res, 400, { error: ERR.invalidReaction });
-    }
-    persist();
-    notifyIdentities(Object.values(state.identities)
-      .filter((i) => !i.currentConversationId).map((i) => i.id));
-    return sendJson(res, 200, stateFor(identity));
-  }
-
+  // No lobby: /api/lobby/* falls through to 404 below.
   const convMatch = pathname.match(/^\/api\/conversations\/([a-f0-9]+)\/(messages|typing|read|leave|block|report|open|next|save-request|save-accept|save-decline|unsave|react)$/);
   if (convMatch && req.method === 'POST') {
     const conv = state.conversations[convMatch[1]];

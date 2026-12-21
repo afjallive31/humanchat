@@ -8,10 +8,9 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
 - Press **Start Chatting** and you are connected **automatically** with
   someone online (longest-waiting first, then a random idle person) —
   no tap needed, no accept step. If nobody is online you wait on the
-  home/lobby screen (⏳ bilingual note, up to 30 minutes) and the next
-  person to press Start joins you automatically; typing in the lobby
-  cancels the wait so you are never hijacked mid-sentence, and an
-  ongoing chat is never hijacked either. You can also still see who is
+  home screen (⏳ bilingual note, up to 30 minutes) and the next
+  person to press Start joins you automatically; an ongoing chat is
+  never hijacked either. You can also still see who is
   online (gender + country flag) and tap anyone to chat directly.
   Blocked/banned people are never auto-connected
 - **Chats are deleted when you leave them — unless you both agree to save:
@@ -134,10 +133,10 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   composer shows the quoted message with a cancel ✕; the sent bubble
   shows the quote above the reply text, labelled **Stranger / অপরিচিত**
   for the other person and **You / তুমি** for your own message (no
-  partner/gender label; the country flag stays in the chat header /
-  lobby message meta), and tapping the quote scrolls
-  to and highlights the original. Works in private chat and the lobby.
-  The server validates `replyToId` against the same conversation/lobby
+  partner/gender label; the country flag stays in the chat header),
+  and tapping the quote scrolls
+  to and highlights the original. Works in private chat.
+  The server validates `replyToId` against the same conversation
   (invalid ids are ignored) and stores a snippet snapshot, so the quote
   survives history caps; sender identity ids are never exposed
 - Reactions / রিএকশন: double-tap a partner's message for an instant
@@ -146,19 +145,12 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   ❤️ 😂 😮 😢 👍 above the bubble — the badge pill overlaps the bubble
   corner and both sides see it instantly via SSE. Picking another
   emoji changes your reaction; picking the same one again (or ✕)
-  removes it. Works in private chat and the lobby (others' messages).
+  removes it. Works in private chat (others' messages).
   Stored on the message itself (one per person, aggregated
   `{emoji, count, mine}` to clients, never who reacted), so reactions
-  are deleted together with the chat on leave/block/report, or with
-  the lobby message after 1 day. Swipe-right / ↩ still quote-replies,
+  are deleted together with the chat on leave/block/report.
+  Swipe-right / ↩ still quote-replies,
   and the picker carries a ↩ reply option too
-- Lobby / লবি: a public chat on the home screen after joining, so people
-  can talk with everyone who is online. Latest 30 messages shown, gender +
-  country flag per message, same phone/photo/email/profanity/spam filters
-  and rate limit as private chat, realtime via SSE/polling. A private chat
-  hides the lobby; it returns on the home screen. Lobby messages **auto-expire
-  after 1 day**, stored lobby history is capped at 200 messages, and the admin
-  dashboard shows the lobby message count
 - Country flag: each person sees which country their partner is messaging
   from (flag + country name in the chat header and current-chats list;
   also in the admin dashboard). Country comes from CDN/proxy headers
@@ -191,7 +183,7 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   instantly as a pending (🕐) bubble that is reconciled with the confirmed
   message (echoed `clientId`) instead of duplicating. First paint needs one `/api/bootstrap`
   round trip; joining is a single request, and tapping **Start Chatting**
-  shows an instant joining spinner + people/lobby skeleton (optimistic UI)
+  shows an instant joining spinner + people skeleton (optimistic UI)
   while it runs — presence pushes to other clients are deferred/coalesced
   after the join response, so joining never waits on everybody else's
   screen. Static files are preloaded and
@@ -219,8 +211,7 @@ Talk to a real human, anywhere in the world. **No login. No ads.**
   There is no resume code (`/api/resume` returns 404) and no download save;
   legacy saved chats without a valid `savedUntil` are deleted if ended
   (save/code fields stripped if still active). Expiry is enforced by a 60-second cleanup timer,
-  at startup, and on every API access. Lobby messages auto-expire after 1 day
-  (cap 200 stored). Only a reported chat is kept, for safety review (report
+  at startup, and on every API access. Only a reported chat is kept, for safety review (report
   snapshot, last 10 messages); lifetime counters are counts only. Identities
   inactive for
   180 days with no conversations at all are removed. Each chat keeps at most the
@@ -322,7 +313,7 @@ dashboard; rate-limited, `no-store`, never public). It downloads
 `humanchat-backup-YYYY-MM-DD.json` containing the state: identities
 (tokens only as stored hashes), conversations, reports, queue and the
 lifetime counters. Report-only review applies here too: message contents of
-conversations nobody reported (and lobby messages) are stripped from the
+conversations nobody reported are stripped from the
 backup, so restoring it does not bring those messages back. **Keep backup
 files private anyway — they contain reports and identity hashes.**
 Download one regularly (e.g. weekly) and before changing hosting, since the
