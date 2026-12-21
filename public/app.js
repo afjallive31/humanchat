@@ -1799,21 +1799,19 @@ function renderEndedCard() {
 }
 
 // Safety tip card at the start of a private chat (screenshot):
-// "You are now chatting with a stranger. Say hi!" + a small tip
-// box with the late-night safety tip — always, at all times.
-// Dismissible with ✕ for that chat; no online count.
-function safetyTipText() {
-  return t().lateNightTip; // always, at all times (Afjal)
+// "You are now chatting with a stranger. Say hi!" always, plus a
+// small late-night safety tip box ONLY at night in the visitor's
+// own local time, 22:00-05:59 (Afjal, 2026-12-21 — superseding
+// the earlier always-on instruction). The tip is dismissible
+// with ✕ for that chat (the Say hi line stays); no online count.
+function isLateNight(now = new Date()) {
+  const hour = now.getHours(); // visitor's local hour, not UTC
+  return hour >= 22 || hour < 6;
 }
-function makeSafetyTipCard(conv) {
-  const wrap = document.createElement('div');
-  wrap.className = 'chat-start-card';
-  wrap.id = 'safetyTipCard';
-  const sys = document.createElement('div');
-  sys.className = 'system-msg chat-start-msg';
-  sys.id = 'sayHiMsg';
-  sys.textContent = t().sayHi;
-  wrap.appendChild(sys);
+function safetyTipText() {
+  return t().lateNightTip;
+}
+function makeSafetyTipBox(conv) {
   const tip = document.createElement('div');
   tip.className = 'safety-tip';
   tip.setAttribute('role', 'note');
@@ -1827,10 +1825,33 @@ function makeSafetyTipCard(conv) {
   close.textContent = '✕';
   close.title = t().safetyTipDismiss;
   close.setAttribute('aria-label', t().safetyTipDismiss);
-  close.onclick = () => { dismissedSafetyTips.add(conv.id); wrap.remove(); };
+  close.onclick = () => { dismissedSafetyTips.add(conv.id); tip.remove(); };
   tip.appendChild(close);
-  wrap.appendChild(tip);
+  return tip;
+}
+function makeSafetyTipCard(conv) {
+  const wrap = document.createElement('div');
+  wrap.className = 'chat-start-card';
+  wrap.id = 'safetyTipCard';
+  const sys = document.createElement('div');
+  sys.className = 'system-msg chat-start-msg';
+  sys.id = 'sayHiMsg';
+  sys.textContent = t().sayHi;
+  wrap.appendChild(sys);
+  if (isLateNight() && !dismissedSafetyTips.has(conv.id)) {
+    wrap.appendChild(makeSafetyTipBox(conv));
+  }
   return wrap;
+}
+// A chat that stays open across 22:00 / 06:00 gains or loses the
+// tip on its next render; the Say hi line is never touched.
+function syncSafetyTipCard(conv) {
+  const wrap = $('safetyTipCard');
+  if (!wrap) return;
+  const tip = wrap.querySelector('.safety-tip');
+  const show = isLateNight() && !dismissedSafetyTips.has(conv.id);
+  if (show && !tip) wrap.appendChild(makeSafetyTipBox(conv));
+  else if (!show && tip) tip.remove();
 }
 function renderChat(conv, ended = false) {
   if (ended) {
@@ -1875,9 +1896,11 @@ function renderChat(conv, ended = false) {
     renderedCount = 0;
     renderedLastId = null;
     endedShownFor = null;
-    if (!ended && !dismissedSafetyTips.has(conv.id)) {
+    if (!ended) {
       box.appendChild(makeSafetyTipCard(conv));
     }
+  } else if (!ended) {
+    syncSafetyTipCard(conv);
   }
   for (let i = renderedCount; i < count; i++) {
     const m = conv.messages[i];
